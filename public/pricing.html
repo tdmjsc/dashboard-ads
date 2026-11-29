@@ -1,48 +1,49 @@
-<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8">
+<!DOCTYPE html><html lang="vi" data-ui="dark"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tính giá bán — TDMJSC</title>
 <style>
 *{box-sizing:border-box;}
-body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#0B1322;color:#E7EEF8;}
-header{background:#10192B;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#1A2332;color:#F1FAEE;}
+header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
 h1{font-size:17px;margin:0;flex:1;}
-.link{color:#C4D0E2;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
+.link{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
 .link:hover{background:rgba(255,255,255,.08);color:#fff;}
 main{padding:18px;max-width:1500px;margin:0 auto;}
 /* Tabs quốc gia */
 .ctabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;}
-.ctab{font-size:14px;font-weight:600;color:#9FB0C8;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);padding:9px 18px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:7px;}
-.ctab.on{background:#3D5AFE;color:#fff;border-color:#3D5AFE;}
+.ctab{font-size:14px;font-weight:600;color:#A3BFC0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);padding:9px 18px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:7px;}
+.ctab.on{background:#2D8B8B;color:#fff;border-color:#2D8B8B;}
 /* Thanh cấu hình tỷ giá + phí */
-.config{display:flex;gap:14px;flex-wrap:wrap;background:#101B2E;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px 16px;margin-bottom:16px;align-items:flex-end;}
+.config{display:flex;gap:14px;flex-wrap:wrap;background:#212E3F;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px 16px;margin-bottom:16px;align-items:flex-end;}
 .config .fld{display:flex;flex-direction:column;gap:4px;}
-.config label{font-size:11px;color:#9FB0C8;font-weight:600;text-transform:uppercase;letter-spacing:.02em;}
+.config label{font-size:11px;color:#A3BFC0;font-weight:600;text-transform:uppercase;letter-spacing:.02em;}
 .config input{width:120px;font-size:13px;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#fff;font-family:inherit;text-align:right;}
 .config .sep{width:1px;background:rgba(255,255,255,.08);align-self:stretch;margin:2px 4px;}
 .config .rate{width:130px;}
-.hintbar{font-size:11.5px;color:#6B7C97;margin:-8px 0 16px 2px;}
+.hintbar{font-size:11.5px;color:#6F8B8D;margin:-8px 0 16px 2px;}
 .toolbar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
-.btn{font-size:13px;font-weight:600;color:#fff;background:#3D5AFE;border:none;padding:9px 16px;border-radius:9px;cursor:pointer;}
-.btn.g{background:#7BE3B5;color:#0B1322;} .btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#C4D0E2;}
+.btn{font-size:13px;font-weight:600;color:#fff;background:#2D8B8B;border:none;padding:9px 16px;border-radius:9px;cursor:pointer;}
+.btn.g{background:#7BE3B5;color:#1A2332;} .btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#D0E3E1;}
 .btn:hover{filter:brightness(1.08);}
 /* Bảng */
 .tblwrap{overflow-x:auto;border-radius:12px;border:1px solid rgba(255,255,255,.07);}
-table{width:100%;border-collapse:collapse;background:#101B2E;min-width:1400px;}
+table{width:100%;border-collapse:collapse;background:#212E3F;min-width:1400px;}
 th,td{padding:9px 10px;text-align:right;font-size:12.5px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;}
-th{background:#16233A;color:#9FB0C8;font-size:10.5px;text-transform:uppercase;font-weight:600;position:sticky;top:0;letter-spacing:.02em;}
-th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:#101B2E;z-index:1;}
-th:first-child{background:#16233A;z-index:2;}
-td.calc{color:#9FB0C8;font-variant-numeric:tabular-nums;}
+th{background:#2A3A4E;color:#A3BFC0;font-size:10.5px;text-transform:uppercase;font-weight:600;position:sticky;top:0;letter-spacing:.02em;}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:#212E3F;z-index:1;}
+th:first-child{background:#2A3A4E;z-index:2;}
+td.calc{color:#A3BFC0;font-variant-numeric:tabular-nums;}
 td.result{font-weight:700;font-variant-numeric:tabular-nums;}
 .vnd{color:#7BE3B5;} .thb{color:#FFD479;}
 input.cell{width:100%;min-width:90px;font-size:12.5px;padding:6px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#fff;text-align:right;font-family:inherit;}
 input.cell.name{text-align:left;min-width:150px;}
-input.cell:focus{outline:none;border-color:#3D5AFE;background:rgba(61,90,254,.08);}
+input.cell:focus{outline:none;border-color:#2D8B8B;background:rgba(45,139,139,.08);}
 .del{color:#ff9b8a;cursor:pointer;font-size:15px;} .del:hover{color:#ff6b5a;}
-.muted{color:#6B7C97;} .empty{padding:36px;text-align:center;color:#6B7C97;}
-.grp{font-size:10px;color:#5C6E8C;text-transform:uppercase;}
-tfoot td{background:#16233A;font-weight:700;}
-</style></head>
+.muted{color:#6F8B8D;} .empty{padding:36px;text-align:center;color:#6F8B8D;}
+.grp{font-size:10px;color:#5F7A7D;text-transform:uppercase;}
+tfoot td{background:#2A3A4E;font-weight:700;}
+</style><link rel="stylesheet" href="/ui.css">
+</head>
 <body>
 <header>
   <h1>💰 Tính giá bán quốc tế</h1>

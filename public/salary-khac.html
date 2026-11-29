@@ -1,79 +1,80 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-ui="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lương NV Khác — Check ADS TDMJSC</title>
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#0B1322">
+<meta name="theme-color" content="#1A2332">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TDM Ads">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <style>
   *{box-sizing:border-box;}
-  body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#0B1322;color:#E7EEF8;}
-  header{background:#10192B;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#1A2332;color:#F1FAEE;}
+  header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
   .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
   h1{font-size:17px;margin:0;}
-  .sub{color:#9FB0C8;font-size:12px;margin:2px 0 0;font-weight:400;}
+  .sub{color:#A3BFC0;font-size:12px;margin:2px 0 0;font-weight:400;}
   .ctrl{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);padding:7px 11px;border-radius:9px;}
-  .ctrl label{font-size:11px;color:#9FB0C8;}
+  .ctrl label{font-size:11px;color:#A3BFC0;}
   .ctrl input{font-family:'Inter';font-size:13px;color:#fff;background:transparent;border:none;outline:none;color-scheme:dark;}
-  .btn{font-family:'Inter';font-size:13px;font-weight:600;color:#fff;background:#3D5AFE;border:none;padding:8px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;}
-  .btn:hover{background:#2f49d6;} .btn:disabled{opacity:.5;cursor:not-allowed;}
+  .btn{font-family:'Inter';font-size:13px;font-weight:600;color:#fff;background:#2D8B8B;border:none;padding:8px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;}
+  .btn:hover{background:#247474;} .btn:disabled{opacity:.5;cursor:not-allowed;}
   .btn.sm{padding:6px 12px;font-size:12px;}
   .btn.ghost{background:rgba(255,255,255,.08);}
-  .link{color:#C4D0E2;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
+  .link{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
   .link:hover{background:rgba(255,255,255,.08);color:#fff;}
   main{padding:18px;max-width:1280px;margin:0 auto;}
-  .status{font-size:13px;color:#9FB0C8;margin:4px 0 14px;min-height:18px;}
+  .status{font-size:13px;color:#A3BFC0;margin:4px 0 14px;min-height:18px;}
   .status .warn{color:#ffc56b;} .status .err{color:#ff9b8a;} .status .ok{color:#7BE3B5;}
   .tblwrap{overflow-x:auto;border-radius:12px;border:1px solid rgba(255,255,255,.06);}
-  table{width:100%;border-collapse:collapse;background:#101B2E;min-width:900px;}
+  table{width:100%;border-collapse:collapse;background:#212E3F;min-width:900px;}
   th,td{padding:10px 12px;text-align:right;font-size:13px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;vertical-align:top;}
   th:first-child,td:first-child{text-align:left;}
-  th{background:#16233A;color:#9FB0C8;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.02em;}
-  td.nm{position:sticky;left:0;background:#101B2E;z-index:1;min-width:170px;}
-  tr.total td{background:#16233A;font-weight:700;color:#fff;}
-  tr.sub td{background:#0E1726;color:#9FB0C8;font-size:12px;}
+  th{background:#2A3A4E;color:#A3BFC0;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.02em;}
+  td.nm{position:sticky;left:0;background:#212E3F;z-index:1;min-width:170px;}
+  tr.total td{background:#2A3A4E;font-weight:700;color:#fff;}
+  tr.sub td{background:#1D2838;color:#A3BFC0;font-size:12px;}
   .thucnhan{color:#FFD479;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;}
   .neg{color:#ff9b8a;}
-  .bp{display:inline-block;font-size:10px;background:rgba(61,90,254,.16);color:#A9B8FF;border:1px solid rgba(61,90,254,.4);padding:1px 6px;border-radius:8px;margin-top:4px;}
-  .kt{font-size:10px;color:#67788F;margin-top:2px;}
+  .bp{display:inline-block;font-size:10px;background:rgba(45,139,139,.16);color:#B8E2E3;border:1px solid rgba(45,139,139,.4);padding:1px 6px;border-radius:8px;margin-top:4px;}
+  .kt{font-size:10px;color:#6B8789;margin-top:2px;}
   input.cell{width:116px;font-family:inherit;font-size:12.5px;color:#fff;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:4px 6px;text-align:right;outline:none;font-variant-numeric:tabular-nums;}
   input.cell.note{width:180px;text-align:left;}
-  input.cell:focus{border-color:#3D5AFE;background:rgba(61,90,254,.14);}
-  input.cell::placeholder{color:#54657F;}
-  .empty{padding:30px;text-align:center;color:#6B7C97;font-size:14px;}
-  .note{font-size:12px;color:#7C8CA6;margin-top:12px;line-height:1.6;}
-  .card{background:#101B2E;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:14px;margin-top:18px;}
-  .card h2{font-size:13px;margin:0 0 10px;color:#C4D0E2;}
+  input.cell:focus{border-color:#2D8B8B;background:rgba(45,139,139,.14);}
+  input.cell::placeholder{color:#587274;}
+  .empty{padding:30px;text-align:center;color:#6F8B8D;font-size:14px;}
+  .note{font-size:12px;color:#80999B;margin-top:12px;line-height:1.6;}
+  .card{background:#212E3F;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:14px;margin-top:18px;}
+  .card h2{font-size:13px;margin:0 0 10px;color:#D0E3E1;}
   .srow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:13px;}
   .srow:last-child{border-bottom:none;}
   .srow .n{flex:1;min-width:150px;}
-  .inp,select.inp{font-family:inherit;font-size:13px;color:#E7EEF8;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;padding:6px 9px;outline:none;}
+  .inp,select.inp{font-family:inherit;font-size:13px;color:#F1FAEE;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;padding:6px 9px;outline:none;}
   select.inp option{background:#1A2332;}
-  .user-badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#9DB2FF;background:rgba(157,178,255,.1);border:1px solid rgba(157,178,255,.2);padding:7px 12px;border-radius:9px;font-weight:600;white-space:nowrap;}
+  .user-badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#A8DADC;background:rgba(168,218,220,.1);border:1px solid rgba(168,218,220,.2);padding:7px 12px;border-radius:9px;font-weight:600;white-space:nowrap;}
   .xfer-btn{background:none;border:none;cursor:pointer;font-size:16px;padding:2px 4px;opacity:.6;vertical-align:middle;}
   .xfer-btn:hover{opacity:1;}
   .xfer-modal{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:999;padding:16px;}
   .xfer-box{background:#1A2332;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:24px;width:100%;max-width:440px;max-height:100%;overflow:auto;}
   .xfer-box h3{margin:0 0 14px;font-size:15px;}
   .xfer-row{display:flex;align-items:center;gap:8px;margin:8px 0;}
-  .xfer-label{font-size:12px;color:#9FB0C8;width:90px;flex-shrink:0;}
+  .xfer-label{font-size:12px;color:#A3BFC0;width:90px;flex-shrink:0;}
   .xfer-val{font-size:14px;font-weight:600;color:#ffc56b;}
-  .xfer-inp{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#E7EEF8;border-radius:7px;padding:6px 10px;font-size:13px;flex:1;min-width:0;}
+  .xfer-inp{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#F1FAEE;border-radius:7px;padding:6px 10px;font-size:13px;flex:1;min-width:0;}
   .xfer-inp option{background:#1A2332;}
   .xfer-actions{display:flex;gap:8px;margin-top:16px;justify-content:flex-end;flex-wrap:wrap;}
   .xfer-actions button{padding:7px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:600;}
-  .xfer-primary{background:#7BE3B5;color:#0B1322;}
-  .xfer-secondary{background:rgba(255,255,255,.08);color:#E7EEF8;}
+  .xfer-primary{background:#7BE3B5;color:#1A2332;}
+  .xfer-secondary{background:rgba(255,255,255,.08);color:#F1FAEE;}
   .xfer-qr{text-align:center;margin-top:12px;}
   .xfer-qr img{border-radius:8px;max-width:200px;}
-  .stk{font-size:10.5px;color:#7C8CA6;margin-top:2px;}
+  .stk{font-size:10.5px;color:#80999B;margin-top:2px;}
   @media(max-width:680px){ main{padding:16px;} h1{font-size:15px;} th,td{padding:8px 8px;font-size:12px;} input.cell{width:92px;} td.nm{min-width:135px;} }
 </style>
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body>
 <header>
@@ -225,7 +226,7 @@ function renderStaff(){
     +'<select class="inp" data-bp="'+st.id+'">'+Object.entries(BP).map(([k,v])=>'<option value="'+k+'"'+(st.boPhan===k?' selected':'')+'>'+v+'</option>').join('')+'</select>'
     +'<button class="btn sm ghost" data-ren="'+st.id+'">Đổi tên</button>'
     +'<button class="btn sm ghost" data-del="'+st.id+'" style="color:#ff9b8a">Xoá</button></div>').join('')
-    ||'<div class="srow" style="color:#6B7C97">Chưa có nhân viên.</div>';
+    ||'<div class="srow" style="color:#6F8B8D">Chưa có nhân viên.</div>';
   box.querySelectorAll('[data-bp]').forEach(el=>el.addEventListener('change',()=>{const st=STAFF.find(s=>s.id===el.dataset.bp);staffAct({action:'edit',id:st.id,name:st.name,boPhan:el.value});}));
   box.querySelectorAll('[data-ren]').forEach(el=>el.addEventListener('click',()=>{const st=STAFF.find(s=>s.id===el.dataset.ren);const n=prompt('Tên mới cho '+st.name+':',st.name);if(n&&n.trim()&&n.trim()!==st.name)staffAct({action:'edit',id:st.id,name:n.trim(),boPhan:st.boPhan});}));
   box.querySelectorAll('[data-del]').forEach(el=>el.addEventListener('click',()=>{const st=STAFF.find(s=>s.id===el.dataset.del);if(confirm('Xoá '+st.name+' khỏi danh sách?\n\nSố lương các tháng đã nhập vẫn được giữ (tháng có số vẫn hiện người này).'))staffAct({action:'remove',id:st.id});}));
@@ -280,13 +281,13 @@ function xferSalary(id){
   h+='<h3>💸 Chuyển lương — '+esc(st.name)+'</h3>';
   h+='<div class="xfer-row"><span class="xfer-label">Số tiền</span><input class="xfer-inp xfer-val" id="xf-amt" inputmode="numeric" value="'+vnd(amount)+'" data-def="'+vnd(amount)+'" oninput="xfFmtAmt(this)"><span class="xfer-val">₫</span></div>';
   h+='<div class="xfer-row"><span class="xfer-label">Nội dung</span><input class="xfer-inp" id="xf-desc" maxlength="80" value="'+esc(desc)+'" data-def="'+esc(desc)+'"></div>';
-  h+='<div style="font-size:11px;color:#9FB0C8;text-align:right;margin-top:-4px;">Sửa được số tiền và nội dung · <a href="#" onclick="xfReset();return false;" style="color:#9DB2FF;">Khôi phục mặc định</a></div>';
+  h+='<div style="font-size:11px;color:#A3BFC0;text-align:right;margin-top:-4px;">Sửa được số tiền và nội dung · <a href="#" onclick="xfReset();return false;" style="color:#A8DADC;">Khôi phục mặc định</a></div>';
   h+='<hr style="border-color:rgba(255,255,255,.08);margin:12px 0;">';
   h+='<div style="font-size:12px;color:#7BE3B5;margin-bottom:6px;font-weight:600;">Ngân hàng của bạn (gửi)</div>';
   h+='<div class="xfer-row"><span class="xfer-label">NH gửi</span><select class="xfer-inp" id="xf-mybank"><option value="">Chọn…</option>';
   SENDER_BANKS.forEach(b=>{h+='<option value="'+b.short+'" '+(myBank===b.short?'selected':'')+'>'+b.name+'</option>';});
   h+='</select></div>';
-  h+='<div style="font-size:12px;color:#9FB0C8;margin:10px 0 6px;">Tài khoản nhận (nhân viên)</div>';
+  h+='<div style="font-size:12px;color:#A3BFC0;margin:10px 0 6px;">Tài khoản nhận (nhân viên)</div>';
   h+='<div class="xfer-row"><span class="xfer-label">NH nhận</span><select class="xfer-inp" id="xf-bank"><option value="">Chọn ngân hàng…</option>';
   ALL_BANKS.forEach(b=>{h+='<option value="'+b.bin+'" '+(bank.bankBin===b.bin?'selected':'')+'>'+b.name+'</option>';});
   h+='</select></div>';
@@ -310,9 +311,9 @@ function xfRefresh(){
   const bin=$('xf-bank').value, acc=$('xf-acc').value.trim(), qr=$('xf-qr');
   if(!(bin&&acc)){ qr.innerHTML=''; return; }
   const url='https://img.vietqr.io/image/'+bin+'-'+encodeURIComponent(acc)+'-compact2.png?amount='+xfAmount()+'&addInfo='+encodeURIComponent(xfDesc())+'&accountName='+encodeURIComponent(boDau(XF.name).toUpperCase());
-  qr.innerHTML='<div style="font-size:11px;color:#9FB0C8;margin-bottom:6px;">Quét QR bằng app ngân hàng — tự điền đủ STK, số tiền, nội dung</div>'
+  qr.innerHTML='<div style="font-size:11px;color:#A3BFC0;margin-bottom:6px;">Quét QR bằng app ngân hàng — tự điền đủ STK, số tiền, nội dung</div>'
     +'<img src="'+url+'" alt="VietQR" style="max-width:230px;" onerror="this.style.display=\'none\'">'
-    +'<div style="margin-top:8px;"><a href="'+url+'" download="chuyen-luong-qr.png" target="_blank" style="font-size:12px;color:#9DB2FF;text-decoration:underline;">⬇ Tải QR về máy (mở app NH → quét từ ảnh)</a></div>';
+    +'<div style="margin-top:8px;"><a href="'+url+'" download="chuyen-luong-qr.png" target="_blank" style="font-size:12px;color:#A8DADC;text-decoration:underline;">⬇ Tải QR về máy (mở app NH → quét từ ảnh)</a></div>';
 }
 async function xferSaveBank(show){
   const recipBin=$('xf-bank').value, recipAcc=$('xf-acc').value.trim();

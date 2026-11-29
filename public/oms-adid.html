@@ -1,19 +1,21 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-ui="tw">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>OMS — Thư viện adid</title>
 <script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{blue:{50:"#eef7f7",100:"#d5ecec",200:"#a8dadc",300:"#7cc4c5",400:"#4fa9aa",500:"#2d8b8b",600:"#277a7a",700:"#206566",800:"#1a5152",900:"#1a2332"},gray:{50:"#f1faee",100:"#e6efec",200:"#d6e1de",300:"#bccbc8",400:"#8fa3a1",500:"#66807f",600:"#4d6463",700:"#384b4c",800:"#243334",900:"#1a2332"}}}}}</script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-  body { font-family: 'Inter', sans-serif; background: #f0f2f5; }
+  body { font-family: 'Inter', sans-serif; background: #eef5f2; }
   input[type=text] { border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 10px; font-size: 14px; outline: none; }
   input[type=text]:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
   .badge { display: inline-block; padding: 1px 8px; border-radius: 9999px; font-size: 11px; font-weight: 500; }
   td, th { padding: 6px 8px; text-align: left; vertical-align: top; }
   pre { white-space: pre-wrap; word-break: break-all; }
 </style>
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body class="text-gray-800">
 <div class="max-w-6xl mx-auto px-4 py-6 space-y-5">

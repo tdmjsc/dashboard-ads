@@ -1,13 +1,14 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-ui="tw">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>OMS Sale — Trực đơn</title>
 <script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{blue:{50:"#eef7f7",100:"#d5ecec",200:"#a8dadc",300:"#7cc4c5",400:"#4fa9aa",500:"#2d8b8b",600:"#277a7a",700:"#206566",800:"#1a5152",900:"#1a2332"},gray:{50:"#f1faee",100:"#e6efec",200:"#d6e1de",300:"#bccbc8",400:"#8fa3a1",500:"#66807f",600:"#4d6463",700:"#384b4c",800:"#243334",900:"#1a2332"}}}}}</script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-  body { font-family: 'Inter', sans-serif; background: #f8f9fb; }
+  body { font-family: 'Inter', sans-serif; background: #eef5f2; }
   .badge { display:inline-block; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; }
   .badge-new { background:#dbeafe; color:#1d4ed8; }
   .badge-confirmed { background:#d1fae5; color:#065f46; }
@@ -19,6 +20,7 @@
   select, input, textarea { border:1px solid #d1d5db; border-radius:6px; padding:6px 10px; font-size:14px; outline:none; }
   select:focus, input:focus, textarea:focus { border-color:#2563eb; }
 </style>
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body class="min-h-screen">
 <script>(async()=>{try{const r=await navigator.serviceWorker.getRegistrations();for(const s of r)await s.unregister();const c=await caches.keys();for(const n of c)await caches.delete(n)}catch(e){}})();</script>

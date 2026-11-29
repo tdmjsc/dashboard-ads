@@ -1699,42 +1699,42 @@ function salaryThailandHtml(isAdmin) {
 <title>Doanh thu Thái Lan — TDMJSC</title>
 <style>
 *{box-sizing:border-box;}
-body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#0B1322;color:#E7EEF8;}
-header{background:#10192B;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#1A2332;color:#F1FAEE;}
+header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
 .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
 h1{font-size:17px;margin:0;white-space:nowrap;}
-.sub{color:#9FB0C8;font-size:12px;margin:2px 0 0;font-weight:400;}
+.sub{color:#A3BFC0;font-size:12px;margin:2px 0 0;font-weight:400;}
 select.pick,input.pick{font-family:inherit;font-size:13px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);padding:8px 10px;border-radius:9px;outline:none;color-scheme:dark;}
 input.pick{width:110px;text-align:right;}
-.link{color:#C4D0E2;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
+.link{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
 .link:hover{background:rgba(255,255,255,.08);color:#fff;}
 .btn{font-family:inherit;font-size:13px;font-weight:600;color:#fff;border:none;padding:8px 14px;border-radius:9px;cursor:pointer;white-space:nowrap;}
 .btn:disabled{opacity:.5;cursor:not-allowed;}
 .btn-sync{background:#0E8C76;} .btn-sync:hover{background:#0a7363;}
-.btn-pub{background:#3D5AFE;} .btn-pub:hover{background:#2f49d6;}
-label.cfg{font-size:12px;color:#9FB0C8;display:flex;align-items:center;gap:5px;white-space:nowrap;}
+.btn-pub{background:#2D8B8B;} .btn-pub:hover{background:#247474;}
+label.cfg{font-size:12px;color:#A3BFC0;display:flex;align-items:center;gap:5px;white-space:nowrap;}
 main{padding:18px;max-width:1400px;margin:0 auto;}
-.status{font-size:13px;color:#9FB0C8;margin:4px 0 12px;min-height:18px;}
+.status{font-size:13px;color:#A3BFC0;margin:4px 0 12px;min-height:18px;}
 .status .err{color:#ff9b8a;} .status .ok{color:#7BE3B5;}
 .wrap{overflow-x:auto;border-radius:12px;}
-table{width:100%;border-collapse:collapse;background:#101B2E;border-radius:12px;overflow:hidden;min-width:800px;}
+table{width:100%;border-collapse:collapse;background:#212E3F;border-radius:12px;overflow:hidden;min-width:800px;}
 th,td{padding:10px 12px;text-align:left;font-size:13px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;}
-th{background:#16233A;color:#9FB0C8;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em;}
+th{background:#2A3A4E;color:#A3BFC0;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em;}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;}
 .l2{color:#7BE3B5;font-weight:700;}
 .thuc{color:#ffc56b;font-weight:800;}
 .neg{color:#ff9b8a;}
-.qc{color:#9DB2FF;}
-.muted{color:#6B7C97;}
-.empty{padding:40px;text-align:center;color:#6B7C97;}
-.total-row td{background:#16233A;font-weight:700;border-top:2px solid rgba(255,255,255,.12);}
+.qc{color:#A8DADC;}
+.muted{color:#6F8B8D;}
+.empty{padding:40px;text-align:center;color:#6F8B8D;}
+.total-row td{background:#2A3A4E;font-weight:700;border-top:2px solid rgba(255,255,255,.12);}
 .cards{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
-.card{background:#101B2E;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px 18px;flex:1;min-width:140px;}
-.card .lbl{font-size:11px;color:#9FB0C8;text-transform:uppercase;letter-spacing:.03em;}
+.card{background:#212E3F;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px 18px;flex:1;min-width:140px;}
+.card .lbl{font-size:11px;color:#A3BFC0;text-transform:uppercase;letter-spacing:.03em;}
 .card .val{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums;}
-.exp{cursor:pointer;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#9FB0C8;width:22px;height:22px;border-radius:5px;font-size:13px;margin-right:6px;vertical-align:middle;}
-.exp:hover{background:rgba(61,90,254,.2);color:#fff;}
-.detail td{background:#0D1626;font-size:12px;}
+.exp{cursor:pointer;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#A3BFC0;width:22px;height:22px;border-radius:5px;font-size:13px;margin-right:6px;vertical-align:middle;}
+.exp:hover{background:rgba(45,139,139,.2);color:#fff;}
+.detail td{background:#1D2838;font-size:12px;}
 .detail table{min-width:0;background:transparent;} .detail table td{border:none;padding:3px 8px;}
 </style></head><body>
 <header>
@@ -1907,10 +1907,10 @@ function loginHtml(err) {
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Đăng nhập — Đơn Thái Lan</title>
-<style>body{margin:0;font-family:system-ui,sans-serif;background:#0B1322;color:#E7EEF8;display:grid;place-items:center;height:100vh;}
-.box{background:#101B2E;padding:32px;border-radius:16px;width:320px;border:1px solid rgba(255,255,255,.08);}
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#1A2332;color:#F1FAEE;display:grid;place-items:center;height:100vh;}
+.box{background:#212E3F;padding:32px;border-radius:16px;width:320px;border:1px solid rgba(255,255,255,.08);}
 h1{font-size:18px;margin:0 0 18px;}input{width:100%;padding:11px;margin-bottom:12px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#fff;font-size:14px;box-sizing:border-box;}
-button{width:100%;padding:12px;border:none;border-radius:9px;background:#3D5AFE;color:#fff;font-size:14px;font-weight:600;cursor:pointer;}
+button{width:100%;padding:12px;border:none;border-radius:9px;background:#2D8B8B;color:#fff;font-size:14px;font-weight:600;cursor:pointer;}
 .err{color:#ff9b8a;font-size:13px;margin-bottom:12px;}</style></head>
 <body><form class="box" method="POST" action="/thailand/login">
 <h1>🇹🇭 Đơn hàng Thái Lan</h1>
@@ -1927,49 +1927,49 @@ function pageHtml() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quản lý đơn Thái Lan</title>
 <style>
-*{box-sizing:border-box;}body{margin:0;font-family:system-ui,sans-serif;background:#0B1322;color:#E7EEF8;}
-header{background:#10192B;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+*{box-sizing:border-box;}body{margin:0;font-family:system-ui,sans-serif;background:#1A2332;color:#F1FAEE;}
+header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
 h1{font-size:17px;margin:0;flex:1;}
-.btn{font-size:13px;font-weight:600;color:#fff;background:#3D5AFE;border:none;padding:8px 14px;border-radius:9px;cursor:pointer;}
-.btn.g{background:#7BE3B5;color:#0B1322;}.btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);}
-.link{color:#C4D0E2;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;}
+.btn{font-size:13px;font-weight:600;color:#fff;background:#2D8B8B;border:none;padding:8px 14px;border-radius:9px;cursor:pointer;}
+.btn.g{background:#7BE3B5;color:#1A2332;}.btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);}
+.link{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;}
 main{padding:16px;max-width:1400px;margin:0 auto;}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center;}
 .filters input,.filters select{font-size:13px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:8px 10px;border-radius:8px;color-scheme:dark;}
 .tabs{display:flex;gap:8px;margin-bottom:14px;}
 .tab{padding:8px 14px;border-radius:9px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);cursor:pointer;font-size:13px;}
-.tab.on{background:#3D5AFE;border-color:#3D5AFE;}
+.tab.on{background:#2D8B8B;border-color:#2D8B8B;}
 .wrap{overflow-x:auto;border-radius:12px;}
-table{width:100%;border-collapse:collapse;background:#101B2E;min-width:1100px;}
+table{width:100%;border-collapse:collapse;background:#212E3F;min-width:1100px;}
 th,td{padding:10px 12px;text-align:left;font-size:13px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;}
-th{background:#16233A;color:#9FB0C8;font-size:11.5px;text-transform:uppercase;}
+th{background:#2A3A4E;color:#A3BFC0;font-size:11.5px;text-transform:uppercase;}
 td.num{text-align:right;font-variant-numeric:tabular-nums;}
 select.st,input.ed{font-size:12.5px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:4px 6px;color-scheme:dark;}
-input.ed{width:100px;}.st-moi{color:#9DB2FF;}.st-tc{color:#7BE3B5;}.st-huy{color:#ff9b8a;}
-.muted{color:#6B7C97;}.empty{padding:36px;text-align:center;color:#6B7C97;}
-.stat-card{display:inline-block;background:#101B2E;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px 18px;margin:0 10px 10px 0;}
-.stat-card .nv{font-size:13px;color:#9DB2FF;font-weight:600;}.stat-card .big{font-size:20px;font-weight:700;color:#7BE3B5;margin-top:4px;}
-.stat-card .sub{font-size:11px;color:#9FB0C8;margin-top:2px;}
+input.ed{width:100px;}.st-moi{color:#A8DADC;}.st-tc{color:#7BE3B5;}.st-huy{color:#ff9b8a;}
+.muted{color:#6F8B8D;}.empty{padding:36px;text-align:center;color:#6F8B8D;}
+.stat-card{display:inline-block;background:#212E3F;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px 18px;margin:0 10px 10px 0;}
+.stat-card .nv{font-size:13px;color:#A8DADC;font-weight:600;}.stat-card .big{font-size:20px;font-weight:700;color:#7BE3B5;margin-top:4px;}
+.stat-card .sub{font-size:11px;color:#A3BFC0;margin-top:2px;}
 .del{color:#ff9b8a;cursor:pointer;font-size:16px;}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;z-index:100;overflow-y:auto;padding:40px 16px;}
 .modal-bg.show{display:flex;}
-.modal{background:#101B2E;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;width:480px;max-width:100%;}
+.modal{background:#212E3F;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;width:480px;max-width:100%;}
 .modal h2{margin:0 0 18px;font-size:18px;}
-.modal label{display:block;font-size:12px;color:#9FB0C8;margin:12px 0 5px;font-weight:600;}
+.modal label{display:block;font-size:12px;color:#A3BFC0;margin:12px 0 5px;font-weight:600;}
 .modal input,.modal select,.modal textarea{width:100%;font-family:inherit;font-size:14px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:9px;padding:10px 12px;box-sizing:border-box;color-scheme:dark;}
 .modal textarea{min-height:70px;resize:vertical;}
 .modal .row{display:flex;gap:10px;}
 .modal .row>div{flex:1;}
 .modal-actions{display:flex;gap:10px;margin-top:20px;}
 .modal-actions button{flex:1;padding:12px;border:none;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer;}
-.modal-actions .save{background:#7BE3B5;color:#0B1322;}
-.modal-actions .cancel{background:rgba(255,255,255,.08);color:#E7EEF8;border:1px solid rgba(255,255,255,.14);}
-.hint{font-size:11px;color:#6B7C97;margin-top:4px;}
-.sync-badge{font-size:12px;padding:5px 10px;border-radius:7px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#9FB0C8;display:inline-flex;align-items:center;gap:6px;}
+.modal-actions .save{background:#7BE3B5;color:#1A2332;}
+.modal-actions .cancel{background:rgba(255,255,255,.08);color:#F1FAEE;border:1px solid rgba(255,255,255,.14);}
+.hint{font-size:11px;color:#6F8B8D;margin-top:4px;}
+.sync-badge{font-size:12px;padding:5px 10px;border-radius:7px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#A3BFC0;display:inline-flex;align-items:center;gap:6px;}
 .sync-badge.ok{border-color:#7BE3B5;color:#7BE3B5;}.sync-badge.err{border-color:#ff9b8a;color:#ff9b8a;}
 .sync-badge.loading{opacity:.7;}
 #syncModal .row{display:flex;gap:10px;margin-bottom:10px;}
-#syncLog{font-size:12px;color:#9FB0C8;margin-top:12px;max-height:200px;overflow-y:auto;}
+#syncLog{font-size:12px;color:#A3BFC0;margin-top:12px;max-height:200px;overflow-y:auto;}
 #syncLog .log-row{padding:6px 8px;border-radius:6px;background:rgba(255,255,255,.04);margin-bottom:4px;}
 #syncLog .log-row.ok{border-left:3px solid #7BE3B5;}.log-row.err{border-left:3px solid #ff9b8a;}
 
@@ -1979,7 +1979,7 @@ input.ed{width:100px;}.st-moi{color:#9DB2FF;}.st-tc{color:#7BE3B5;}.st-huy{color
 .wrap-top-scroll{overflow-x:auto;overflow-y:hidden;height:16px;margin-bottom:3px;-webkit-overflow-scrolling:touch;}
 .wrap-top-scroll>div{height:1px;background:transparent;}
 .wrap{overflow-x:visible;overflow-y:visible;border-radius:0;}
-table{width:100%;border-collapse:collapse;background:#101B2E;min-width:900px;}
+table{width:100%;border-collapse:collapse;background:#212E3F;min-width:900px;}
 </style></head>
 <body>
 <header>

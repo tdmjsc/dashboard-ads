@@ -1,87 +1,87 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-ui="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bảng lương — Check ADS TDMJSC</title>
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#0B1322">
+<meta name="theme-color" content="#1A2332">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TDM Ads">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <style>
   *{box-sizing:border-box;}
-  body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#0B1322;color:#E7EEF8;}
-  header{background:#10192B;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#1A2332;color:#F1FAEE;}
+  header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
   .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
   h1{font-size:17px;margin:0;}
-  .sub{color:#9FB0C8;font-size:12px;margin:2px 0 0;font-weight:400;}
+  .sub{color:#A3BFC0;font-size:12px;margin:2px 0 0;font-weight:400;}
   .ctrl{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);padding:7px 11px;border-radius:9px;}
-  .ctrl label{font-size:11px;color:#9FB0C8;}
+  .ctrl label{font-size:11px;color:#A3BFC0;}
   .ctrl input{font-family:'Inter';font-size:13px;color:#fff;background:transparent;border:none;outline:none;color-scheme:dark;}
-  .btn{font-family:'Inter';font-size:13px;font-weight:600;color:#fff;background:#3D5AFE;border:none;padding:8px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;}
-  .btn:hover{background:#2f49d6;} .btn:disabled{opacity:.5;cursor:not-allowed;}
-  .link{color:#C4D0E2;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
+  .btn{font-family:'Inter';font-size:13px;font-weight:600;color:#fff;background:#2D8B8B;border:none;padding:8px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;}
+  .btn:hover{background:#247474;} .btn:disabled{opacity:.5;cursor:not-allowed;}
+  .link{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
   .link:hover{background:rgba(255,255,255,.08);color:#fff;}
   main{padding:18px;max-width:1280px;margin:0 auto;}
-  .status{font-size:13px;color:#9FB0C8;margin:4px 0 14px;min-height:18px;}
+  .status{font-size:13px;color:#A3BFC0;margin:4px 0 14px;min-height:18px;}
   .status .warn{color:#ffc56b;} .status .err{color:#ff9b8a;} .status .ok{color:#7BE3B5;}
   .tblwrap{overflow-x:auto;border-radius:12px;border:1px solid rgba(255,255,255,.06);}
-  table{width:100%;border-collapse:collapse;background:#101B2E;min-width:1280px;}
+  table{width:100%;border-collapse:collapse;background:#212E3F;min-width:1280px;}
   th,td{padding:10px 12px;text-align:right;font-size:13px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;vertical-align:top;}
   th:first-child,td:first-child{text-align:left;}
-  th{background:#16233A;color:#9FB0C8;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.02em;position:sticky;top:0;z-index:2;}
-  td.nm,th:first-child{position:sticky;left:0;background:#101B2E;z-index:1;min-width:160px;}
-  th:first-child{background:#16233A;z-index:3;}
+  th{background:#2A3A4E;color:#A3BFC0;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.02em;position:sticky;top:0;z-index:2;}
+  td.nm,th:first-child{position:sticky;left:0;background:#212E3F;z-index:1;min-width:160px;}
+  th:first-child{background:#2A3A4E;z-index:3;}
   td.num{font-variant-numeric:tabular-nums;}
   .tot{font-weight:600;font-variant-numeric:tabular-nums;}
-  .auto{font-size:10px;color:#67788F;margin-top:2px;}
-  tr.total td{background:#16233A;font-weight:700;color:#fff;}
-  tr.total td.nm{background:#16233A;}
+  .auto{font-size:10px;color:#6B8789;margin-top:2px;}
+  tr.total td{background:#2A3A4E;font-weight:700;color:#fff;}
+  tr.total td.nm{background:#2A3A4E;}
   .luong{color:#9FE3C4;font-weight:600;font-variant-numeric:tabular-nums;}
   .thucnhan{color:#FFD479;font-weight:800;font-variant-numeric:tabular-nums;}
   .neg{color:#ff9b8a;}
   /* Popup thưởng chi tiết */
   .thuong-wrap{position:relative;display:inline-block;}
   .thuong-btn{font-family:inherit;font-size:12.5px;color:#fff;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:4px 8px;cursor:pointer;min-width:104px;text-align:right;font-variant-numeric:tabular-nums;width:100%;}
-  .thuong-btn:hover{border-color:#3D5AFE;background:rgba(61,90,254,.14);}
+  .thuong-btn:hover{border-color:#2D8B8B;background:rgba(45,139,139,.14);}
   .thuong-btn.has-data{border-color:rgba(255,196,107,.4);color:#ffc56b;}
-  .thuong-popup{display:none;position:absolute;right:0;top:110%;z-index:100;background:#16233A;border:1px solid rgba(61,90,254,.5);border-radius:10px;padding:12px;min-width:220px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+  .thuong-popup{display:none;position:absolute;right:0;top:110%;z-index:100;background:#2A3A4E;border:1px solid rgba(45,139,139,.5);border-radius:10px;padding:12px;min-width:220px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
   .thuong-popup.open{display:block;}
-  .thuong-popup .tp-title{font-size:11px;font-weight:700;color:#9FB0C8;text-transform:uppercase;letter-spacing:.04em;margin-bottom:10px;}
+  .thuong-popup .tp-title{font-size:11px;font-weight:700;color:#A3BFC0;text-transform:uppercase;letter-spacing:.04em;margin-bottom:10px;}
   .thuong-popup .tp-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
   .thuong-popup .tp-row:last-child{margin-bottom:0;}
-  .thuong-popup .tp-label{font-size:12px;color:#C4D0E2;white-space:nowrap;}
+  .thuong-popup .tp-label{font-size:12px;color:#D0E3E1;white-space:nowrap;}
   .thuong-popup input.tp-inp{font-family:inherit;font-size:12.5px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:4px 6px;text-align:right;outline:none;width:110px;font-variant-numeric:tabular-nums;}
   .thuong-popup input.tp-inp:focus{border-color:#ffc56b;background:rgba(255,196,107,.08);}
   .thuong-popup .tp-total{font-size:12px;color:#ffc56b;font-weight:700;text-align:right;margin-top:8px;border-top:1px solid rgba(255,255,255,.07);padding-top:8px;}
   .leader{color:#C4A8FF;font-weight:700;font-variant-numeric:tabular-nums;}
   input.cell{width:104px;font-family:inherit;font-size:12.5px;color:#fff;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:4px 6px;text-align:right;outline:none;font-variant-numeric:tabular-nums;}
-  input.cell:focus{border-color:#3D5AFE;background:rgba(61,90,254,.14);}
-  input.cell::placeholder{color:#54657F;}
-  button.exp{font-family:inherit;font-size:13px;line-height:1;color:#fff;background:rgba(61,90,254,.25);border:1px solid rgba(61,90,254,.5);width:22px;height:22px;border-radius:6px;cursor:pointer;margin-right:7px;vertical-align:middle;}
-  button.exp:hover{background:rgba(61,90,254,.45);}
+  input.cell:focus{border-color:#2D8B8B;background:rgba(45,139,139,.14);}
+  input.cell::placeholder{color:#587274;}
+  button.exp{font-family:inherit;font-size:13px;line-height:1;color:#fff;background:rgba(45,139,139,.25);border:1px solid rgba(45,139,139,.5);width:22px;height:22px;border-radius:6px;cursor:pointer;margin-right:7px;vertical-align:middle;}
+  button.exp:hover{background:rgba(45,139,139,.45);}
   .nmtop{display:flex;align-items:center;}
-  .chip{display:inline-block;font-size:10px;background:rgba(61,90,254,.16);color:#A9B8FF;border:1px solid rgba(61,90,254,.4);padding:1px 6px;border-radius:8px;margin:4px 4px 0 0;}
+  .chip{display:inline-block;font-size:10px;background:rgba(45,139,139,.16);color:#B8E2E3;border:1px solid rgba(45,139,139,.4);padding:1px 6px;border-radius:8px;margin:4px 4px 0 0;}
   .panel{display:flex;flex-wrap:wrap;gap:10px;padding:10px 2px 4px;}
-  .chcard{background:#0E1726;border:1px solid rgba(255,255,255,.09);border-radius:10px;padding:10px 12px;min-width:215px;flex:1;}
-  .chcard.has{border-color:#3D5AFE;box-shadow:0 0 0 1px rgba(61,90,254,.3) inset;}
+  .chcard{background:#1D2838;border:1px solid rgba(255,255,255,.09);border-radius:10px;padding:10px 12px;min-width:215px;flex:1;}
+  .chcard.has{border-color:#2D8B8B;box-shadow:0 0 0 1px rgba(45,139,139,.3) inset;}
   .chcard.ro{opacity:.9;background:#0c1320;}
-  .chhead{font-weight:600;font-size:12.5px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;color:#E7EEF8;}
-  .badge{font-size:10px;background:#3D5AFE;color:#fff;padding:1px 7px;border-radius:8px;}
-  .frow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0;font-size:12px;color:#9FB0C8;}
-  .frow b{color:#E7EEF8;font-variant-numeric:tabular-nums;}
+  .chhead{font-weight:600;font-size:12.5px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;color:#F1FAEE;}
+  .badge{font-size:10px;background:#2D8B8B;color:#fff;padding:1px 7px;border-radius:8px;}
+  .frow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0;font-size:12px;color:#A3BFC0;}
+  .frow b{color:#F1FAEE;font-variant-numeric:tabular-nums;}
   .frow input.cell{width:118px;}
-  .empty{padding:30px;text-align:center;color:#6B7C97;font-size:14px;}
-  .note{font-size:12px;color:#7C8CA6;margin-top:12px;line-height:1.6;}
+  .empty{padding:30px;text-align:center;color:#6F8B8D;font-size:14px;}
+  .note{font-size:12px;color:#80999B;margin-top:12px;line-height:1.6;}
   .ttsp{font-size:12.5px;color:#C9D5E8;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:10px 12px;margin:0 0 12px;line-height:1.7;}
-  .ttsp b{color:#fff;} .ttsp .muted{color:#7C8CA6;} .ttsp .err{color:#ff9b8a;}
+  .ttsp b{color:#fff;} .ttsp .muted{color:#80999B;} .ttsp .err{color:#ff9b8a;}
   .ttsp select{font-family:inherit;font-size:12.5px;color:#fff;background:#1A2332;border:1px solid rgba(255,255,255,.18);border-radius:6px;padding:4px 6px;}
   .ttsp .tt-inp{display:inline-flex;align-items:center;gap:4px;margin-right:10px;white-space:nowrap;}
   .ttsp input.cell{width:110px;}
   @media(max-width:680px){ h1{font-size:15px;} th,td{padding:8px 8px;font-size:12px;} input.cell{width:88px;} td.nm,th:first-child{min-width:135px;} }
-  .user-badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#9DB2FF;background:rgba(157,178,255,.1);border:1px solid rgba(157,178,255,.2);padding:7px 12px;border-radius:9px;font-weight:600;white-space:nowrap;}
+  .user-badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#A8DADC;background:rgba(168,218,220,.1);border:1px solid rgba(168,218,220,.2);padding:7px 12px;border-radius:9px;font-weight:600;white-space:nowrap;}
   .xfer-btn{background:none;border:none;cursor:pointer;font-size:16px;padding:2px 4px;opacity:.6;vertical-align:middle;display:none;}
   .xfer-btn:hover{opacity:1;}
   body.is-admin .xfer-btn{display:inline;}
@@ -90,16 +90,17 @@
   .xfer-box{background:#1A2332;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:24px;min-width:340px;max-width:440px;}
   .xfer-box h3{margin:0 0 14px;font-size:15px;}
   .xfer-row{display:flex;align-items:center;gap:8px;margin:8px 0;}
-  .xfer-label{font-size:12px;color:#9FB0C8;width:90px;flex-shrink:0;}
+  .xfer-label{font-size:12px;color:#A3BFC0;width:90px;flex-shrink:0;}
   .xfer-val{font-size:14px;font-weight:600;color:#ffc56b;}
-  .xfer-inp{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#E7EEF8;border-radius:7px;padding:6px 10px;font-size:13px;flex:1;}
+  .xfer-inp{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#F1FAEE;border-radius:7px;padding:6px 10px;font-size:13px;flex:1;}
   .xfer-actions{display:flex;gap:8px;margin-top:16px;justify-content:flex-end;}
   .xfer-actions button{padding:7px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:600;}
-  .xfer-primary{background:#7BE3B5;color:#0B1322;}
-  .xfer-secondary{background:rgba(255,255,255,.08);color:#E7EEF8;}
+  .xfer-primary{background:#7BE3B5;color:#1A2332;}
+  .xfer-secondary{background:rgba(255,255,255,.08);color:#F1FAEE;}
   .xfer-qr{text-align:center;margin-top:12px;}
   .xfer-qr img{border-radius:8px;max-width:200px;}
 </style>
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body>
 <header>
@@ -110,7 +111,7 @@
     </div>
     <div class="ctrl"><label>Tháng</label><input type="month" id="month"></div>
     <button class="btn" id="refreshBtn">Xem</button>
-    <button class="btn" id="publishBtn" style="background:#7BE3B5;color:#0B1322;">📤 Công khai lương</button>
+    <button class="btn" id="publishBtn" style="background:#7BE3B5;color:#1A2332;">📤 Công khai lương</button>
     <a href="/" class="link">← Dashboard</a>
     <a href="/salary-product.html" class="link">Lương PTSP</a>
     <a href="/salary-khac.html" class="link">Lương NV Khác</a>
@@ -272,7 +273,7 @@ function buildTable(){
       +'<button class="thuong-btn" id="tb-'+i+'" onclick="toggleThuong('+i+')">–</button>'
       +'<div class="thuong-popup" id="tp-'+i+'">'
       +'<div class="tp-title">Chi tiết thưởng</div>'
-      +'<div style="font-size:11px;color:#9FB0C8;margin-bottom:8px;" id="dtt-hint-'+i+'"></div>'
+      +'<div style="font-size:11px;color:#A3BFC0;margin-bottom:8px;" id="dtt-hint-'+i+'"></div>'
       +THUONG_TYPES.map(t=>
         t.auto
           ? '<div class="tp-row"><span class="tp-label">'+t.label+' <span style="font-size:10px;color:#7BE3B5">(tự động)</span></span>'
@@ -557,7 +558,7 @@ function xferSalary(i){
   h+='<h3>💸 Chuyển lương — '+esc(emp.name)+'</h3>';
   h+='<div class="xfer-row"><span class="xfer-label">Số tiền</span><input class="xfer-inp xfer-val" id="xf-amt" inputmode="numeric" value="'+vnd(amount)+'" data-def="'+vnd(amount)+'" oninput="xfFmtAmt(this)"><span class="xfer-val">₫</span></div>';
   h+='<div class="xfer-row"><span class="xfer-label">Nội dung</span><input class="xfer-inp" id="xf-desc" maxlength="80" value="'+esc(desc)+'" data-def="'+esc(desc)+'"></div>';
-  h+='<div style="font-size:11px;color:#9FB0C8;text-align:right;margin-top:-4px;">Sửa được số tiền và nội dung · <a href="#" onclick="xfReset();return false;" style="color:#9DB2FF;">Khôi phục mặc định</a></div>';
+  h+='<div style="font-size:11px;color:#A3BFC0;text-align:right;margin-top:-4px;">Sửa được số tiền và nội dung · <a href="#" onclick="xfReset();return false;" style="color:#A8DADC;">Khôi phục mặc định</a></div>';
   h+='<hr style="border-color:rgba(255,255,255,.08);margin:12px 0;">';
 
   h+='<div style="font-size:12px;color:#7BE3B5;margin-bottom:6px;font-weight:600;">Ngân hàng của bạn (gửi)</div>';
@@ -566,7 +567,7 @@ function xferSalary(i){
   SENDER_BANKS.forEach(b=>{h+='<option value="'+b.short+'" '+(myBank===b.short?'selected':'')+'>'+b.name+'</option>';});
   h+='</select></div>';
 
-  h+='<div style="font-size:12px;color:#9FB0C8;margin:10px 0 6px;">Tài khoản nhận (nhân viên)</div>';
+  h+='<div style="font-size:12px;color:#A3BFC0;margin:10px 0 6px;">Tài khoản nhận (nhân viên)</div>';
   h+='<div class="xfer-row"><span class="xfer-label">NH nhận</span><select class="xfer-inp" id="xf-bank">';
   h+='<option value="">Chọn ngân hàng…</option>';
   ALL_BANKS.forEach(b=>{h+='<option value="'+b.bin+'" '+(bank.bankBin===b.bin?'selected':'')+'>'+b.name+'</option>';});
@@ -603,9 +604,9 @@ function xfRefresh(name){
 function showXferQR(bin,acc,name,amount,desc){
   const qr=$('xf-qr'); if(!qr)return;
   const url='https://img.vietqr.io/image/'+bin+'-'+acc+'-compact2.png?amount='+amount+'&addInfo='+encodeURIComponent(desc)+'&accountName='+encodeURIComponent(boDau(name).toUpperCase());
-  qr.innerHTML='<div style="font-size:11px;color:#9FB0C8;margin-bottom:6px;">Quét QR bằng app ngân hàng — tự điền đủ STK, số tiền, nội dung</div>'
+  qr.innerHTML='<div style="font-size:11px;color:#A3BFC0;margin-bottom:6px;">Quét QR bằng app ngân hàng — tự điền đủ STK, số tiền, nội dung</div>'
     +'<img src="'+url+'" alt="VietQR" style="max-width:230px;" onerror="this.style.display=\'none\'">'
-    +'<div style="margin-top:8px;"><a href="'+url+'" download="chuyen-luong-qr.png" target="_blank" style="font-size:12px;color:#9DB2FF;text-decoration:underline;">⬇ Tải QR về máy (mở app NH → quét từ ảnh)</a></div>';
+    +'<div style="margin-top:8px;"><a href="'+url+'" download="chuyen-luong-qr.png" target="_blank" style="font-size:12px;color:#A8DADC;text-decoration:underline;">⬇ Tải QR về máy (mở app NH → quét từ ảnh)</a></div>';
 }
 
 function xferCopy(i){

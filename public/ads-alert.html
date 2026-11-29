@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-ui="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7,37 +7,37 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   *{box-sizing:border-box;}
-  body{margin:0;background:#0B1322;color:#E7EEF8;font-family:Inter,system-ui,sans-serif;}
-  header{background:#10192B;border-bottom:1px solid rgba(255,255,255,.08);padding:14px 20px;position:sticky;top:0;z-index:20;}
+  body{margin:0;background:#1A2332;color:#F1FAEE;font-family:Inter,system-ui,sans-serif;}
+  header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.08);padding:14px 20px;position:sticky;top:0;z-index:20;}
   .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
   h1{font-family:'Space Grotesk';font-size:17px;margin:0;font-weight:600;margin-right:auto;}
-  .link{color:#9DB2FF;text-decoration:none;font-size:13px;padding:7px 11px;border:1px solid rgba(157,178,255,.25);border-radius:8px;white-space:nowrap;}
-  .link:hover{background:rgba(157,178,255,.1);}
+  .link{color:#A8DADC;text-decoration:none;font-size:13px;padding:7px 11px;border:1px solid rgba(168,218,220,.25);border-radius:8px;white-space:nowrap;}
+  .link:hover{background:rgba(168,218,220,.1);}
   main{padding:20px;max-width:980px;margin:0 auto;}
-  .card{background:#141E33;border:1px solid rgba(255,255,255,.07);border-radius:13px;margin-bottom:18px;overflow:hidden;}
+  .card{background:#233142;border:1px solid rgba(255,255,255,.07);border-radius:13px;margin-bottom:18px;overflow:hidden;}
   .card-h{padding:13px 18px;border-bottom:1px solid rgba(255,255,255,.07);font-weight:600;font-size:14px;font-family:'Space Grotesk';display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
   .card-h .t{margin-right:auto;}
-  .body{padding:16px 18px;font-size:13.5px;line-height:1.55;color:#C4D0E2;}
+  .body{padding:16px 18px;font-size:13.5px;line-height:1.55;color:#D0E3E1;}
   .body p{margin:0 0 10px;}
   .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;padding:16px 18px;}
-  .form label{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:#9FB0C8;font-weight:600;}
-  .form label.chk{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#C4D0E2;}
-  input{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#E7EEF8;border-radius:8px;padding:8px 10px;font-size:13.5px;font-family:inherit;color-scheme:dark;min-width:0;width:100%;}
+  .form label{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:#A3BFC0;font-weight:600;}
+  .form label.chk{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#D0E3E1;}
+  input{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#F1FAEE;border-radius:8px;padding:8px 10px;font-size:13.5px;font-family:inherit;color-scheme:dark;min-width:0;width:100%;}
   input[type=checkbox]{width:auto;}
-  input:focus{outline:none;border-color:#3D5AFE;}
+  input:focus{outline:none;border-color:#2D8B8B;}
   .tiers{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:12px;}
-  .tiers-h{font-size:11.5px;color:#9FB0C8;font-weight:600;}
-  .tier{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#C4D0E2;}
+  .tiers-h{font-size:11.5px;color:#A3BFC0;font-weight:600;}
+  .tier{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#D0E3E1;}
   .tier input{width:130px;}
   .act{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
-  .btn{background:#3D5AFE;color:#fff;border:none;border-radius:8px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-block;}
+  .btn{background:#2D8B8B;color:#fff;border:none;border-radius:8px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-block;}
   .btn:hover{opacity:.9;} .btn:disabled{opacity:.45;cursor:not-allowed;}
-  .btn.ghost{background:none;border:1px solid rgba(255,255,255,.18);color:#C4D0E2;}
-  .msg{font-size:12.5px;} .err{color:#ff9b8a;} .ok{color:#7BE3B5;} .mute{color:#8C9BB4;}
+  .btn.ghost{background:none;border:1px solid rgba(255,255,255,.18);color:#D0E3E1;}
+  .msg{font-size:12.5px;} .err{color:#ff9b8a;} .ok{color:#7BE3B5;} .mute{color:#8EAAAB;}
   .tbl-wrap{overflow-x:auto;}
   table{width:100%;border-collapse:collapse;font-size:13px;}
   th,td{padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left;vertical-align:top;}
-  th{font-size:11px;color:#9FB0C8;text-transform:uppercase;letter-spacing:.4px;font-weight:600;}
+  th{font-size:11px;color:#A3BFC0;text-transform:uppercase;letter-spacing:.4px;font-weight:600;}
   td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
   .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:20px;}
   .pill.ok{background:rgba(123,227,181,.15);} .pill.err{background:rgba(255,155,138,.15);}
@@ -45,22 +45,23 @@
   .sp-box{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:12px;}
   .sp-search{position:relative;max-width:460px;}
   .sp-drop{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#1B2742;border:1px solid rgba(255,255,255,.14);border-radius:8px;max-height:280px;overflow:auto;z-index:30;}
-  .sp-drop div{padding:8px 10px;font-size:13px;cursor:pointer;color:#C4D0E2;}
-  .sp-drop div:hover,.sp-drop div.on{background:rgba(61,90,254,.25);}
+  .sp-drop div{padding:8px 10px;font-size:13px;cursor:pointer;color:#D0E3E1;}
+  .sp-drop div:hover,.sp-drop div.on{background:rgba(45,139,139,.25);}
   .sp-drop .mute{cursor:default;}
-  .sp-card{border:1px solid rgba(61,90,254,.35);border-radius:10px;background:rgba(61,90,254,.06);}
-  .sp-card-h{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px;color:#E7EEF8;padding:9px 12px;cursor:pointer;user-select:none;}
-  .sp-card-h:hover{background:rgba(61,90,254,.1);border-radius:10px;}
-  .sp-card-h .arr{color:#9DB2FF;font-size:11px;width:12px;transition:transform .15s;}
+  .sp-card{border:1px solid rgba(45,139,139,.35);border-radius:10px;background:rgba(45,139,139,.06);}
+  .sp-card-h{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px;color:#F1FAEE;padding:9px 12px;cursor:pointer;user-select:none;}
+  .sp-card-h:hover{background:rgba(45,139,139,.1);border-radius:10px;}
+  .sp-card-h .arr{color:#A8DADC;font-size:11px;width:12px;transition:transform .15s;}
   .sp-card.open .arr{transform:rotate(90deg);}
-  .sp-card-h .sum{font-weight:400;font-size:12px;color:#8C9BB4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+  .sp-card-h .sum{font-weight:400;font-size:12px;color:#8EAAAB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
   .sp-card .sp-grid{display:none;padding:0 12px 12px;}
   .sp-card.open .sp-grid{display:grid;}
   .sp-card-h .x{margin-left:auto;background:none;border:none;color:#ff9b8a;cursor:pointer;font-size:13px;font-family:inherit;}
   .sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;}
-  .sp-grid label{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:#9FB0C8;font-weight:600;}
+  .sp-grid label{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:#A3BFC0;font-weight:600;}
   @media (max-width:600px){header{padding:12px 16px;} main{padding:16px;} th,td{padding:8px 10px;}}
 </style>
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body>
 <header>
@@ -244,7 +245,7 @@ async function connect() {
   const j = await post('/api/ads-alert/link');
   if (!j.ok) { $('me-msg').innerHTML = `<span class="err">${esc(j.error)}</span>`; return; }
   window.open(j.url, '_blank');
-  $('me-msg').innerHTML = `Nếu Telegram không tự mở: <a href="${esc(j.url)}" target="_blank" style="color:#9DB2FF">mở link này</a> (hết hạn sau 15 phút). Bấm Start rồi tải lại trang.`;
+  $('me-msg').innerHTML = `Nếu Telegram không tự mở: <a href="${esc(j.url)}" target="_blank" style="color:#A8DADC">mở link này</a> (hết hạn sau 15 phút). Bấm Start rồi tải lại trang.`;
 }
 async function unlink() {
   if (!confirm('Huỷ kết nối Telegram? Bạn sẽ không nhận cảnh báo nữa.')) return;

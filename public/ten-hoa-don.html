@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-ui="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,11 +9,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --ink:#10192B; --ink-soft:#1C2A42; --paper:#EEF1F5; --card:#FFFFFF;
-    --line:#E2E6EC; --line-soft:#EFF2F6; --text:#1A2436; --muted:#697587; --faint:#9AA4B2;
+    --ink:#141C28; --ink-soft:#2A3A4E; --paper:#EEF5F2; --card:#FFFFFF;
+    --line:#DDE7E4; --line-soft:#EAF2EF; --text:#1A2332; --muted:#66807F; --faint:#94A8A7;
     --teal:#0E8C76; --teal-bg:#E2F4F0; --amber:#B7791F; --amber-bg:#FBF1DD;
-    --red:#C2412D; --red-bg:#FBE7E2; --accent:#3D5AFE;
-    --shadow:0 1px 2px rgba(16,25,43,.04), 0 6px 24px rgba(16,25,43,.05); --radius:14px;
+    --red:#C2412D; --red-bg:#FBE7E2; --accent:#2D8B8B;
+    --shadow:0 1px 2px rgba(20,28,40,.04), 0 6px 24px rgba(20,28,40,.05); --radius:14px;
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Inter',system-ui,sans-serif;background:var(--paper);color:var(--text);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;line-height:1.45;}
@@ -21,11 +21,11 @@
   header.topbar{background:var(--ink);color:#fff;}
   .topbar-inner{max-width:1180px;margin:0 auto;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;}
   .brand{display:flex;align-items:center;gap:11px;}
-  .brand .mark{width:36px;height:36px;border-radius:10px;background:#22314f;display:grid;place-items:center;flex:none;font-size:18px;}
+  .brand .mark{width:36px;height:36px;border-radius:10px;background:#33475c;display:grid;place-items:center;flex:none;font-size:18px;}
   .brand h1{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:600;}
-  .brand p{font-size:12px;color:#9FB0C8;margin-top:1px;}
+  .brand p{font-size:12px;color:#A3BFC0;margin-top:1px;}
   .right{display:flex;gap:10px;flex-wrap:wrap;}
-  .back{color:#C4D0E2;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;background:transparent;cursor:pointer;font-family:'Inter',system-ui,sans-serif;}
+  .back{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;background:transparent;cursor:pointer;font-family:'Inter',system-ui,sans-serif;}
   .back:hover{background:rgba(255,255,255,.08);color:#fff;}
   .back.primary{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600;}
 
@@ -47,7 +47,7 @@
   input,select,textarea{font-family:'Inter',system-ui,sans-serif;font-size:13.5px;color:var(--text);border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 9px;outline:none;}
   input:focus,select:focus,textarea:focus{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-bg);}
   .btn{font-family:'Inter',system-ui,sans-serif;font-size:13px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--text);padding:7px 12px;border-radius:9px;cursor:pointer;white-space:nowrap;}
-  .btn:hover{background:#F4F6FB;}
+  .btn:hover{background:#EFF5F2;}
   .btn.primary{background:var(--teal);border-color:var(--teal);color:#fff;}
   .btn.primary:hover{background:#0b7764;}
   .btn.danger{color:var(--red);}
@@ -137,6 +137,7 @@
   .switch{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;}
   @media(max-width:720px){ .wrap,.topbar-inner{padding-left:16px;padding-right:16px;} }
 </style>
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body>
 <header class="topbar">

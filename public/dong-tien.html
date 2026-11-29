@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-ui="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,11 +9,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{
-    --ink:#10192B; --ink-soft:#1C2A42; --paper:#EEF1F5; --card:#FFFFFF;
-    --line:#E2E6EC; --line-soft:#EFF2F6; --text:#1A2436; --muted:#697587; --faint:#9AA4B2;
+    --ink:#141C28; --ink-soft:#2A3A4E; --paper:#EEF5F2; --card:#FFFFFF;
+    --line:#DDE7E4; --line-soft:#EAF2EF; --text:#1A2332; --muted:#66807F; --faint:#94A8A7;
     --teal:#0E8C76; --teal-bg:#E2F4F0; --amber:#B7791F; --amber-bg:#FBF1DD;
-    --red:#C2412D; --red-bg:#FBE7E2; --accent:#3D5AFE;
-    --shadow:0 1px 2px rgba(16,25,43,.04), 0 6px 24px rgba(16,25,43,.05); --radius:14px;
+    --red:#C2412D; --red-bg:#FBE7E2; --accent:#2D8B8B;
+    --shadow:0 1px 2px rgba(20,28,40,.04), 0 6px 24px rgba(20,28,40,.05); --radius:14px;
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Inter',system-ui,sans-serif;background:var(--paper);color:var(--text);
@@ -24,24 +24,24 @@
   header.topbar{background:var(--ink);color:#fff;}
   .topbar-inner{max-width:1100px;margin:0 auto;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;}
   .brand{display:flex;align-items:center;gap:11px;}
-  .brand .mark{width:36px;height:36px;border-radius:10px;background:#22314f;display:grid;place-items:center;flex:none;font-size:18px;}
+  .brand .mark{width:36px;height:36px;border-radius:10px;background:#33475c;display:grid;place-items:center;flex:none;font-size:18px;}
   .brand h1{font-family:'Space Grotesk';font-size:16px;font-weight:600;letter-spacing:.2px;}
-  .brand p{font-size:12px;color:#9FB0C8;margin-top:1px;}
+  .brand p{font-size:12px;color:#A3BFC0;margin-top:1px;}
   .topbar .right{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
-  .back{color:#C4D0E2;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
+  .back{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
   .back:hover{background:rgba(255,255,255,.08);color:#fff;}
   .monthpick{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);padding:6px 11px;border-radius:9px;}
-  .monthpick label{font-size:11px;color:#9FB0C8;}
+  .monthpick label{font-size:11px;color:#A3BFC0;}
   .monthpick input[type=date]{font-family:'Inter';font-size:13px;color:#fff;background:transparent;border:none;outline:none;color-scheme:dark;}
 
   /* KPI tổng ở đầu */
   .summary{background:var(--ink);padding:4px 0 26px;}
   .summary-inner{max-width:1100px;margin:0 auto;padding:0 20px;display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(255,255,255,.07);border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.07);}
   .kpi{background:var(--ink-soft);padding:16px 18px;}
-  .kpi .label{font-size:11.5px;color:#9FB0C8;letter-spacing:.3px;text-transform:uppercase;font-weight:500;}
+  .kpi .label{font-size:11.5px;color:#A3BFC0;letter-spacing:.3px;text-transform:uppercase;font-weight:500;}
   .kpi .val{font-family:'Space Grotesk';font-size:22px;font-weight:600;color:#fff;margin-top:6px;letter-spacing:-.5px;white-space:nowrap;}
-  .kpi .val small{font-size:13px;color:#B7C3D6;font-weight:500;margin-left:2px;}
-  .kpi .sub{font-size:12px;margin-top:5px;color:#8C9BB4;white-space:nowrap;}
+  .kpi .val small{font-size:13px;color:#BCD2D1;font-weight:500;margin-left:2px;}
+  .kpi .sub{font-size:12px;margin-top:5px;color:#8EAAAB;white-space:nowrap;}
   .kpi .sub.up{color:#5FD0B5;}
   .kpi .sub.down{color:#F2A79B;}
   .kpi.total{background:#16233c;}
@@ -64,7 +64,7 @@
   .cf-row .del:hover{background:var(--red-bg);color:var(--red);}
   .addrow{margin:2px 10px 4px;}
   .addrow button{font-family:'Inter';font-size:13px;font-weight:500;color:var(--accent);background:transparent;border:1px dashed #C6CFDD;border-radius:9px;padding:9px 12px;cursor:pointer;width:100%;text-align:left;}
-  .addrow button:hover{background:#F4F6FB;border-color:var(--accent);}
+  .addrow button:hover{background:#EFF5F2;border-color:var(--accent);}
   .emptyhint{padding:10px 16px 14px;color:var(--faint);font-size:12.5px;}
 
   /* Bảng so sánh */
@@ -100,6 +100,7 @@
     .cf-row input.tien{width:130px;}
   }
 </style>
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body>
 

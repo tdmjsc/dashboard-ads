@@ -1,51 +1,52 @@
-<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8">
+<!DOCTYPE html><html lang="vi" data-ui="dark"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quản lý nhân viên — TDMJSC</title>
 <style>
-*{box-sizing:border-box;}body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#0B1322;color:#E7EEF8;}
-header{background:#10192B;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+*{box-sizing:border-box;}body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#1A2332;color:#F1FAEE;}
+header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
 h1{font-size:17px;margin:0;flex:1;}
-.link{color:#C4D0E2;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
+.link{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
 .link:hover{background:rgba(255,255,255,.08);color:#fff;}
 .btn{font-size:13px;font-weight:600;color:#fff;border:none;padding:8px 14px;border-radius:9px;cursor:pointer;white-space:nowrap;}
-.btn.g{background:#7BE3B5;color:#0B1322;}.btn.blue{background:#3D5AFE;}
-.btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#C4D0E2;}
+.btn.g{background:#7BE3B5;color:#1A2332;}.btn.blue{background:#2D8B8B;}
+.btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#D0E3E1;}
 main{padding:18px;max-width:1200px;margin:0 auto;}
-.status{font-size:13px;color:#9FB0C8;margin:4px 0 14px;min-height:18px;}
+.status{font-size:13px;color:#A3BFC0;margin:4px 0 14px;min-height:18px;}
 .status .ok{color:#7BE3B5;} .status .err{color:#ff9b8a;}
-table{width:100%;border-collapse:collapse;background:#101B2E;border-radius:12px;overflow:hidden;}
+table{width:100%;border-collapse:collapse;background:#212E3F;border-radius:12px;overflow:hidden;}
 th,td{padding:10px 12px;text-align:left;font-size:13px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;}
-th{background:#16233A;color:#9FB0C8;font-size:11.5px;text-transform:uppercase;font-weight:600;}
+th{background:#2A3A4E;color:#A3BFC0;font-size:11.5px;text-transform:uppercase;font-weight:600;}
 td.num{text-align:right;font-variant-numeric:tabular-nums;}
 select.st,input.ed{font-size:12.5px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:5px 8px;color-scheme:dark;font-family:inherit;}
 input.ed{min-width:100px;}
 .del{color:#ff9b8a;cursor:pointer;font-size:16px;}.del:hover{color:#ff6b5a;}
-.muted{color:#6B7C97;}.empty{padding:36px;text-align:center;color:#6B7C97;}
+.muted{color:#6F8B8D;}.empty{padding:36px;text-align:center;color:#6F8B8D;}
 .badge{display:inline-block;font-size:11px;padding:3px 8px;border-radius:5px;font-weight:600;}
-.badge.lead{background:rgba(61,90,254,.2);color:#9DB2FF;border:1px solid rgba(61,90,254,.3);}
+.badge.lead{background:rgba(45,139,139,.2);color:#A8DADC;border:1px solid rgba(45,139,139,.3);}
 .badge.member{background:rgba(123,227,181,.1);color:#7BE3B5;border:1px solid rgba(123,227,181,.2);}
-.badge.none{background:rgba(255,255,255,.04);color:#6B7C97;border:1px solid rgba(255,255,255,.08);}
+.badge.none{background:rgba(255,255,255,.04);color:#6F8B8D;border:1px solid rgba(255,255,255,.08);}
 .form-row{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:flex-end;}
 .form-row>div{display:flex;flex-direction:column;gap:4px;}
-.form-row label{font-size:11px;color:#9FB0C8;font-weight:600;text-transform:uppercase;}
+.form-row label{font-size:11px;color:#A3BFC0;font-weight:600;text-transform:uppercase;}
 .form-row input,.form-row select{font-size:13px;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#fff;color-scheme:dark;font-family:inherit;}
-.chk{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;user-select:none;color:#C4D0E2;}
-.chk input{accent-color:#3D5AFE;width:16px;height:16px;}
-.team-section{margin-top:24px;padding:18px;background:#101B2E;border-radius:12px;border:1px solid rgba(255,255,255,.07);}
-.team-section h3{margin:0 0 12px;font-size:14px;color:#9DB2FF;}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;user-select:none;color:#D0E3E1;}
+.chk input{accent-color:#2D8B8B;width:16px;height:16px;}
+.team-section{margin-top:24px;padding:18px;background:#212E3F;border-radius:12px;border:1px solid rgba(255,255,255,.07);}
+.team-section h3{margin:0 0 12px;font-size:14px;color:#A8DADC;}
 .team-grid{display:flex;flex-wrap:wrap;gap:12px;}
 .team-card{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:14px;min-width:260px;flex:1;}
-.team-card .lead-name{font-size:14px;font-weight:700;color:#9DB2FF;margin-bottom:8px;}
-.team-card .member{font-size:13px;padding:4px 0;color:#C4D0E2;border-bottom:1px solid rgba(255,255,255,.04);}
+.team-card .lead-name{font-size:14px;font-weight:700;color:#A8DADC;margin-bottom:8px;}
+.team-card .member{font-size:13px;padding:4px 0;color:#D0E3E1;border-bottom:1px solid rgba(255,255,255,.04);}
 .team-card .member:last-child{border:none;}
-.no-team{margin-top:14px;font-size:13px;color:#6B7C97;}
-</style></head>
+.no-team{margin-top:14px;font-size:13px;color:#6F8B8D;}
+</style><link rel="stylesheet" href="/ui.css">
+</head>
 <body>
 <header>
   <h1>👥 Quản lý nhân viên</h1>
   <a href="/" class="link">← Dashboard</a>
   <a href="/marketing.html" class="link">Marketing</a>
-  <span style="font-size:13px;color:#6B7C97;" id="userBadge"></span>
+  <span style="font-size:13px;color:#6F8B8D;" id="userBadge"></span>
 </header>
 <main>
   <div class="status" id="status">Đang tải…</div>

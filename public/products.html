@@ -1,54 +1,55 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-ui="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sản phẩm — Check ADS TDMJSC</title>
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#0B1322">
+<meta name="theme-color" content="#1A2332">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TDM Ads">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <style>
   *{box-sizing:border-box;}
-  body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#0B1322;color:#E7EEF8;}
-  header{background:#10192B;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#1A2332;color:#F1FAEE;}
+  header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
   .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
   h1{font-size:17px;margin:0;}
-  .sub{color:#9FB0C8;font-size:12px;margin:2px 0 0;font-weight:400;}
+  .sub{color:#A3BFC0;font-size:12px;margin:2px 0 0;font-weight:400;}
   .ctrl{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);padding:7px 11px;border-radius:9px;}
-  .ctrl label{font-size:11px;color:#9FB0C8;}
+  .ctrl label{font-size:11px;color:#A3BFC0;}
   .ctrl input[type=date]{font-family:'Inter';font-size:12.5px;color:#fff;background:transparent;border:none;outline:none;color-scheme:dark;}
   select.pick,input.search{font-family:'Inter';font-size:12.5px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);padding:8px 11px;border-radius:9px;outline:none;}
   select.pick{cursor:pointer;color-scheme:dark;}
   .search{min-width:170px;}
   .quick{display:flex;gap:6px;}
-  .quick button{font-family:'Inter';font-size:11.5px;color:#C4D0E2;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);padding:6px 9px;border-radius:8px;cursor:pointer;}
+  .quick button{font-family:'Inter';font-size:11.5px;color:#D0E3E1;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);padding:6px 9px;border-radius:8px;cursor:pointer;}
   .quick button:hover{background:rgba(255,255,255,.12);color:#fff;}
-  .btn{font-family:'Inter';font-size:13px;font-weight:600;color:#fff;background:#3D5AFE;border:none;padding:8px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;}
-  .btn:hover{background:#2f49d6;} .btn:disabled{opacity:.5;cursor:not-allowed;}
-  .link{color:#C4D0E2;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
+  .btn{font-family:'Inter';font-size:13px;font-weight:600;color:#fff;background:#2D8B8B;border:none;padding:8px 16px;border-radius:9px;cursor:pointer;white-space:nowrap;}
+  .btn:hover{background:#247474;} .btn:disabled{opacity:.5;cursor:not-allowed;}
+  .link{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
   .link:hover{background:rgba(255,255,255,.08);color:#fff;}
   main{padding:18px;max-width:1000px;margin:0 auto;}
   .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;}
-  .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#C4D0E2;}
-  .status{font-size:13px;color:#9FB0C8;margin:4px 0 16px;min-height:18px;}
+  .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#D0E3E1;}
+  .status{font-size:13px;color:#A3BFC0;margin:4px 0 16px;min-height:18px;}
   .status .warn{color:#ffc56b;} .status .err{color:#ff9b8a;}
-  table{width:100%;border-collapse:collapse;background:#101B2E;border-radius:12px;overflow:hidden;}
+  table{width:100%;border-collapse:collapse;background:#212E3F;border-radius:12px;overflow:hidden;}
   th,td{padding:12px 14px;text-align:left;font-size:13.5px;border-bottom:1px solid rgba(255,255,255,.05);}
-  th{background:#16233A;color:#9FB0C8;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em;cursor:pointer;}
+  th{background:#2A3A4E;color:#A3BFC0;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em;cursor:pointer;}
   td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;}
   tr:last-child td{border-bottom:none;}
-  tr.total td{background:#16233A;font-weight:700;color:#fff;}
-  .chip{display:inline-block;padding:2px 9px;border-radius:20px;background:rgba(61,90,254,.15);color:#9DB2FF;font-size:12px;}
-  .chip.none{background:rgba(255,255,255,.06);color:#7C8CA6;}
+  tr.total td{background:#2A3A4E;font-weight:700;color:#fff;}
+  .chip{display:inline-block;padding:2px 9px;border-radius:20px;background:rgba(45,139,139,.15);color:#A8DADC;font-size:12px;}
+  .chip.none{background:rgba(255,255,255,.06);color:#80999B;}
   .ok{color:#7BE3B5;font-weight:600;}
-  .muted{color:#6B7C97;}
-  .empty{padding:30px;text-align:center;color:#6B7C97;font-size:14px;}
+  .muted{color:#6F8B8D;}
+  .empty{padding:30px;text-align:center;color:#6F8B8D;font-size:14px;}
   @media(max-width:680px){ h1{font-size:15px;} th,td{padding:9px 8px;font-size:12px;} .ctrl{flex:1 1 100%;} .search{flex:1;} }
-  .user-badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#9DB2FF;background:rgba(157,178,255,.1);border:1px solid rgba(157,178,255,.2);padding:7px 12px;border-radius:9px;font-weight:600;white-space:nowrap;}
+  .user-badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#A8DADC;background:rgba(168,218,220,.1);border:1px solid rgba(168,218,220,.2);padding:7px 12px;border-radius:9px;font-weight:600;white-space:nowrap;}
 </style>
+<link rel="stylesheet" href="/ui.css">
 </head>
 <body>
 <header>
@@ -64,7 +65,7 @@
     </div>
     <div class="ctrl">
       <label>Từ</label><input type="date" id="from">
-      <span style="color:#5C6E8C;">→</span>
+      <span style="color:#5F7A7D;">→</span>
       <label>Đến</label><input type="date" id="to">
     </div>
     <button class="btn" id="refreshBtn">Xem</button>

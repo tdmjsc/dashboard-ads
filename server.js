@@ -682,18 +682,18 @@ app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 
 function loginPage(error, next) {
-  return `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8">
+  return `<!DOCTYPE html><html lang="vi" data-ui="dark"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Đăng nhập — Check ADS TDMJSC</title>
 <style>
-  body{margin:0;font-family:system-ui,sans-serif;background:#10192B;color:#fff;display:grid;place-items:center;min-height:100vh;}
-  .box{background:#1C2A42;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:30px 28px;width:320px;max-width:90vw;}
-  h1{font-size:18px;margin:0 0 4px;} p{color:#9FB0C8;font-size:13px;margin:0 0 20px;}
-  label{display:block;font-size:13px;color:#C4D0E2;margin:14px 0 6px;}
-  input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:9px;border:1px solid rgba(255,255,255,.15);background:#10192B;color:#fff;font-size:14px;outline:none;}
+  body{margin:0;font-family:system-ui,sans-serif;background:#141C28;color:#fff;display:grid;place-items:center;min-height:100vh;}
+  .box{background:#2A3A4E;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:30px 28px;width:320px;max-width:90vw;}
+  h1{font-size:18px;margin:0 0 4px;} p{color:#A3BFC0;font-size:13px;margin:0 0 20px;}
+  label{display:block;font-size:13px;color:#D0E3E1;margin:14px 0 6px;}
+  input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:9px;border:1px solid rgba(255,255,255,.15);background:#141C28;color:#fff;font-size:14px;outline:none;}
   input:focus{border-color:#0E8C76;}
   button{width:100%;margin-top:20px;padding:12px;border:none;border-radius:9px;background:#0E8C76;color:#fff;font-size:15px;font-weight:600;cursor:pointer;}
   .err{background:#3a1d1d;color:#ffb4a8;font-size:13px;padding:9px 11px;border-radius:8px;margin-top:14px;}
-</style></head><body>
+</style><link rel="stylesheet" href="/ui.css"></head><body>
 <form class="box" method="POST" action="/login">
   <h1>Check ADS TDMJSC</h1><p>Đăng nhập để xem báo cáo</p>
   <label>Tên đăng nhập</label><input name="user" autocomplete="username" required>
@@ -873,7 +873,8 @@ app.use((req, res, next) => {
   // BỎ QUA mọi đường dẫn /oms — module OMS TỰ LO auth riêng
   if (req.path === '/oms' || req.path.startsWith('/oms/') || req.path === '/go-oms'
     || req.path === '/oms-admin.html' || req.path === '/oms-adid.html' || req.path === '/sw-push.js'
-    || req.path === '/oms-manifest.json' || req.path === '/api/oms-button') return next();
+    || req.path === '/oms-manifest.json' || req.path === '/api/oms-button'
+    || req.path === '/ui.css') return next();
   if (req.session && req.session.user) return next();
   if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Chưa đăng nhập' });
   res.redirect('/login');
