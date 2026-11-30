@@ -876,6 +876,15 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   const jsonParser = express.json();
   const formParser = express.urlencoded({ extended: true });
 
+  // CHẶN CACHE cho tất cả API OMS — phải đặt TRƯỚC mọi route /oms (trước đây đặt cuối file nên ~70 API đầu,
+  // gồm /oms/api/branches, không có header này: lưu ký hiệu MISA xong trang đọc lại bản cũ, 30/11/2026)
+  app.use('/oms', (req, res, next) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+    next();
+  });
+
   // CHẶN CACHE cho file HTML OMS — phải đặt TRƯỚC express.static
   app.get('/oms-admin.html', (req, res, next) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -2500,7 +2509,9 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (req.body.ten !== undefined && !String(req.body.ten).trim()) return res.status(400).json({ error: 'Tên chi nhánh trống' });
     vals.push(req.params.id);
     await db(`UPDATE oms_branches SET ${sets.join(',')} WHERE id=?`, vals);
-    res.json({ ok: true });
+    // Trả lại giá trị đã ghi để trang so (phát hiện lưu không vào DB)
+    const [r] = await db('SELECT misa_inv_series, misa_username, misa_vat, misa_auto FROM oms_branches WHERE id=?', [req.params.id]);
+    res.json({ ok: true, saved: r || null });
   }));
 
   // ===================== API ĐỊA CHỈ VIỆT NAM (proxy từ API công khai) =====================
@@ -2850,13 +2861,6 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   }));
 
   // ===================== KHỞI TẠO =====================
-  // CHẶN CACHE cho tất cả API OMS
-  app.use('/oms', (req, res, next) => {
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.set('Pragma', 'no-cache');
-    res.set('Expires', '0');
-    next();
-  });
 
   // ---- Đồng bộ tài khoản ads (users.js) → oms_users ----
   // Chỉ TẠO tài khoản còn thiếu, không sửa/xoá tài khoản đã có (giữ chỉnh sửa, Vô hiệu của admin OMS).

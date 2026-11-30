@@ -1144,7 +1144,7 @@ function fillCnSelects(){
   });
 }
 async function loadBranches(){
-  try { const r = await fetch(API + '/branches'); if (r.ok) BRANCHES = await r.json(); } catch(e) {}
+  try { const r = await fetch(API + '/branches', { cache: 'no-store' }); if (r.ok) BRANCHES = await r.json(); } catch(e) {}
   fillCnSelects();
   const f = document.getElementById('cnFilter'), b = document.getElementById('cnBadge');
   const allow = cnAllowed();
@@ -1230,10 +1230,18 @@ async function testMisa(id, btn){
     // Hoá đơn bán hàng (2…) lên đầu: hộ / cá nhân kinh doanh dùng loại này
     const act = MISA_TPL[id].filter(x => !x.Inactive).sort((a, b) => (b.InvSeries[0] === '2') - (a.InvSeries[0] === '2'));
     document.getElementById('br_series_list_' + id).innerHTML = act.map(x => `<option value="${esc(x.InvSeries)}">${esc(x.TemplateName||'')}${x.IsSendSummary?' · bảng tổng hợp':''}</option>`).join('');
-    st.className = 'text-xs mt-2 text-green-600';
-    st.textContent = `✅ Kết nối được MISA. Ký hiệu đang dùng: ${act.map(x=>x.InvSeries).join(', ') || '(không có)'}` + (act.length ? ' — chọn ở ô Ký hiệu rồi bấm Lưu' : '');
+    // Ô gõ + datalist dễ bị bỏ trống (danh sách chỉ hiện khi bấm vào ô) → đổi thành ô chọn, chọn sẵn ký hiệu
     const cur = document.getElementById('br_series_' + id);
-    if (!cur.value && act.length === 1) { cur.value = act[0].InvSeries; pickSeries(id); }
+    if (act.length) {
+      const keep = act.some(x => x.InvSeries === cur.value) ? cur.value : act[0].InvSeries;
+      const sel = document.createElement('select');
+      sel.id = cur.id; sel.className = 'w-full text-sm';
+      sel.innerHTML = act.map(x => `<option value="${esc(x.InvSeries)}">${esc(x.InvSeries)} · ${esc(x.TemplateName||'')}${x.IsSendSummary?' · bảng tổng hợp':''}</option>`).join('');
+      sel.value = keep; sel.onchange = () => pickSeries(id);
+      cur.replaceWith(sel); pickSeries(id);
+    }
+    st.className = 'text-xs mt-2 text-green-600';
+    st.textContent = `✅ Kết nối được MISA. Ký hiệu đang dùng: ${act.map(x=>x.InvSeries).join(', ') || '(không có)'}` + (act.length ? ' — kiểm tra ô Ký hiệu rồi bấm 💾 Lưu chi nhánh' : '');
   } finally { btn.disabled = false; btn.textContent = t; }
 }
 // Chọn ký hiệu → tự đánh dấu "bảng tổng hợp" theo mẫu MISA
@@ -1254,9 +1262,15 @@ async function saveBranch(id){
   const pass = document.getElementById(`br_pass_${id}`).value; if (pass) body.misa_password = pass;
   if (body.misa_auto && !confirm('Bật tự xuất HĐ cho chi nhánh này? Nếu chi nhánh đang xuất HĐ qua Sandbox sẽ bị xuất trùng.')) return;
   if (!body.ten) return alert('❌ Tên chi nhánh trống');
+  if (!body.misa_inv_series && (body.misa_auto || body.misa_username)
+      && !confirm('Ô Ký hiệu hoá đơn đang trống: chưa xuất HĐ được. Bấm "🔌 Kiểm tra & tải ký hiệu" rồi chọn ký hiệu trước khi lưu.\n\nVẫn lưu (không có ký hiệu)?')) return;
   const r = await fetch(API + '/branches/' + id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (d.ok) { alert('✅ Đã lưu chi nhánh'); loadBranches(); } else alert('❌ ' + (d.error || 'Lỗi'));
+  if (!d.ok) return alert('❌ ' + (d.error || 'Lỗi'));
+  if (d.saved && String(d.saved.misa_inv_series || '') !== body.misa_inv_series)
+    alert(`⚠️ Máy chủ báo đã lưu nhưng ký hiệu trong DB là "${d.saved.misa_inv_series || ''}" (gửi "${body.misa_inv_series}"). Chụp màn hình gửi lại để kiểm tra.`);
+  else alert('✅ Đã lưu chi nhánh' + (body.misa_inv_series ? ' · ký hiệu ' + body.misa_inv_series : ''));
+  loadBranches();
 }
 let allOrders = [];
 let currentPage = 1;
