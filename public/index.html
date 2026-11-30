@@ -283,6 +283,8 @@
   .hs-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px;word-break:break-word;}
   .hs-cap{font-size:11px;color:var(--muted);background:var(--line-soft);border-radius:5px;padding:1px 5px;}
   .hs-v s{color:var(--muted);} .hs-m details summary{font-size:11.5px;color:var(--muted);cursor:pointer;}
+  .hs-bc{background:var(--line-soft);border-radius:8px;padding:7px 9px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;margin-top:2px;}
+  .hs-bc.warn{background:#FDECEC;border:1px solid #F2B8B5;} .hs-msg{color:var(--muted);font-style:italic;font-size:12px;}
   .hs-m pre{white-space:pre-wrap;font-size:11px;background:var(--line-soft);padding:6px;border-radius:6px;margin:4px 0 0;}
   .ctl-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:210;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:90vw;}
 </style>
@@ -826,6 +828,10 @@ async function openHist(campId,days){
   if(!r.ok) return hsDraw(`<div class="sub" style="color:var(--red)">${esc(r.error)}</div>`);
   HS.items=r.items; HS.du=r.du; hsDraw();
 }
+function hsBc(bc){
+  const one=(lbl,x)=>`<div><span class="sub">${lbl}:</span> ${x.s?`trang <b>${esc(x.trang||'')}</b> · <a class="adlink" href="${esc(x.link)}" target="_blank" rel="noopener">mở bài ↗</a>${x.tao?` <span class="sub">(đăng ${hsGio(Date.parse(x.tao))})</span>`:''}${x.msg?`<div class="hs-msg">“${esc(x.msg)}”</div>`:''}${x.loi?`<div class="sub">Không đọc được bài: ${esc(x.loi)} — có thể đã bị xoá / ẩn</div>`:''}`:`<span class="sub">creative ${esc(x.cr||'?')} (không ra bài viết)</span>`}</div>`;
+  return `<div class="hs-bc${bc.khacTrang?' warn':''}">${bc.khacTrang?'<div><b>⚠️ Bài trước và bài sau thuộc 2 trang khác nhau</b></div>':''}${one('Trước',bc.cu)}${one('Sau',bc.moi)}</div>`;
+}
 function closeHist(){HS=null;document.getElementById('hsWrap').classList.add('hidden');}
 const hsGio=ms=>{const d=new Date(ms+7*3600e3).toISOString();return `${d.slice(8,10)}/${d.slice(5,7)} ${d.slice(11,16)}`;};
 const hsVal=(v,loai)=>v==null?'':(loai==='ns'&&/^\d+(\.\d+)?$/.test(v)?fmtVND(Number(v))+' ₫':esc(v));
@@ -841,9 +847,10 @@ function hsDraw(msg){
       <div class="hs-t">${hsGio(i.at)}</div>
       <div class="hs-m"><div><b>${esc(i.su_kien)}</b> <span class="hs-cap">${HS_CAP[i.cap]||''}</span> ${esc(i.cap==='camp'?'':String(i.ten).replace(/^Nhóm /,''))}</div>
         ${(i.doi||[]).map(x=>`<div class="hs-v"><span class="sub">${esc(HS_F[x.f]||x.f)}:</span> ${x.cu!=null?`<s>${hsVal(x.cu,i.loai)}</s> → `:''}<b>${hsVal(x.moi,i.loai)}</b></div>`).join('')}
+        ${i.bc?hsBc(i.bc):''}
         ${i.bai||i.xem?`<div class="hs-v">${i.bai?`<a class="adlink" href="${esc(i.bai)}" target="_blank" rel="noopener">Xem bài viết ↗</a>`:''} ${i.xem?`<a class="adlink" href="${esc(i.xem)}" target="_blank" rel="noopener">Xem trước QC ↗</a>`:''}</div>`:''}
         ${i.cu!=null||i.moi!=null?`<div class="hs-v">${i.cu!=null?`<s>${hsVal(i.cu,i.loai)}</s> → `:''}<b>${hsVal(i.moi,i.loai)}</b></div>`:''}
-        <div class="sub">${[i.ai&&'👤 '+esc(i.ai),i.app&&'qua '+esc(i.app),i.qua&&'🖥 dashboard: '+esc(i.qua),i.chiDash&&'(Meta chưa ghi)'].filter(Boolean).join(' · ')}</div>
+        <div class="sub">${[i.ai&&'👤 '+esc(i.ai),i.app&&'qua '+esc(i.app),i.qua&&'🖥 dashboard: '+esc(i.qua),i.chiDash&&!i.phatHien&&'(Meta chưa ghi)'].filter(Boolean).join(' · ')}</div>
         ${i.raw&&i.raw!=='{}'&&i.raw!=='[]'?`<details><summary>Chi tiết Meta</summary><pre>${esc(i.raw)}</pre></details>`:''}</div></div>`).join('')
       :'<div class="sub">Không có thay đổi nào trong khoảng này.</div>';
     if(!HS.du) body+='<div class="sub">Tài khoản có quá nhiều hoạt động — chỉ đọc được một phần, chọn khoảng ngắn hơn để đủ.</div>';

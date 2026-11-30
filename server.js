@@ -457,6 +457,36 @@ async function fillAdLandings(byCreative, token) {
     for (const row of byCreative[id].rows) row.land = l;
   }
 }
+/* Lịch sử creative / bài viết của từng quảng cáo (người dùng yêu cầu 30/11/2026: xem link bài CŨ trước khi NV sửa
+   quảng cáo sang bài mới — phòng chạy bài ngoài bằng tiền công ty rồi đổi lại bài công ty để che). Mỗi lần trang Ads
+   đọc quảng cáo từ Meta, ghi creative id + story id (trang_bài) khi khác lần ghi trước. Meta không giữ creative cũ của
+   quảng cáo nên chỉ có từ lúc bắt đầu ghi. File DATA_DIR/ad-creative-hist.json: a[adId] = { camp, seen, h: [{ c, s, at }] }
+   (tối đa 20 mục / QC; QC không thấy quá 180 ngày bị bỏ). Chỉ commit khi có thay đổi hoặc `seen` cũ hơn 1 ngày. */
+const AD_CR = jsonStore(path.join(DATA_DIR, 'ad-creative-hist.json'), () => ({ a: {} }), { space: 0, tag: 'AD-CR' });
+function recordAdCreatives(rows) {
+  const now = Date.now(), DAY = 864e5;
+  const cur = AD_CR.read().a || {};
+  const need = r => { const e = cur[r.id]; const last = e && e.h && e.h[e.h.length - 1];
+    return !last || last.c !== r.c || (r.s && last.s !== r.s) || now - (e.seen || 0) > DAY; };
+  if (!rows.some(need)) return;
+  try {
+    AD_CR.commit(s => {
+      s.a ||= {};
+      for (const id in s.a) if (now - (s.a[id].seen || 0) > 180 * DAY) delete s.a[id];
+      for (const r of rows) {
+        const e = (s.a[r.id] ||= { camp: r.camp, h: [] });
+        e.camp = r.camp; e.seen = now;
+        const last = e.h[e.h.length - 1];
+        if (!last || last.c !== r.c) e.h.push({ c: r.c, s: r.s || '', at: now });
+        else if (r.s && last.s !== r.s) { if (last.s) e.h.push({ c: r.c, s: r.s, at: now }); else last.s = r.s; }
+        if (e.h.length > 20) e.h = e.h.slice(-20);
+      }
+    });
+  } catch (e) { console.error('[AD-CR]', e.message); }
+}
+// id quảng cáo → lịch sử creative (cho hộp 🕘 lịch sử camp, ads-alert.js)
+const adCreativeHist = ids => { const a = AD_CR.read().a || {}; const out = {}; for (const id of ids) if (a[id]) out[id] = a[id].h; return out; };
+
 // Chia 1 mảng thành các lô nhỏ n phần tử.
 function chunkArr(arr, n) { const r = []; for (let i = 0; i < arr.length; i += n) r.push(arr.slice(i, i + n)); return r; }
 
@@ -551,7 +581,7 @@ async function fetchAccount(acc, token, days, since, until) {
     // (C) Link bài quảng cáo (cấp ad), ưu tiên ad đang chạy — chỉ cho chiến dịch đã giữ.
     (async () => {
       try {
-        const chosen = {};
+        const chosen = {}, crRows = [];
         for (const ids of idChunks) {
           const ads = await fbAll(`act_${acc}/ads`, {
             fields: 'id,name,adset_id,campaign_id,effective_status,preview_shareable_link,creative{id,effective_object_story_id}',
@@ -567,6 +597,7 @@ async function fetchAccount(acc, token, days, since, until) {
               (adsByAdset[ad.adset_id] ||= []).push(row);
               if (ad.creative?.id) (byCreative[ad.creative.id] ||= { sid: ad.creative.effective_object_story_id || '', rows: [] }).rows.push(row);
             }
+            if (ad.creative?.id) crRows.push({ id: String(ad.id), camp: String(cid), c: String(ad.creative.id), s: String(ad.creative.effective_object_story_id || '') });
             // Bài đều ĐÃ ĐĂNG CÔNG KHAI lên page → trỏ thẳng vào BÀI GỐC: mở ra ngay
             // trên app điện thoại, có sẵn bình luận, KHÔNG có màn hình "chấp nhận" như
             // link xem trước. Phải dùng permalink.php?story_fbid=..&id=.. (dạng ghép
@@ -587,6 +618,7 @@ async function fetchAccount(acc, token, days, since, until) {
           }
         }
         for (const cid in chosen) byId[cid].link = chosen[cid].link;
+        recordAdCreatives(crRows);
         await fillAdLandings(byCreative, token);
       } catch (e) { if (isRateLimitError(e)) throw e; /* lỗi khác: bỏ qua link */ }
     })(),
@@ -5013,7 +5045,7 @@ app.post('/api/cash-flow/note', express.json(), (req, res) => {
     tokenForAcc.sources = () => SOURCES;
     mountAdsAlert(app, { express, DATA_DIR, fetchWithTimeout, getCampaigns, fbGet: fb,
       fbPost: async (...a) => { const r = await fbPost(...a); markAdsChanged(); return r; },   // trang Ads thấy ngay thay đổi
-      tokenForAcc, employeesOfLogin, detectEmployee,
+      tokenForAcc, employeesOfLogin, detectEmployee, adCreativeHist,
       accountName: acc => ACCOUNT_NAMES[acc] || `TK ${acc}` });
   } catch (e) {
     console.error('[ADSALERT] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);

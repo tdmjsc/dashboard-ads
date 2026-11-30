@@ -73,6 +73,7 @@ export function mountAdsAlert(app, {
   tokenForAcc,         // acc → token Meta quản lý tài khoản đó
   employeesOfLogin,    // tên đăng nhập → { role, employees } (gồm team của lead)
   detectEmployee,      // tên camp → tên NV
+  adCreativeHist = () => ({}), // id quảng cáo[] → { id: [{ c: creative id, s: story id, at }] } (server.js, ghi khi đọc trang Ads)
   accountName = acc => acc, // id TK quảng cáo → tên BM
   token = process.env.TELEGRAM_ADS_ALERT_BOT_TOKEN || '',
 }) {
@@ -895,6 +896,12 @@ export function mountAdsAlert(app, {
     }
     return doi.length ? { doi: doi.slice(0, 20) } : {};
   }
+  // Link bài: permalink.php (dạng trang_bài ghép thẳng app Facebook hay không mở được — như link "Xem bài" trang Ads)
+  const postUrl = st => {
+    st = String(st || ''); if (!st) return '';
+    const us = st.indexOf('_');
+    return us > 0 ? `https://www.facebook.com/permalink.php?story_fbid=${st.slice(us + 1)}&id=${st.slice(0, us)}` : `https://www.facebook.com/${st}`;
+  };
   async function histOf(login, q) {
     const acc = String(q.acc || ''), id = String(q.id || '');
     if (!/^\d+$/.test(acc) || !/^\d+$/.test(id)) return { ok: false, error: 'Sai tham số' };
@@ -921,7 +928,7 @@ export function mountAdsAlert(app, {
       const ten = new Map([[id, camp.name], ...sets.map(s => [String(s.id), s.name]), ...ads.map(a => [String(a.id), a.name])]);
       const adLink = new Map(ads.map(a => {
         const st = a.creative && (a.creative.effective_object_story_id || a.creative.object_story_id);
-        return [String(a.id), { bai: st ? `https://www.facebook.com/${st}` : '', xem: a.preview_shareable_link || '' }];
+        return [String(a.id), { bai: postUrl(st), xem: a.preview_shareable_link || '' }];
       }));
       const key = `${acc}|${days}`;
       let hit = histCache.get(key);
@@ -954,6 +961,46 @@ export function mountAdsAlert(app, {
         if (t < since || items.some(i => i.qua && i.qua.startsWith(l.who) && Math.abs(i.at - t) < 5 * 60e3)) continue;
         items.push({ at: t, loai: /ngân sách/i.test(l.viec) ? 'ns' : /TẮT|BẬT/.test(l.viec) ? 'tt' : 'khac', su_kien: l.viec,
           cap: kind.get(String(l.camp)), ten: l.ten, ai: '', app: '', qua: l.who, chiDash: true });
+      }
+      // Đổi creative / bài viết của quảng cáo: (1) dashboard tự ghi mỗi lần đọc trang Ads (có từ 30/11/2026),
+      // (2) sự kiện Meta có trường creative (id cũ → mới) → tra creative ra bài viết. Kèm tên trang của bài để thấy
+      // bài nằm ở trang khác (bài ngoài). Bài cũ đọc thử nội dung; không đọc được thì có thể đã bị xoá / không có quyền.
+      const crHist = adCreativeHist(ads.map(a => String(a.id)));
+      for (const [adId, h] of Object.entries(crHist)) {
+        for (let i = 1; i < h.length; i++) {
+          if (h[i].at < since) continue;
+          items.push({ at: h[i].at, loai: 'nd', su_kien: 'Đổi nội dung quảng cáo (dashboard phát hiện)', cap: 'qc', ten: ten.get(adId) || adId,
+            ai: '', app: '', qua: '', chiDash: true, phatHien: true,
+            bc: { cu: { cr: h[i - 1].c, s: h[i - 1].s }, moi: { cr: h[i].c, s: h[i].s } }, ...(adLink.get(adId) || {}) });
+        }
+      }
+      for (const it of items) {
+        const cr = (it.doi || []).find(x => /creative/i.test(x.f) && /^\d+/.test(String(x.cu || x.moi || '')));
+        if (cr) it.bc = { cu: { cr: String(cr.cu || '').match(/^\d+/)?.[0] || '' }, moi: { cr: String(cr.moi || '').match(/^\d+/)?.[0] || '' } };
+      }
+      const bcs = items.filter(i => i.bc).slice(0, 30);
+      const crIds = [...new Set(bcs.flatMap(i => [i.bc.cu, i.bc.moi]).filter(x => x.cr && !x.s).map(x => x.cr))].slice(0, 30);
+      const crSt = {};
+      await Promise.all(crIds.map(c => fbGet(c, { fields: 'effective_object_story_id,object_story_id' }, tk)
+        .then(r => { crSt[c] = r.effective_object_story_id || r.object_story_id || ''; }).catch(() => {})));
+      for (const i of bcs) for (const x of [i.bc.cu, i.bc.moi]) if (!x.s && crSt[x.cr]) x.s = crSt[x.cr];
+      const pages = [...new Set(bcs.flatMap(i => [i.bc.cu.s, i.bc.moi.s]).filter(Boolean).map(st => String(st).split('_')[0]))].slice(0, 20);
+      const pageName = {};
+      await Promise.all(pages.map(pg => fbGet(pg, { fields: 'name' }, tk).then(r => { pageName[pg] = r.name || ''; }).catch(() => {})));
+      const posts = [...new Set(bcs.map(i => i.bc.cu.s).filter(Boolean))].slice(0, 15);
+      const postInfo = {};
+      await Promise.all(posts.map(st => fbGet(st, { fields: 'message,created_time' }, tk)
+        .then(r => { postInfo[st] = { msg: String(r.message || '').slice(0, 200), tao: r.created_time || '' }; })
+        .catch(e => { postInfo[st] = { loi: metaMsg(e).slice(0, 160) }; })));
+      for (const i of bcs) for (const x of [i.bc.cu, i.bc.moi]) {
+        if (!x.s) continue;
+        const pg = String(x.s).split('_')[0];
+        x.link = postUrl(x.s); x.trang = pageName[pg] || pg;
+        if (postInfo[x.s]) Object.assign(x, postInfo[x.s]);
+      }
+      for (const i of bcs) {
+        const a = String(i.bc.cu.s || '').split('_')[0], b = String(i.bc.moi.s || '').split('_')[0];
+        if (a && b && a !== b) i.bc.khacTrang = true;
       }
       items.sort((a, b) => b.at - a.at);
       return { ok: true, ten: camp.name, days, du: hit.du, items };
