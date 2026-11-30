@@ -1,5 +1,5 @@
 /* OMS — giao diện "Swiss tối giản, dày dữ liệu" (gợi ý từ UI UX Pro Max: style Minimalism & Swiss,
-   density 8/10, motion 3/10, font Fira Sans / Fira Code). Nạp SAU /ui.css, chỉ áp cho <html data-ui="oms">.
+   density 8/10, motion 3/10, font giữ Be Vietnam Pro: Fira Sans thử 30/11/2026, người dùng thấy kém chuyên nghiệp). Nạp SAU /ui.css, chỉ áp cho <html data-ui="oms">.
    Bỏ thẻ <link> của file này là về giao diện Ocean Depths cũ.
    Nguyên tắc: phẳng, viền mảnh thay bóng mờ, 1 màu nhấn (teal) cho trạng thái chọn / focus,
    nút chính màu mực đậm, số liệu dùng chữ số đều cột, trạng thái có chấm + chữ (không chỉ dựa màu). */
@@ -12,22 +12,21 @@ html[data-ui=oms]{
   --radius:10px; --side:232px;
   --shadow:0 1px 0 rgba(15,23,42,.04);
   --shadow-lg:0 16px 48px -12px rgba(15,23,42,.28);
-  --mono:'Fira Code',ui-monospace,SFMono-Regular,Menlo,monospace;
 }
 
 /* ---- Nền + chữ ---- */
 html[data-ui=oms] body{
-  font-family:'Fira Sans',system-ui,-apple-system,'Segoe UI',sans-serif!important;
+  font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',sans-serif!important;
   background:var(--bg)!important; color:var(--ink); font-size:14px; line-height:1.5;
   -webkit-font-smoothing:antialiased;}
-html[data-ui=oms] body .font-sans{font-family:'Fira Sans',system-ui,sans-serif!important;}
+html[data-ui=oms] body .font-sans{font-family:'Be Vietnam Pro',system-ui,sans-serif!important;}
 
 /* ---- Thanh bên: mực đậm, phẳng, vạch chọn bên trái ---- */
 html[data-ui=oms] body .side-nav{background:#0f172a!important;border-right:1px solid #1e293b!important;padding:14px 10px;}
 html[data-ui=oms] body .side-brand{padding:4px 8px 16px;border-bottom:1px solid #1e293b;margin-bottom:10px;}
 html[data-ui=oms] body .side-brand b{color:#fff;font-size:15px;letter-spacing:.02em;}
 html[data-ui=oms] body .side-brand small{color:#94a3b8!important;}
-html[data-ui=oms] body .brand-mark{background:var(--brand);box-shadow:none;border-radius:8px;font-family:var(--mono);}
+html[data-ui=oms] body .brand-mark{background:var(--brand);box-shadow:none;border-radius:8px;}
 html[data-ui=oms] body .side-nav .tab-btn{position:relative;color:#cbd5e1;border-radius:6px;padding:9px 12px;font-size:13.5px;min-height:40px;cursor:pointer;}
 html[data-ui=oms] body .side-nav .tab-btn:hover{background:#1e293b!important;color:#fff;}
 html[data-ui=oms] body .side-nav .tab-btn.active{background:#1e293b!important;color:#fff!important;box-shadow:none!important;font-weight:600;}
@@ -103,7 +102,7 @@ html[data-ui=oms] body table tbody tr:hover>td:first-child{box-shadow:inset 2px 
 html[data-ui=oms] body .kpi{padding:12px 14px!important;gap:12px;}
 html[data-ui=oms] body .kpi .kpi-ico{width:36px;height:36px;border-radius:8px;font-size:16px;}
 html[data-ui=oms] body .kpi .kpi-l{font-size:12px;color:var(--muted);font-weight:500;}
-html[data-ui=oms] body .kpi .kpi-v{font-family:var(--mono);font-size:19px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
+html[data-ui=oms] body .kpi .kpi-v{font-size:20px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
 html[data-ui=oms] body .stat-card:hover{transform:none;border-color:#c5ccd6;box-shadow:var(--shadow)!important;}
 html[data-ui=oms] body .text-2xl.font-bold,html[data-ui=oms] body .text-xl.font-bold{font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
 
@@ -161,5 +160,5 @@ html[data-ui=oms] body button.text-white.py-1:is(.bg-red-500,.bg-red-600):hover{
   html[data-ui=oms] body .kpi{padding:10px 12px!important;gap:10px;}
   html[data-ui=oms] body .kpi .kpi-ico{width:30px;height:30px;}
   html[data-ui=oms] body .kpi .kpi-ico svg{width:16px;height:16px;}
-  html[data-ui=oms] body .kpi .kpi-v{font-size:15.5px;letter-spacing:-.04em;}
+  html[data-ui=oms] body .kpi .kpi-v{font-size:16px;letter-spacing:-.02em;}
 }
