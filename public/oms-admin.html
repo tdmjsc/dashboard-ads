@@ -915,7 +915,7 @@
 <div id="chotDonModal" class="fixed inset-0 modal-bg flex items-center justify-center z-50 hidden">
   <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-2xl mx-4 max-h-[95vh] overflow-y-auto">
     <div class="flex justify-between items-center mb-4">
-      <h2 class="text-lg font-bold">Chốt đơn hàng #<span id="cdId"></span></h2>
+      <h2 class="text-lg font-bold"><span id="cdTitle">Chốt đơn hàng</span> #<span id="cdId"></span></h2>
       <button onclick="closeModal('chotDonModal')" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
     </div>
 
@@ -1026,8 +1026,8 @@
 
     <!-- Nút hành động -->
     <div class="flex gap-3">
-      <button onclick="submitChotDon()" class="flex-1 bg-green-600 text-white py-2.5 rounded-lg font-medium hover:bg-green-700">✅ Xác nhận chốt đơn</button>
-      <button onclick="submitChotDon('Không mua')" class="bg-gray-400 text-white px-4 py-2.5 rounded-lg font-medium hover:bg-gray-500">❌ Không mua</button>
+      <button id="cdBtnMain" onclick="submitChotDon()" class="flex-1 bg-green-600 text-white py-2.5 rounded-lg font-medium hover:bg-green-700">✅ Xác nhận chốt đơn</button>
+      <button id="cdBtnHuy" onclick="submitChotDon('Không mua')" class="bg-gray-400 text-white px-4 py-2.5 rounded-lg font-medium hover:bg-gray-500">❌ Không mua</button>
       <button onclick="closeModal('chotDonModal')" class="bg-gray-200 px-4 py-2.5 rounded-lg font-medium">Hủy</button>
     </div>
   </div>
@@ -1990,6 +1990,11 @@ async function openChotDon(id){
   const o = saleOrders.find(x=>x.id===id) || whOrders.find(x=>x.id===id) || allOrders.find(x=>x.id===id); 
   if(!o) return;
   chotDonId = id;
+  // Đơn đã chốt trở đi (vd bấm Sửa ở tab Kho) → hộp thành "Sửa đơn": Lưu đơn giữ nguyên trạng thái, Huỷ chốt đơn = Không mua
+  cdEdit = ['Đã chốt','Đang ship','Ship thành công','Hoàn thành công'].includes(o.trang_thai);
+  document.getElementById('cdTitle').textContent = cdEdit ? 'Sửa đơn hàng' : 'Chốt đơn hàng';
+  document.getElementById('cdBtnMain').textContent = cdEdit ? '💾 Lưu đơn' : '✅ Xác nhận chốt đơn';
+  document.getElementById('cdBtnHuy').textContent = cdEdit ? '✖ Huỷ chốt đơn' : '❌ Không mua';
   document.getElementById('cdId').textContent = id;
   document.getElementById('cdTen').value = o.ten_kh||'';
   document.getElementById('cdSdt').value = o.sdt||'';
@@ -2099,9 +2104,12 @@ function cdGiamPct(){
 }
 // Phải thu COD của đơn đã lưu
 const codOf = o => Math.max(0, (Number(o.tong_tien)||0) + (Number(o.phi_ship)||0) - (Number(o.dat_coc)||0));
+let cdEdit = false;
 async function submitChotDon(trangThai){
   if(!chotDonId) return;
-  const tt = trangThai || 'Đã chốt';
+  if (cdEdit && trangThai === 'Không mua' && !confirm('Huỷ chốt đơn #'+chotDonId+'? Đơn chuyển sang "Không mua" và rời khỏi tab Kho.')) return;
+  // Sửa đơn đã chốt: không gửi trạng thái (giữ nguyên), chỉ lưu thông tin
+  const tt = trangThai || (cdEdit ? '' : 'Đã chốt');
   const gia = parseInt(document.getElementById('cdDonGia').value)||0;
   const sl = parseInt(document.getElementById('cdSoLuong').value)||1;
   const diaChi = document.getElementById('cdDiaChi').value;
@@ -2109,12 +2117,13 @@ async function submitChotDon(trangThai){
   const quan = cdCap === 2 ? '' : (ssQuan ? ssQuan.value : '');
   const phuong = ssPhuong ? ssPhuong.value : '';
   const diaChiFull = [diaChi, phuong, quan, tinh].filter(Boolean).join(', ');
-  if (tt === 'Đã chốt' && (!tinh || (cdCap === 3 && !quan))) {
-    if (!confirm(cdCap === 2 ? 'Chưa chọn Tỉnh/TP. Vẫn chốt đơn?' : 'Chưa chọn đủ Tỉnh/TP và Quận/Huyện. Vẫn chốt đơn?')) return;
+  if ((tt === 'Đã chốt' || !tt) && (!tinh || (cdCap === 3 && !quan))) {
+    const vc = tt ? 'chốt' : 'lưu';
+    if (!confirm(cdCap === 2 ? `Chưa chọn Tỉnh/TP. Vẫn ${vc} đơn?` : `Chưa chọn đủ Tỉnh/TP và Quận/Huyện. Vẫn ${vc} đơn?`)) return;
   }
 
   const body = {
-    trang_thai: tt,
+    ...(tt ? { trang_thai: tt } : {}),
     ten_kh: document.getElementById('cdTen').value,
     sdt: document.getElementById('cdSdt').value,
     dia_chi_full: diaChiFull,
@@ -2135,7 +2144,7 @@ async function submitChotDon(trangThai){
   const d = await r.json();
   if(d.ok){
     closeModal('chotDonModal');
-    alert('✅ Đã lưu đơn #'+chotDonId+' → '+tt);
+    alert('✅ Đã lưu đơn #'+chotDonId+(tt ? ' → '+tt : ''));
     try{loadSaleView();}catch(e){}
     try{loadWhView();}catch(e){}
     try{loadOrders(currentPage);}catch(e){}
