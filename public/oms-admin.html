@@ -13,8 +13,8 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['"Be Vietnam Pro"', 'system-ui', 'sans-serif'] } } } };</script>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700&family=Fira+Code:wght@500;600&display=swap" rel="stylesheet">
+<script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['"Fira Sans"', 'system-ui', 'sans-serif'] } } } };</script>
 <style>
   /* ================= HỆ THỐNG GIAO DIỆN OMS =================
      Bố cục: ≥1024px thanh bên trái (#sideNav) + thanh trên; <1024px thanh trên gọn + thanh dưới (#bottomNav),
@@ -229,6 +229,7 @@
   }
 </style>
 <link rel="stylesheet" href="/ui.css">
+<link rel="stylesheet" href="/oms-pro.css">
 </head>
 <body class="min-h-screen">
 <script>
@@ -1439,13 +1440,25 @@ async function loadStats() {
   const r = await fetch(API + '/stats?' + params);
   const d = await r.json(); if (stale('stats', seq)) return; const o = d.overview || {};
   // Thẻ số liệu: ô icon màu nhạt + số lớn (màu theo ý nghĩa, không dùng viền trái đậm)
-  const KPI_BG = {blue:'#e3f2f1',green:'#ecfdf5',sky:'#f0f9ff',emerald:'#ecfdf5',amber:'#fffbeb',teal:'#f0fdfa',red:'#fef2f2',gray:'#f1f5f9'};
+  // Ô icon: nền nhạt + icon SVG nét (không dùng emoji làm icon), màu chữ theo ý nghĩa
+  const KPI_BG = {blue:'#e6f4f2',green:'#ecfdf3',sky:'#eef6ff',emerald:'#ecfdf3',amber:'#fff8eb',teal:'#e6f4f2',red:'#fef2f2',gray:'#f1f3f6'};
+  const KPI_FG = {blue:'#115e59',green:'#166534',sky:'#1d4ed8',emerald:'#166534',amber:'#92400e',teal:'#115e59',red:'#991b1b',gray:'#475569'};
+  const KPI_SVG = {
+    box:'<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    money:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+    inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
+    check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    truck:'<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
+    done:'<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    back:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    x:'<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
+  };
   document.getElementById('overviewCards').innerHTML = [
-    {l:'Tổng đơn',v:o.tongDon||0,c:'blue',i:'📦'},{l:'Doanh thu',v:fmt(o.doanhThu||0),c:'green',i:'💰'},
-    {l:'Đơn mới',v:o.donMoi||0,c:'sky',i:'🆕'},{l:'Đã chốt',v:o.daChot||0,c:'emerald',i:'✅'},
-    {l:'Đang ship',v:o.dangShip||0,c:'amber',i:'🚚'},{l:'Ship OK',v:o.shipOK||0,c:'teal',i:'🎉'},
-    {l:'Hoàn hàng',v:o.hoanHang||0,c:'red',i:'↩️'},{l:'Không mua',v:o.khongMua||0,c:'gray',i:'❌'},
-  ].map(c=>`<div class="stat-card kpi bg-white rounded-xl shadow-sm"><div class="kpi-ico" style="background:${KPI_BG[c.c]}">${c.i}</div><div class="min-w-0"><div class="kpi-l">${c.l}</div><div class="kpi-v truncate">${c.v}</div></div></div>`).join('');
+    {l:'Tổng đơn',v:o.tongDon||0,c:'blue',i:'box'},{l:'Doanh thu',v:fmt(o.doanhThu||0),c:'green',i:'money'},
+    {l:'Đơn mới',v:o.donMoi||0,c:'sky',i:'inbox'},{l:'Đã chốt',v:o.daChot||0,c:'emerald',i:'check'},
+    {l:'Đang ship',v:o.dangShip||0,c:'amber',i:'truck'},{l:'Ship OK',v:o.shipOK||0,c:'teal',i:'done'},
+    {l:'Hoàn hàng',v:o.hoanHang||0,c:'red',i:'back'},{l:'Không mua',v:o.khongMua||0,c:'gray',i:'x'},
+  ].map(c=>`<div class="stat-card kpi bg-white rounded-xl shadow-sm"><div class="kpi-ico" style="background:${KPI_BG[c.c]};color:${KPI_FG[c.c]}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KPI_SVG[c.i]}</svg></div><div class="min-w-0"><div class="kpi-l">${c.l}</div><div class="kpi-v truncate">${c.v}</div></div></div>`).join('');
 
   document.getElementById('tableSale').innerHTML = (d.bySale||[]).map(s=>`<tr class="border-t"><td class="p-2">${s.ten}</td><td class="p-2 text-right">${s.tongDon}</td><td class="p-2 text-right">${s.daChot}</td><td class="p-2 text-right font-medium">${s.tyLeChot}%</td><td class="p-2 text-right">${s.phanHoiPhut!=null?fmtPhut(s.phanHoiPhut):'—'}</td></tr>`).join('')||'<tr><td colspan="5" class="p-3 text-gray-400 text-center">Chưa có</td></tr>';
   document.getElementById('tableMkt').innerHTML = (d.byMkt||[]).map(m=>`<tr class="border-t"><td class="p-2">${m.ten}</td><td class="p-2 text-right">${m.tongDon}</td><td class="p-2 text-right">${m.daChot}</td></tr>`).join('')||'<tr><td colspan="3" class="p-3 text-gray-400 text-center">Chưa có</td></tr>';
@@ -1453,7 +1466,7 @@ async function loadStats() {
   const days = d.byDay||[]; const maxDon = Math.max(...days.map(d=>d.soDon),1);
   document.getElementById('chartDays').innerHTML = days.map(day=>{
     const h=Math.max(day.soDon/maxDon*100,8);
-    return `<div class="flex-1 flex flex-col items-center justify-end"><div class="text-xs font-medium mb-1">${day.soDon}</div><div class="w-full rounded-t-md" style="height:${h}%;background:linear-gradient(180deg,#818cf8,#2d8b8b)"></div><div class="text-xs text-gray-400 mt-1">${day.ngay?.slice(5)}</div></div>`;
+    return `<div class="flex-1 h-full flex flex-col items-center justify-end min-w-0" title="${day.ngay}: ${day.soDon} đơn"><div class="text-xs font-semibold mb-1" style="font-variant-numeric:tabular-nums">${day.soDon}</div><div class="w-full max-w-[44px] flex-1 flex items-end"><div class="w-full rounded-t" style="height:${h}%;background:#0f766e"></div></div><div class="text-xs text-gray-500 mt-1">${(day.ngay||'').slice(5)}</div></div>`;
   }).join('')||'<div class="text-gray-400 text-sm w-full text-center">Chưa có</div>';
 }
 

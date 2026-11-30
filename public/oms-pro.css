@@ -1,0 +1,165 @@
+/* OMS — giao diện "Swiss tối giản, dày dữ liệu" (gợi ý từ UI UX Pro Max: style Minimalism & Swiss,
+   density 8/10, motion 3/10, font Fira Sans / Fira Code). Nạp SAU /ui.css, chỉ áp cho <html data-ui="oms">.
+   Bỏ thẻ <link> của file này là về giao diện Ocean Depths cũ.
+   Nguyên tắc: phẳng, viền mảnh thay bóng mờ, 1 màu nhấn (teal) cho trạng thái chọn / focus,
+   nút chính màu mực đậm, số liệu dùng chữ số đều cột, trạng thái có chấm + chữ (không chỉ dựa màu). */
+
+html[data-ui=oms]{
+  --bg:#f6f7f9; --card:#fff; --line:#e3e6eb; --line-2:#eef0f3;
+  --ink:#0f172a; --ink-2:#334155; --muted:#5b6678;
+  --brand:#0f766e; --brand-600:#115e59; --brand-50:#e6f4f2;
+  --ok:#15803d; --warn:#b45309; --bad:#b91c1c;
+  --radius:10px; --side:232px;
+  --shadow:0 1px 0 rgba(15,23,42,.04);
+  --shadow-lg:0 16px 48px -12px rgba(15,23,42,.28);
+  --mono:'Fira Code',ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+
+/* ---- Nền + chữ ---- */
+html[data-ui=oms] body{
+  font-family:'Fira Sans',system-ui,-apple-system,'Segoe UI',sans-serif!important;
+  background:var(--bg)!important; color:var(--ink); font-size:14px; line-height:1.5;
+  -webkit-font-smoothing:antialiased;}
+html[data-ui=oms] body .font-sans{font-family:'Fira Sans',system-ui,sans-serif!important;}
+
+/* ---- Thanh bên: mực đậm, phẳng, vạch chọn bên trái ---- */
+html[data-ui=oms] body .side-nav{background:#0f172a!important;border-right:1px solid #1e293b!important;padding:14px 10px;}
+html[data-ui=oms] body .side-brand{padding:4px 8px 16px;border-bottom:1px solid #1e293b;margin-bottom:10px;}
+html[data-ui=oms] body .side-brand b{color:#fff;font-size:15px;letter-spacing:.02em;}
+html[data-ui=oms] body .side-brand small{color:#94a3b8!important;}
+html[data-ui=oms] body .brand-mark{background:var(--brand);box-shadow:none;border-radius:8px;font-family:var(--mono);}
+html[data-ui=oms] body .side-nav .tab-btn{position:relative;color:#cbd5e1;border-radius:6px;padding:9px 12px;font-size:13.5px;min-height:40px;cursor:pointer;}
+html[data-ui=oms] body .side-nav .tab-btn:hover{background:#1e293b!important;color:#fff;}
+html[data-ui=oms] body .side-nav .tab-btn.active{background:#1e293b!important;color:#fff!important;box-shadow:none!important;font-weight:600;}
+html[data-ui=oms] body .side-nav .tab-btn.active::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:#2dd4bf;}
+html[data-ui=oms] body .side-nav .tab-btn.active .nav-ico{color:#2dd4bf!important;}
+html[data-ui=oms] body .side-foot{border-top-color:#1e293b!important;}
+html[data-ui=oms] body .side-foot .who{color:#94a3b8!important;}
+html[data-ui=oms] body .side-foot a,html[data-ui=oms] body .side-foot button{color:#cbd5e1!important;border-radius:6px;cursor:pointer;}
+html[data-ui=oms] body .side-foot a:hover,html[data-ui=oms] body .side-foot button:hover{background:#1e293b!important;color:#fff!important;}
+html[data-ui=oms] body .side-foot button.text-red-600{color:#fca5a5!important;}
+
+/* ---- Thanh trên: trắng đặc, viền dưới ---- */
+html[data-ui=oms] body .topbar{background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  border-bottom:1px solid var(--line)!important;height:56px;}
+html[data-ui=oms] body .topbar .page-title{font-size:16px;font-weight:600;letter-spacing:0;}
+html[data-ui=oms] body .topbar .page-sub{font-size:12px;color:var(--muted);}
+html[data-ui=oms] body .icon-btn{border-radius:8px;cursor:pointer;}
+html[data-ui=oms] body .icon-btn:hover{background:var(--line-2);}
+html[data-ui=oms] body #cnFilter{background:#fff;border-color:var(--line);color:var(--ink);min-height:36px;}
+html[data-ui=oms] body #cnBadge{background:var(--brand-50)!important;color:var(--brand-600)!important;}
+
+/* ---- Nội dung: khoảng cách dày (8–24px) ---- */
+html[data-ui=oms] body .tab-content{padding:16px 20px 24px!important;}
+html[data-ui=oms] body .tab-content h2.text-lg{font-size:16px;font-weight:600;letter-spacing:0;}
+html[data-ui=oms] body .bg-white,
+html[data-ui=oms] body .bg-white.rounded-xl,
+html[data-ui=oms] body .bg-white.rounded-2xl,
+html[data-ui=oms] body .card{border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)!important;}
+html[data-ui=oms] body .bg-white .bg-white{border-color:var(--line-2);}
+html[data-ui=oms] body .shadow-sm,html[data-ui=oms] body .shadow,html[data-ui=oms] body .shadow-md{box-shadow:var(--shadow)!important;}
+html[data-ui=oms] body .bg-gray-50{background-color:#f8f9fb;}
+html[data-ui=oms] body .text-gray-500,html[data-ui=oms] body .text-gray-400{color:var(--muted);}  /* tương phản ≥ 4.5:1 trên nền trắng */
+html[data-ui=oms] body .p-5{padding:16px;}
+
+/* ---- Ô nhập ---- */
+html[data-ui=oms] body select,html[data-ui=oms] body input[type=text],html[data-ui=oms] body input[type=search],
+html[data-ui=oms] body input[type=date],html[data-ui=oms] body input[type=datetime-local],html[data-ui=oms] body input[type=password],
+html[data-ui=oms] body input[type=number],html[data-ui=oms] body input[type=tel],html[data-ui=oms] body textarea{
+  border:1px solid #cfd4dc;border-radius:8px;min-height:38px;font-size:14px;background:#fff;color:var(--ink);}
+html[data-ui=oms] body select:hover,html[data-ui=oms] body input:hover,html[data-ui=oms] body textarea:hover{border-color:#aeb5c0;}
+html[data-ui=oms] body select:focus,html[data-ui=oms] body input:focus,html[data-ui=oms] body textarea:focus{
+  border-color:var(--brand);box-shadow:0 0 0 3px rgba(15,118,110,.18)!important;}
+html[data-ui=oms] body input::placeholder,html[data-ui=oms] body textarea::placeholder{color:#8a93a3;}
+html[data-ui=oms] body label.text-xs{color:var(--ink-2)!important;font-weight:500;}
+
+/* ---- Nút: chính = mực đậm, phụ = viền ---- */
+html[data-ui=oms] body button{cursor:pointer;}
+html[data-ui=oms] body button:disabled{cursor:not-allowed;opacity:.5;}
+html[data-ui=oms] body button[class*="px-3"],html[data-ui=oms] body button[class*="px-4"],html[data-ui=oms] body button[class*="px-6"]{
+  border-radius:8px;font-weight:500;min-height:36px;}
+html[data-ui=oms] body button.text-white{box-shadow:none;}
+html[data-ui=oms] body .bg-blue-600,html[data-ui=oms] body .bg-blue-500,html[data-ui=oms] body .bg-indigo-600{
+  background-color:#0f172a!important;background-image:none!important;}
+html[data-ui=oms] body .bg-blue-600:hover,html[data-ui=oms] body .hover\:bg-blue-700:hover,html[data-ui=oms] body .bg-indigo-600:hover{background-color:#1e293b!important;}
+html[data-ui=oms] body .bg-green-600,html[data-ui=oms] body .bg-emerald-600{background-color:var(--ok)!important;}
+html[data-ui=oms] body .bg-green-600:hover,html[data-ui=oms] body .bg-emerald-600:hover{background-color:#166534!important;}
+html[data-ui=oms] body .text-blue-600,html[data-ui=oms] body .text-blue-700,html[data-ui=oms] body .text-indigo-600{color:var(--brand-600);}
+html[data-ui=oms] body .bg-blue-50,html[data-ui=oms] body .bg-indigo-50{background-color:var(--brand-50);}
+html[data-ui=oms] body .border-blue-200,html[data-ui=oms] body .border-indigo-200{border-color:#b6ddd8;}
+@media (pointer:coarse){
+  html[data-ui=oms] body button[class*="px-3"],html[data-ui=oms] body button[class*="px-4"]{min-height:44px;}
+}
+
+/* ---- Bảng: dày, chữ số đều cột, vạch hàng mảnh ---- */
+html[data-ui=oms] body table{font-variant-numeric:tabular-nums;}
+html[data-ui=oms] body table th{background:#f8f9fb!important;color:var(--muted);font-size:11.5px;font-weight:600;
+  letter-spacing:.04em;padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--line);}
+html[data-ui=oms] body table td{border-color:var(--line-2)!important;padding-top:8px;padding-bottom:8px;}
+html[data-ui=oms] body table tbody tr:hover{background:#f3f6f8!important;}
+html[data-ui=oms] body table tbody tr:hover>td:first-child{box-shadow:inset 2px 0 0 var(--brand);}
+
+/* ---- Số liệu ---- */
+html[data-ui=oms] body .kpi{padding:12px 14px!important;gap:12px;}
+html[data-ui=oms] body .kpi .kpi-ico{width:36px;height:36px;border-radius:8px;font-size:16px;}
+html[data-ui=oms] body .kpi .kpi-l{font-size:12px;color:var(--muted);font-weight:500;}
+html[data-ui=oms] body .kpi .kpi-v{font-family:var(--mono);font-size:19px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
+html[data-ui=oms] body .stat-card:hover{transform:none;border-color:#c5ccd6;box-shadow:var(--shadow)!important;}
+html[data-ui=oms] body .text-2xl.font-bold,html[data-ui=oms] body .text-xl.font-bold{font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
+
+/* ---- Nhãn trạng thái: chấm + chữ, viền mảnh cùng màu ---- */
+html[data-ui=oms] body .badge{border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600;border:1px solid transparent;}
+html[data-ui=oms] body .badge-new{background:#e6f4f2;color:#115e59;border-color:#b6ddd8;}
+html[data-ui=oms] body .badge-confirmed{background:#ecfdf3;color:#166534;border-color:#bbe5c8;}
+html[data-ui=oms] body .badge-shipping{background:#fff8eb;color:#92400e;border-color:#f6d9a8;}
+html[data-ui=oms] body .badge-success{background:#dcfce7;color:#14532d;border-color:#a7e3bc;}
+html[data-ui=oms] body .badge-returned{background:#fef2f2;color:#991b1b;border-color:#f5c2c2;}
+html[data-ui=oms] body .badge-cancel{background:#f1f3f6;color:#475569;border-color:#dde1e7;}
+
+/* ---- Thẻ đơn ---- */
+html[data-ui=oms] body .order-card,html[data-ui=oms] body .ship-card{border-radius:var(--radius);}
+html[data-ui=oms] body .order-card:hover,html[data-ui=oms] body .ship-card:hover{box-shadow:none!important;border-color:#c5ccd6;}
+html[data-ui=oms] body .call-btn{background:var(--ok)!important;border-radius:8px;}
+html[data-ui=oms] body .call-btn:hover{background:#166534!important;}
+
+/* ---- Hộp thoại / toast ---- */
+html[data-ui=oms] body .modal-bg{background:rgba(15,23,42,.55);backdrop-filter:none;}
+html[data-ui=oms] body .modal-bg>div{border-radius:12px;box-shadow:var(--shadow-lg);border:1px solid var(--line);}
+html[data-ui=oms] body .ship-box{border-radius:8px;}
+html[data-ui=oms] body .tc-opt{border-radius:8px;border-width:1px;}
+html[data-ui=oms] body .tc-opt:has(input:checked){box-shadow:inset 0 0 0 1px var(--brand);}
+html[data-ui=oms] body .oms-toast{border-radius:8px;border:1px solid var(--line);border-left:3px solid var(--ok);box-shadow:var(--shadow-lg);}
+html[data-ui=oms] body .ss-dropdown{border-color:var(--line);border-radius:8px;box-shadow:var(--shadow-lg);}
+html[data-ui=oms] body .ss-opt:hover,html[data-ui=oms] body .ss-opt.active{background:var(--brand-50);color:var(--brand-600);}
+html[data-ui=oms] body #newVersionBar{background:#0f172a!important;}
+
+/* ---- Thanh dưới (điện thoại) ---- */
+@media (max-width:1023px){
+  html[data-ui=oms] body .bottom-nav{background:#fff;backdrop-filter:none;border-top:1px solid var(--line);}
+  html[data-ui=oms] body .bottom-nav button{color:var(--muted);min-height:48px;cursor:pointer;}
+  html[data-ui=oms] body .bottom-nav button.active{color:var(--ink);}
+  html[data-ui=oms] body .bottom-nav button.active .pill{background:var(--brand-50);color:var(--brand-600);}
+  html[data-ui=oms] body .tab-content{padding:12px 12px 20px!important;}
+}
+
+/* ---- Chuyển động nhẹ (200ms), tắt khi người dùng chọn giảm chuyển động ---- */
+html[data-ui=oms] body .tab-content{animation:oms-in .2s ease-out both;}
+@keyframes oms-in{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+@media (prefers-reduced-motion:reduce){html[data-ui=oms] body .tab-content{animation:none;}}
+
+/* ---- Nút thao tác phụ nhiều màu (tím / cam / teal / chàm, cỡ nhỏ py-1) → nút viền trung tính:
+   1 màu nhấn cho nút chính, các nút còn lại phân biệt bằng chữ, không bằng màu nền. Nút đỏ giữ chữ đỏ (thao tác nguy hiểm). ---- */
+html[data-ui=oms] body button.text-white.py-1:is(.bg-purple-600,.bg-purple-500,.bg-orange-500,.bg-orange-600,.bg-teal-600,.bg-teal-500,.bg-indigo-600,.bg-indigo-500,.bg-amber-500,.bg-pink-600,.bg-cyan-600,.bg-gray-600,.bg-red-500,.bg-red-600){
+  background:#fff!important;background-image:none!important;color:var(--ink)!important;border:1px solid #cfd4dc;box-shadow:none;}
+html[data-ui=oms] body button.text-white.py-1:is(.bg-purple-600,.bg-purple-500,.bg-orange-500,.bg-orange-600,.bg-teal-600,.bg-teal-500,.bg-indigo-600,.bg-indigo-500,.bg-amber-500,.bg-pink-600,.bg-cyan-600,.bg-gray-600):hover{
+  background:#f3f5f8!important;border-color:#aeb5c0;}
+html[data-ui=oms] body button.text-white.py-1:is(.bg-red-500,.bg-red-600){color:var(--bad)!important;border-color:#f0c4c4;}
+html[data-ui=oms] body button.text-white.py-1:is(.bg-red-500,.bg-red-600):hover{background:#fef2f2!important;}
+
+/* Điện thoại: thẻ số liệu hẹp → số nhỏ lại, icon nhỏ, để "58.450.000đ" không bị cắt */
+@media (max-width:480px){
+  html[data-ui=oms] body .kpi{padding:10px 12px!important;gap:10px;}
+  html[data-ui=oms] body .kpi .kpi-ico{width:30px;height:30px;}
+  html[data-ui=oms] body .kpi .kpi-ico svg{width:16px;height:16px;}
+  html[data-ui=oms] body .kpi .kpi-v{font-size:15.5px;letter-spacing:-.04em;}
+}
