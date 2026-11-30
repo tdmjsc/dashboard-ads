@@ -272,6 +272,18 @@
   .bm-f .msg{margin-right:auto;font-size:12.5px;color:var(--red);}
   .bm-f button{border:none;border-radius:8px;padding:9px 16px;font-weight:600;font-size:13px;cursor:pointer;}
   .bm-ok{background:var(--teal);color:#fff;} .bm-ok:disabled{opacity:.5;cursor:wait;} .bm-no{background:var(--line-soft);color:var(--text);}
+  .hs{max-width:620px;} .hs .bm-b{max-height:70vh;overflow:auto;}
+  .hs-bar{display:flex;gap:6px;flex-wrap:wrap;}
+  .hs-bar button{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:5px 11px;font-size:12px;cursor:pointer;color:var(--text);}
+  .hs-bar button.on{background:var(--ink);color:#fff;border-color:var(--ink);} .hs-bar small{opacity:.65;}
+  .hs-list{display:flex;flex-direction:column;}
+  .hs-it{display:flex;gap:12px;padding:9px 0 9px 10px;border-bottom:1px solid var(--line-soft);border-left:3px solid var(--line);}
+  .hs-ns{border-left-color:#C9A227;} .hs-tt{border-left-color:var(--teal);} .hs-nd{border-left-color:#7B61C9;}
+  .hs-t{flex:none;width:78px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;}
+  .hs-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px;word-break:break-word;}
+  .hs-cap{font-size:11px;color:var(--muted);background:var(--line-soft);border-radius:5px;padding:1px 5px;}
+  .hs-v s{color:var(--muted);} .hs-m details summary{font-size:11.5px;color:var(--muted);cursor:pointer;}
+  .hs-m pre{white-space:pre-wrap;font-size:11px;background:var(--line-soft);padding:6px;border-radius:6px;margin:4px 0 0;}
   .ctl-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;z-index:210;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:90vw;}
 </style>
 <style>
@@ -551,6 +563,7 @@ async function loadData(opts){
       IS_ADMIN=isAdmin;
       CAN_CTL=['admin','viewer'].includes(data.me.role)&&!data.me.khongBoGhim&&!data.me.chiXem;   // kế toán / tài khoản demo chỉ xem
       if(CAN_CTL) loadScheds();
+      CAN_HIST=!data.me.khongBoGhim;   // kế toán bị chặn /api/ads-alert* ở middleware
       // Menu admin: chỉ hiện khi là admin (mặc định CSS đã ẩn)
       ['navProducts','navSalary','navSalaryProduct','navSalaryKhac','navKQKD','navEmployees','navTonKho'].forEach(id=>{
         const el=document.getElementById(id); if(el) el.style.display = isAdmin ? 'inline-block' : 'none';
@@ -760,7 +773,7 @@ function cprClass(cpr,obj,bench){const a=bench[obj]||0;if(!a||!cpr)return 'mid';
 /* mở/đóng chi tiết nhóm quảng cáo của 1 chiến dịch */
 /* ===== Tắt/bật + đổi ngân sách ngay trên trang (API /api/ads-alert/ctl, cùng kiểm tra quyền với nút Telegram:
    NV chỉ camp của mình / team, admin mọi camp, kế toán không) ===== */
-let CAN_CTL=false, BM=null, IS_ADMIN=false;
+let CAN_CTL=false, CAN_HIST=false, BM=null, IS_ADMIN=false;
 const findCamp=id=>CAMPAIGNS.find(c=>String(c.id)===String(id));
 const findSet=(c,id)=>(c.adsets||[]).find(a=>String(a.id)===String(id));
 function ctlToast(t){let el=document.getElementById('ctlToast');if(!el){el=document.createElement('div');el.id='ctlToast';el.className='ctl-toast';document.body.appendChild(el);}
@@ -794,6 +807,45 @@ async function ctlToggle(btn,campId,asId){
   o.on=r.on;
   if(a&&(c.adsets||[]).some(x=>x.budget>0)) c.budget=c.adsets.filter(x=>x.on).reduce((t,x)=>t+(x.budget||0),0);   // ABO: NS camp = tổng nhóm đang chạy
   render(); ctlToast(`${r.on?'Đã BẬT':'Đã TẮT'} ${nm} ${o.name}`);
+}
+/* ===== Lịch sử thay đổi của chiến dịch (API /api/ads-alert/history = Meta "Lịch sử hoạt động" + nhật ký dashboard) ===== */
+const histBtn=c=>CAN_HIST?`<button type="button" class="bud-btn" title="Lịch sử thay đổi (ngân sách, tắt/bật, nội dung)" onclick="event.stopPropagation();openHist('${c.id}')">🕘</button>`:'';
+let HS=null;
+const HS_CAT={'':'Tất cả',ns:'💰 Ngân sách',tt:'⏯ Tắt / bật',nd:'🖼 Nội dung QC',khac:'Khác'};
+const HS_CAP={camp:'Chiến dịch',nhom:'Nhóm',qc:'Quảng cáo'};
+async function openHist(campId,days){
+  const c=findCamp(campId); if(!c) return;
+  HS={c,days:days||(HS&&HS.c===c?HS.days:14),cat:HS&&HS.c===c?HS.cat:'',items:null};
+  document.getElementById('hsTitle').textContent='Lịch sử thay đổi — '+c.name;
+  document.getElementById('hsWrap').classList.remove('hidden');
+  hsDraw('<div class="sub">Đang đọc lịch sử hoạt động từ Meta…</div>');
+  const my=HS;
+  let r; try{r=await (await fetch('/api/ads-alert/history?'+new URLSearchParams({acc:c.acc,id:c.id,days:HS.days}))).json();}catch(e){r={ok:false,error:'Không kết nối được máy chủ'};}
+  if(HS!==my) return;
+  if(!r.ok) return hsDraw(`<div class="sub" style="color:var(--red)">${esc(r.error)}</div>`);
+  HS.items=r.items; HS.du=r.du; hsDraw();
+}
+function closeHist(){HS=null;document.getElementById('hsWrap').classList.add('hidden');}
+const hsGio=ms=>{const d=new Date(ms+7*3600e3).toISOString();return `${d.slice(8,10)}/${d.slice(5,7)} ${d.slice(11,16)}`;};
+const hsVal=(v,loai)=>v==null?'':(loai==='ns'&&/^\d+(\.\d+)?$/.test(v)?fmtVND(Number(v))+' ₫':esc(v));
+function hsDraw(msg){
+  if(!HS) return;
+  const days=[7,14,30,90].map(d=>`<button type="button" class="${HS.days===d?'on':''}" onclick="openHist('${HS.c.id}',${d})">${d} ngày</button>`).join('');
+  const cnt=k=>HS.items?HS.items.filter(i=>!k||i.loai===k).length:0;
+  const cats=Object.keys(HS_CAT).map(k=>`<button type="button" class="${HS.cat===k?'on':''}" onclick="HS.cat='${k}';hsDraw()">${HS_CAT[k]}${HS.items?` <small>${cnt(k)}</small>`:''}</button>`).join('');
+  let body=msg||'';
+  if(!msg){
+    const list=HS.items.filter(i=>!HS.cat||i.loai===HS.cat);
+    body=list.length?list.map(i=>`<div class="hs-it hs-${i.loai}">
+      <div class="hs-t">${hsGio(i.at)}</div>
+      <div class="hs-m"><div><b>${esc(i.su_kien)}</b> <span class="hs-cap">${HS_CAP[i.cap]||''}</span> ${esc(i.cap==='camp'?'':String(i.ten).replace(/^Nhóm /,''))}</div>
+        ${i.cu!=null||i.moi!=null?`<div class="hs-v">${i.cu!=null?`<s>${hsVal(i.cu,i.loai)}</s> → `:''}<b>${hsVal(i.moi,i.loai)}</b></div>`:''}
+        <div class="sub">${[i.ai&&'👤 '+esc(i.ai),i.app&&'qua '+esc(i.app),i.qua&&'🖥 dashboard: '+esc(i.qua),i.chiDash&&'(Meta chưa ghi)'].filter(Boolean).join(' · ')}</div>
+        ${i.raw&&i.raw!=='{}'&&i.raw!=='[]'?`<details><summary>Chi tiết Meta</summary><pre>${esc(i.raw)}</pre></details>`:''}</div></div>`).join('')
+      :'<div class="sub">Không có thay đổi nào trong khoảng này.</div>';
+    if(!HS.du) body+='<div class="sub">Tài khoản có quá nhiều hoạt động — chỉ đọc được một phần, chọn khoảng ngắn hơn để đủ.</div>';
+  }
+  document.getElementById('hsBody').innerHTML=`<div class="hs-bar">${days}</div><div class="hs-bar">${cats}</div><div class="hs-list">${body}</div>`;
 }
 const onlyDigits=v=>Number(String(v).replace(/\D/g,''))||0;
 async function openBudget(campId,asId,hen){
@@ -1020,7 +1072,7 @@ function renderCamp(){
     return `<tr>
       <td data-label="Trạng thái"><div class="status-cell">${swHtml(c)}<span>${c.on?'Đang chạy':'Tạm dừng'}</span></div></td>
       <td class="cell-name" onclick="toggleCamp('${c.id}')" style="cursor:pointer"><div class="camp-name"><span class="tgl">${exp?'▾':'▸'}</span> ${c.name}</div><div class="camp-meta"><span class="nv-chip">${nv}</span><span class="dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${acc.color}"></span>${acc.name} · <span class="objtag">${c.obj}</span>${nAdsets?` · <span class="objtag">${nAdsets} nhóm có chi tiêu</span>`:''}</div></td>
-      <td class="r" data-label="Ngân sách"><span class="money">${fmtVND(c.budget||0)}<span class="cur">₫</span></span>${budBtn(c)}<div style="font-size:11px;color:var(--faint);margin-top:2px">/ ngày</div>${schedTag(c)}</td>
+      <td class="r" data-label="Ngân sách"><span class="money">${fmtVND(c.budget||0)}<span class="cur">₫</span></span>${budBtn(c)}${histBtn(c)}<div style="font-size:11px;color:var(--faint);margin-top:2px">/ ngày</div>${schedTag(c)}</td>
       <td class="r" data-label="Đã chi tiêu"><div class="spendcell"><span class="money">${fmtVND(s)}<span class="cur">₫</span></span><div class="spendbar"><i class="${barCls}" style="width:${pct}%"></i></div><div class="pct">${pct}% NS kỳ này</div></div></td>
       <td class="r" data-label="Sau thuế"><span class="money" style="color:#9A7B2E">${fmtVND(sTax)}<span class="cur">₫</span></span></td>
       <td class="r" data-label="Kết quả"><span class="res">${fmtVND(r)}<small>${obj}</small></span>${metaLine(metaSum(c))}${noOrder&&IS_ADMIN?whyLink(c):''}</td>
@@ -1105,6 +1157,10 @@ msg.textContent='Chọn khoảng ngày rồi bấm "Tìm kiếm" để tải d�
 <div class="bm-wrap hidden" id="bmWrap" onclick="if(event.target===this)closeBudget()">
   <div class="bm"><div class="bm-h" id="bmTitle">Ngân sách</div><div class="bm-b" id="bmBody"></div>
     <div class="bm-f"><span class="msg" id="bmMsg"></span><button class="bm-no" onclick="closeBudget()">Huỷ</button><button class="bm-ok" id="bmOk" onclick="saveBudget()">Lưu</button></div></div>
+</div>
+<div class="bm-wrap hidden" id="hsWrap" onclick="if(event.target===this)closeHist()">
+  <div class="bm hs"><div class="bm-h" id="hsTitle">Lịch sử thay đổi</div><div class="bm-b" id="hsBody"></div>
+    <div class="bm-f"><span class="msg" style="color:var(--muted)">Nguồn: Lịch sử hoạt động Meta (cả thay đổi trên Ads Manager)</span><button class="bm-no" onclick="closeHist()">Đóng</button></div></div>
 </div>
 </body>
 </html>

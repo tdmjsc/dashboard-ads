@@ -847,6 +847,101 @@ export function mountAdsAlert(app, {
   app.get('/api/ads-alert/ctl', async (req, res) => res.json(await ctlInfo(user(req).user, req.query)));
   app.post('/api/ads-alert/ctl', express.json(), async (req, res) => res.json(await ctlDo(user(req).user, req.body || {}, 'web')));
 
+  /* ---------- Lịch sử thay đổi của 1 chiến dịch (người dùng yêu cầu 30/11/2026, nút 🕘 trang Ads) ----------
+     Nguồn: Meta "Lịch sử hoạt động" của TK quảng cáo (act_<acc>/activities, chỉ đọc, ads_read) → mọi thay đổi kể cả làm
+     trên Ads Manager: ngân sách, tắt/bật, sửa / tạo quảng cáo, đối tượng… Lọc theo id camp + nhóm + quảng cáo của camp
+     (API không lọc được theo camp). Ghép với nhật ký nội bộ STORE.log (thao tác từ trang Ads / Telegram) để biết tài khoản
+     dashboard nào bấm. Quyền xem: admin mọi camp, NV camp của mình / team; kế toán bị chặn ở middleware /api/ads-alert*.
+     Tên trường extra_data chưa đối chiếu với dữ liệu thật → trả kèm bản gốc (raw). */
+  const HIST_ALL_ST = ['ACTIVE', 'PAUSED', 'DELETED', 'ARCHIVED', 'PENDING_REVIEW', 'DISAPPROVED', 'PREAPPROVED',
+    'PENDING_BILLING_INFO', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED', 'IN_PROCESS', 'WITH_ISSUES'];
+  const histCache = new Map();   // `${acc}|${days}` → { at, list }  (60 giây, đỡ tốn lượt gọi Meta khi mở nhiều camp)
+  async function fbPages(ep, params, tk, maxPages = 20) {
+    let out = [], after = '';
+    for (let i = 0; i < maxPages; i++) {
+      const r = await fbGet(ep, after ? { ...params, after } : params, tk);
+      out = out.concat(r.data || []);
+      after = r.paging && r.paging.next && r.paging.cursors && r.paging.cursors.after;
+      if (!after) return { list: out, du: true };
+    }
+    return { list: out, du: false };
+  }
+  const histCat = t => /budget|spend_cap/.test(t) ? 'ns'
+    : /run_status/.test(t) ? 'tt'
+    : /creative|create_ad\b|^create_ad$|ad_review|update_ad_name|update_ad_(link|url)/.test(t) ? 'nd' : 'khac';
+  const histVal = x => {
+    if (x == null || x === '') return null;
+    if (typeof x !== 'object') return String(x);
+    for (const k of ['new_value', 'value', 'daily_budget', 'lifetime_budget', 'budget', 'status', 'name'])
+      if (x[k] != null && typeof x[k] !== 'object') return String(x[k]);
+    return JSON.stringify(x).slice(0, 300);
+  };
+  function histExtra(s) {
+    let ex; try { ex = typeof s === 'string' ? JSON.parse(s) : s; } catch { return {}; }
+    if (!ex || typeof ex !== 'object') return {};
+    let ov = ex.old_value, nv = ex.new_value;
+    if (ov && typeof ov === 'object' && 'old_value' in ov && nv === undefined) { nv = ov.new_value; ov = ov.old_value; }
+    return { cu: histVal(ov), moi: histVal(nv) };
+  }
+  async function histOf(login, q) {
+    const acc = String(q.acc || ''), id = String(q.id || '');
+    if (!/^\d+$/.test(acc) || !/^\d+$/.test(id)) return { ok: false, error: 'Sai tham số' };
+    const days = Math.min(90, Math.max(1, Math.round(Number(q.days)) || 14));
+    try {
+      const who = employeesOfLogin(login);
+      if (!who) throw new Error('Tài khoản dashboard không còn tồn tại.');
+      if (who.khongBoGhim) throw new Error('Tài khoản này không xem được lịch sử quảng cáo.');
+      const tk = tokenForAcc(acc);
+      if (!tk) throw new Error('Không có token cho tài khoản quảng cáo này.');
+      const camp = await fbGet(id, { fields: 'id,name,account_id' }, tk);
+      if (String(camp.account_id) !== acc) throw new Error('Không thuộc tài khoản quảng cáo này.');
+      const nv = detectEmployee(camp.name || '');
+      if (who.role !== 'admin' && !(who.employees || []).includes(nv)) throw new Error('Bạn không có quyền xem chiến dịch này.');
+      // Nhóm + quảng cáo của camp (cả đã xoá / lưu trữ để còn thấy lịch sử của chúng)
+      const kids = async ep => {
+        try { return (await fbPages(`${id}/${ep}`, { fields: 'id,name', limit: 500, effective_status: HIST_ALL_ST }, tk, 5)).list; }
+        catch { return (await fbPages(`${id}/${ep}`, { fields: 'id,name', limit: 500 }, tk, 5).catch(() => ({ list: [] }))).list; }
+      };
+      const [sets, ads] = await Promise.all([kids('adsets'), kids('ads')]);
+      const kind = new Map([[id, 'camp'], ...sets.map(s => [String(s.id), 'nhom']), ...ads.map(a => [String(a.id), 'qc'])]);
+      const key = `${acc}|${days}`;
+      let hit = histCache.get(key);
+      if (!hit || Date.now() - hit.at > 60e3) {
+        const now = Math.floor(Date.now() / 1000);
+        const r = await fbPages(`act_${acc}/activities`, {
+          fields: 'event_time,event_type,translated_event_type,actor_name,application_name,object_id,object_name,object_type,extra_data',
+          since: String(now - days * 86400), until: String(now), limit: 500,
+        }, tk);
+        hit = { at: Date.now(), list: r.list, du: r.du };
+        histCache.set(key, hit);
+        if (histCache.size > 50) histCache.delete(histCache.keys().next().value);
+      }
+      reload();
+      const dash = (STORE.log || []).filter(l => kind.has(String(l.camp)) && l.ok);
+      const items = hit.list.filter(e => kind.has(String(e.object_id))).map(e => {
+        const t = Date.parse(e.event_time);
+        const d = dash.find(l => String(l.camp) === String(e.object_id) && Math.abs(Date.parse(l.at) - t) < 5 * 60e3);
+        return {
+          at: t, loai: histCat(String(e.event_type || '')), su_kien: e.translated_event_type || e.event_type, ma: e.event_type,
+          cap: kind.get(String(e.object_id)), ten: e.object_name || '', ai: e.actor_name || '', app: e.application_name || '',
+          qua: d ? `${d.who}: ${d.viec}` : '', ...histExtra(e.extra_data),
+          raw: typeof e.extra_data === 'string' ? e.extra_data.slice(0, 1500) : '',
+        };
+      });
+      // Thao tác từ dashboard mà Meta chưa trả về (Meta ghi lịch sử có thể trễ) → vẫn hiện
+      const since = Date.now() - days * 864e5;
+      for (const l of dash) {
+        const t = Date.parse(l.at);
+        if (t < since || items.some(i => i.qua && i.qua.startsWith(l.who) && Math.abs(i.at - t) < 5 * 60e3)) continue;
+        items.push({ at: t, loai: /ngân sách/i.test(l.viec) ? 'ns' : /TẮT|BẬT/.test(l.viec) ? 'tt' : 'khac', su_kien: l.viec,
+          cap: kind.get(String(l.camp)), ten: l.ten, ai: '', app: '', qua: l.who, chiDash: true });
+      }
+      items.sort((a, b) => b.at - a.at);
+      return { ok: true, ten: camp.name, days, du: hit.du, items };
+    } catch (e) { return { ok: false, error: metaMsg(e) }; }
+  }
+  app.get('/api/ads-alert/history', async (req, res) => res.json(await histOf(user(req).user, req.query)));
+
   /* ---------- Hẹn giờ thay đổi ngân sách (người dùng yêu cầu 13/11/2026) ----------
      Người dùng chọn ngân sách/ngày mới + thời điểm (giờ VN) → tới giờ máy chủ đặt ngân sách đó qua ctlDo (đọc lại Meta,
      kiểm tra quyền của người hẹn như lúc bấm tay) rồi nhắn kết quả vào Telegram của người hẹn (nếu đã kết nối).
