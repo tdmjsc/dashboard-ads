@@ -812,6 +812,7 @@ async function ctlToggle(btn,campId,asId){
 const histBtn=c=>CAN_HIST?`<button type="button" class="bud-btn" title="Lịch sử thay đổi (ngân sách, tắt/bật, nội dung)" onclick="event.stopPropagation();openHist('${c.id}')">🕘</button>`:'';
 let HS=null;
 const HS_CAT={'':'Tất cả',ns:'💰 Ngân sách',tt:'⏯ Tắt / bật',nd:'🖼 Nội dung QC',khac:'Khác'};
+const HS_F={campaign_id:'Chiến dịch',adset_id:'Nhóm',ad_id:'Quảng cáo',creative_id:'Creative',name:'Tên',status:'Trạng thái',daily_budget:'Ngân sách ngày',lifetime_budget:'Ngân sách trọn đời',bid_amount:'Giá thầu'};
 const HS_CAP={camp:'Chiến dịch',nhom:'Nhóm',qc:'Quảng cáo'};
 async function openHist(campId,days){
   const c=findCamp(campId); if(!c) return;
@@ -839,6 +840,8 @@ function hsDraw(msg){
     body=list.length?list.map(i=>`<div class="hs-it hs-${i.loai}">
       <div class="hs-t">${hsGio(i.at)}</div>
       <div class="hs-m"><div><b>${esc(i.su_kien)}</b> <span class="hs-cap">${HS_CAP[i.cap]||''}</span> ${esc(i.cap==='camp'?'':String(i.ten).replace(/^Nhóm /,''))}</div>
+        ${(i.doi||[]).map(x=>`<div class="hs-v"><span class="sub">${esc(HS_F[x.f]||x.f)}:</span> ${x.cu!=null?`<s>${hsVal(x.cu,i.loai)}</s> → `:''}<b>${hsVal(x.moi,i.loai)}</b></div>`).join('')}
+        ${i.bai||i.xem?`<div class="hs-v">${i.bai?`<a class="adlink" href="${esc(i.bai)}" target="_blank" rel="noopener">Xem bài viết ↗</a>`:''} ${i.xem?`<a class="adlink" href="${esc(i.xem)}" target="_blank" rel="noopener">Xem trước QC ↗</a>`:''}</div>`:''}
         ${i.cu!=null||i.moi!=null?`<div class="hs-v">${i.cu!=null?`<s>${hsVal(i.cu,i.loai)}</s> → `:''}<b>${hsVal(i.moi,i.loai)}</b></div>`:''}
         <div class="sub">${[i.ai&&'👤 '+esc(i.ai),i.app&&'qua '+esc(i.app),i.qua&&'🖥 dashboard: '+esc(i.qua),i.chiDash&&'(Meta chưa ghi)'].filter(Boolean).join(' · ')}</div>
         ${i.raw&&i.raw!=='{}'&&i.raw!=='[]'?`<details><summary>Chi tiết Meta</summary><pre>${esc(i.raw)}</pre></details>`:''}</div></div>`).join('')

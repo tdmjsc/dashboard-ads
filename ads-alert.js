@@ -876,12 +876,24 @@ export function mountAdsAlert(app, {
       if (x[k] != null && typeof x[k] !== 'object') return String(x[k]);
     return JSON.stringify(x).slice(0, 300);
   };
-  function histExtra(s) {
-    let ex; try { ex = typeof s === 'string' ? JSON.parse(s) : s; } catch { return {}; }
-    if (!ex || typeof ex !== 'object') return {};
+  // extra_data là chuỗi JSON. Số ID Meta (> 2^53) mất chữ số nếu JSON.parse thẳng → đổi số ≥ 16 chữ số thành chuỗi trước.
+  // Hai dạng đã gặp: { old_value, new_value } và { <trường>: { old?, new?, mutation_input? } } (vd campaign_id, 30/11/2026).
+  // ten: id → tên camp / nhóm / quảng cáo để hiện tên thay cho số ID.
+  function histExtra(s, ten) {
+    let ex; try { ex = typeof s === 'string' ? JSON.parse(s.replace(/([:\[,]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"$2"')) : s; } catch { return {}; }
+    if (!ex || typeof ex !== 'object' || Array.isArray(ex)) return {};
+    const show = v => { const x = histVal(v); return x != null && ten.has(x) ? `${ten.get(x)} (${x})` : x; };
     let ov = ex.old_value, nv = ex.new_value;
-    if (ov && typeof ov === 'object' && 'old_value' in ov && nv === undefined) { nv = ov.new_value; ov = ov.old_value; }
-    return { cu: histVal(ov), moi: histVal(nv) };
+    if (ov !== undefined || nv !== undefined) {
+      if (ov && typeof ov === 'object' && 'old_value' in ov && nv === undefined) { nv = ov.new_value; ov = ov.old_value; }
+      return { cu: show(ov), moi: show(nv) };
+    }
+    const doi = [];
+    for (const [f, v] of Object.entries(ex)) {
+      if (!v || typeof v !== 'object' || Array.isArray(v) || !('old' in v || 'new' in v || 'mutation_input' in v)) continue;
+      doi.push({ f, cu: show(v.old), moi: show(v.new !== undefined ? v.new : v.mutation_input) });
+    }
+    return doi.length ? { doi: doi.slice(0, 20) } : {};
   }
   async function histOf(login, q) {
     const acc = String(q.acc || ''), id = String(q.id || '');
@@ -899,11 +911,18 @@ export function mountAdsAlert(app, {
       if (who.role !== 'admin' && !(who.employees || []).includes(nv)) throw new Error('Bạn không có quyền xem chiến dịch này.');
       // Nhóm + quảng cáo của camp (cả đã xoá / lưu trữ để còn thấy lịch sử của chúng)
       const kids = async ep => {
-        try { return (await fbPages(`${id}/${ep}`, { fields: 'id,name', limit: 500, effective_status: HIST_ALL_ST }, tk, 5)).list; }
-        catch { return (await fbPages(`${id}/${ep}`, { fields: 'id,name', limit: 500 }, tk, 5).catch(() => ({ list: [] }))).list; }
+        // quảng cáo: kèm link bài viết (creative → story id) + link xem trước để mở được nội dung
+        const fields = ep === 'ads' ? 'id,name,preview_shareable_link,creative{effective_object_story_id,object_story_id}' : 'id,name';
+        try { return (await fbPages(`${id}/${ep}`, { fields, limit: 500, effective_status: HIST_ALL_ST }, tk, 5)).list; }
+        catch { return (await fbPages(`${id}/${ep}`, { fields, limit: 500 }, tk, 5).catch(() => ({ list: [] }))).list; }
       };
       const [sets, ads] = await Promise.all([kids('adsets'), kids('ads')]);
       const kind = new Map([[id, 'camp'], ...sets.map(s => [String(s.id), 'nhom']), ...ads.map(a => [String(a.id), 'qc'])]);
+      const ten = new Map([[id, camp.name], ...sets.map(s => [String(s.id), s.name]), ...ads.map(a => [String(a.id), a.name])]);
+      const adLink = new Map(ads.map(a => {
+        const st = a.creative && (a.creative.effective_object_story_id || a.creative.object_story_id);
+        return [String(a.id), { bai: st ? `https://www.facebook.com/${st}` : '', xem: a.preview_shareable_link || '' }];
+      }));
       const key = `${acc}|${days}`;
       let hit = histCache.get(key);
       if (!hit || Date.now() - hit.at > 60e3) {
@@ -924,7 +943,7 @@ export function mountAdsAlert(app, {
         return {
           at: t, loai: histCat(String(e.event_type || '')), su_kien: e.translated_event_type || e.event_type, ma: e.event_type,
           cap: kind.get(String(e.object_id)), ten: e.object_name || '', ai: e.actor_name || '', app: e.application_name || '',
-          qua: d ? `${d.who}: ${d.viec}` : '', ...histExtra(e.extra_data),
+          qua: d ? `${d.who}: ${d.viec}` : '', ...histExtra(e.extra_data, ten), ...(adLink.get(String(e.object_id)) || {}),
           raw: typeof e.extra_data === 'string' ? e.extra_data.slice(0, 1500) : '',
         };
       });
