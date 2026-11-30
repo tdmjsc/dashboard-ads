@@ -1463,10 +1463,12 @@ async function loadStats() {
   document.getElementById('tableSale').innerHTML = (d.bySale||[]).map(s=>`<tr class="border-t"><td class="p-2">${s.ten}</td><td class="p-2 text-right">${s.tongDon}</td><td class="p-2 text-right">${s.daChot}</td><td class="p-2 text-right font-medium">${s.tyLeChot}%</td><td class="p-2 text-right">${s.phanHoiPhut!=null?fmtPhut(s.phanHoiPhut):'—'}</td></tr>`).join('')||'<tr><td colspan="5" class="p-3 text-gray-400 text-center">Chưa có</td></tr>';
   document.getElementById('tableMkt').innerHTML = (d.byMkt||[]).map(m=>`<tr class="border-t"><td class="p-2">${m.ten}</td><td class="p-2 text-right">${m.tongDon}</td><td class="p-2 text-right">${m.daChot}</td></tr>`).join('')||'<tr><td colspan="3" class="p-3 text-gray-400 text-center">Chưa có</td></tr>';
 
-  const days = d.byDay||[]; const maxDon = Math.max(...days.map(d=>d.soDon),1);
+  // ngay từ MySQL DATE ra JSON dạng "2026-11-30T00:00:00.000Z" → lấy 10 ký tự đầu, hiện dd/mm; xếp cũ → mới (trái → phải)
+  const days = (d.byDay||[]).map(x=>({...x, ngay:String(x.ngay||'').slice(0,10)})).sort((a,b)=>a.ngay<b.ngay?-1:1);
+  const maxDon = Math.max(...days.map(d=>d.soDon),1);
   document.getElementById('chartDays').innerHTML = days.map(day=>{
     const h=Math.max(day.soDon/maxDon*100,8);
-    return `<div class="flex-1 h-full flex flex-col items-center justify-end min-w-0" title="${day.ngay}: ${day.soDon} đơn"><div class="text-xs font-semibold mb-1" style="font-variant-numeric:tabular-nums">${day.soDon}</div><div class="w-full max-w-[44px] flex-1 flex items-end"><div class="w-full rounded-t" style="height:${h}%;background:#0f766e"></div></div><div class="text-xs text-gray-500 mt-1">${(day.ngay||'').slice(5)}</div></div>`;
+    return `<div class="flex-1 h-full flex flex-col items-center justify-end min-w-0" title="${day.ngay}: ${day.soDon} đơn"><div class="text-xs font-semibold mb-1" style="font-variant-numeric:tabular-nums">${day.soDon}</div><div class="w-full max-w-[44px] flex-1 flex items-end"><div class="w-full rounded-t" style="height:${h}%;background:#0f766e"></div></div><div class="text-xs text-gray-500 mt-1">${day.ngay.slice(8,10)}/${day.ngay.slice(5,7)}</div></div>`;
   }).join('')||'<div class="text-gray-400 text-sm w-full text-center">Chưa có</div>';
 }
 
@@ -3035,8 +3037,8 @@ function renderLinks(){
     const hay=normSearch([lk.url_pattern,lk.nv_marketing,lk.product_name,lk.ten_sp].join(' '));
     return words.every(w=>hay.includes(w));
   });
-  // Đếm URL trùng (cùng URL, không phân biệt hoa thường / dấu / cuối) để admin dọn
-  const lkKey=u=>String(u||'').trim().toLowerCase().replace(/\/+$/,'');
+  // Đếm URL trùng để admin dọn — cùng cách so với máy chủ (linkKey trong oms.js): bỏ hoa thường, http(s)://, www., ?query, / cuối
+  const lkKey=u=>String(u||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/[?#].*$/,'').replace(/\/+$/,'');
   const dupCount={}; allLinks.forEach(lk=>{const k=lkKey(lk.url_pattern); dupCount[k]=(dupCount[k]||0)+1;});
   document.getElementById('linkCount').textContent=words.length?`${links.length}/${allLinks.length} link`:`${allLinks.length} link`;
   document.getElementById('linkTable').innerHTML=links.map(lk=>`

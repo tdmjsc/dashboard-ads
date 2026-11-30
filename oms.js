@@ -2730,8 +2730,10 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   }));
 
   // ===================== ĐĂNG KÝ LINK (NV Marketing khai báo) =====================
-  // Cùng URL (bỏ khoảng trắng, không phân biệt hoa thường, bỏ / cuối) đã đăng ký → trả dòng đó
-  const linkKey = u => String(u || '').trim().toLowerCase().replace(/\/+$/, '');
+  // Cùng URL đã đăng ký → trả dòng đó. So sau khi bỏ khoảng trắng, hoa thường, http(s)://, www., ?query / #, / cuối
+  // (đơn ghép link theo chuỗi con nên http/https, có/không www, thêm ?utm… vẫn là cùng 1 trang → coi là trùng)
+  const linkKey = u => String(u || '').trim().toLowerCase()
+    .replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
   async function findDupLink(url, exceptId = 0) {
     const key = linkKey(url);
     if (!key) return null;
