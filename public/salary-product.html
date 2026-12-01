@@ -102,6 +102,7 @@
       <label>Tháng</label><input type="month" id="month">
     </div>
     <button class="btn" id="refreshBtn">Xem</button>
+    <button class="btn" id="ghimBtn" style="display:none">📌 Ghim bảng lương</button>
     <button class="btn" id="publishBtn" style="background:#7BE3B5;color:#1A2332;">📤 Công khai lương</button>
     <a href="/" class="link navfull">← Dashboard</a>
     <a href="/salary.html" class="link navfull">Lương Marketing</a>
@@ -146,6 +147,7 @@
 </main>
 
 <script src="/salary-calc.js"></script>
+<script src="/salary-ghim.js"></script>
 <script>
 const vnd = n => (Math.round(Number(n)||0)).toLocaleString('vi-VN');
 // Công thức lương dùng chung — xem salary-calc.js
@@ -165,6 +167,8 @@ let DATA = { managers: [], products: [], total: {} };
 let expanded = {};
 let MANUAL = {};
 let curMonth = '';
+// Ghim bảng lương: tháng đã ghim thì máy chủ trả bản đã lưu (hiện ngay)
+const SG = SalaryGhim('ptsp', () => load());
 
 function monthRange(ym){
   const [y,m] = ym.split('-').map(Number);
@@ -357,7 +361,7 @@ async function load(){
   const ym = $('month').value;
   if(!ym) return;
   const { since, until } = monthRange(ym);
-  $('refreshBtn').disabled = true;
+  $('refreshBtn').disabled = true; SG.set(null);
   $('status').innerHTML = '<span class="warn">⏳ Đang tải báo cáo sản phẩm…</span>';
   try{
     curMonth = ym;
@@ -372,12 +376,13 @@ async function load(){
       $('status').innerHTML = '<span class="err">❌ Lỗi: '+esc(d.message||'không lấy được báo cáo')+'</span>';
       $('rows').innerHTML='';
     } else {
+      if (ym === $('month').value) SG.set(d, ym);   // chụp bản gốc trước khi render cộng số nhập tay vào DATA
       DATA = d;
       render();
       let note = `✓ Cập nhật ${new Date(d.lastUpdated).toLocaleString('vi-VN')} · tháng ${ym}`;
       note += ` · mốc phân loại mới/cũ: ${d.mocPhanLoai}`;
       if(!d.ownersCount) note += ' · ⚠ chưa đọc được Google Sheet';
-      $('status').innerHTML = '<span class="ok">'+note+'</span>';
+      $('status').innerHTML = '<span class="ok">'+note+SG.info()+'</span>';
     }
   }catch(e){ $('status').innerHTML = '<span class="err">❌ Không kết nối được máy chủ: '+esc(e.message)+'</span>'; }
   finally{ $('refreshBtn').disabled = false; }

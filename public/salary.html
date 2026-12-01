@@ -111,6 +111,7 @@
     </div>
     <div class="ctrl"><label>Tháng</label><input type="month" id="month"></div>
     <button class="btn" id="refreshBtn">Xem</button>
+    <button class="btn" id="ghimBtn" style="display:none">📌 Ghim bảng lương</button>
     <button class="btn" id="publishBtn" style="background:#7BE3B5;color:#1A2332;">📤 Công khai lương</button>
     <a href="/" class="link">← Dashboard</a>
     <a href="/salary-product.html" class="link">Lương PTSP</a>
@@ -137,6 +138,7 @@
 </main>
 
 <script src="/salary-calc.js"></script>
+<script src="/salary-ghim.js"></script>
 <script>
 const vnd=n=>(Math.round(Number(n)||0)).toLocaleString('vi-VN');
 const roundK=SalaryCalc.roundK;   // dùng chung từ salary-calc.js
@@ -160,6 +162,8 @@ let TYLE=0.02, AUTO=[], MAN={}, ROSTER=[], LIST=[], HHLEAD={};
 let TTSP_AUTO={}, TTSP_CFG={to:'Admin'};
 // Tháng của dữ liệu đang hiển thị (lưu theo tháng này, không theo ô chọn tháng) + chống kết quả tải cũ về muộn
 let SHOWN_MONTH='', LOAD_SEQ=0;
+// Ghim bảng lương: tháng đã ghim thì máy chủ trả bản đã lưu (hiện ngay)
+const SG=SalaryGhim('mkt',()=>{$('status').removeAttribute('data-base');load();});
 // Cấu hình team mặc định (phòng khi server chưa gửi teamLead)
 const TEAM_LEAD_DEFAULT={
   'Trịnh Đức Phương':['Đoàn Việt Hà','Nguyễn Duy Huân','Vũ Thuý An'],
@@ -195,9 +199,9 @@ const chHasData=(m,cid)=>chMets(cid).some(mt=>(+m.channels[cid][mt.id]||0)!==0);
 
 async function load(){
   const mo=$('month').value, {since,until}=monthRange(mo), seq=++LOAD_SEQ;
-  SHOWN_MONTH=''; $('ttsp').style.display='none';
+  SHOWN_MONTH=''; $('ttsp').style.display='none'; SG.set(null);
   $('refreshBtn').disabled=true;
-  $('status').innerHTML='<span class="warn">Đang tính lương (doanh thu, chi tiêu Meta, giá vốn)… ~15–25 giây.</span>';
+  $('status').innerHTML='<span class="warn">Đang tải bảng lương… (tháng chưa ghim: tính doanh thu, chi tiêu Meta, giá vốn ~15–25 giây)</span>';
   $('rows').innerHTML='';
   try{
     const [rRep,rMan]=await Promise.all([
@@ -210,7 +214,7 @@ async function load(){
     if(!d.ok){$('status').innerHTML='<span class="err">'+esc(d.message||'Không lấy được dữ liệu')+'</span>';return;}
     const mj=await rMan.json().catch(()=>({data:{}}));
     if(seq!==LOAD_SEQ) return;   // đã chọn tháng khác trong lúc tải
-    SHOWN_MONTH=mo;
+    SHOWN_MONTH=mo; SG.set(d,mo);
     AUTO=d.rows||[]; MAN=mj.data||{}; ROSTER=d.roster||[]; TYLE=d.tyLe||0.02;
     TTSP_AUTO=d.ttsp||{}; TTSP_CFG=mj.ttsp||{to:'Admin'};
     // thuongDTT và thuongTop1 sẽ tính lại phía client trong recomputeAll
@@ -223,7 +227,7 @@ async function load(){
     });
     buildList(); buildTable(); renderTtsp(); recomputeAll(); LIST.forEach((_,i)=>updateThuongPopup(i));
     const t=new Date(d.lastUpdated||Date.now());
-    $('status').innerHTML='Cập nhật '+t.toLocaleString('vi-VN')+'  ·  tháng '+mo+'  ·  tỷ lệ '+(TYLE*100)+'%';
+    $('status').innerHTML='Cập nhật '+t.toLocaleString('vi-VN')+'  ·  tháng '+mo+'  ·  tỷ lệ '+(TYLE*100)+'%'+SG.info();
     $('note').innerHTML='4 cột đầu = số <b>tự động (TĐ)</b> từ Sandbox/Meta <b>＋ các kênh khác</b> bạn nhập tay (Thái Lan, Pushsale, Sàn TMĐT, Đơn chưa ship 85%). '
       +'Bấm nút <b>＋</b> ở mỗi nhân viên để mở ô nhập theo từng kênh; kênh có dữ liệu sẽ hiện nhãn. '
       +'Lương 2% = (Doanh thu − Chi phí QC − Giá vốn − Phí ship) × 2%. HH Leader = ½ × tổng lương 2% nhân viên trong nhóm. <b>Thực nhận = Lương 2% + Lương cứng + Thưởng − Phạt − BHXH.</b> Nhập xong bấm ra ngoài ô là tự lưu.<br>'

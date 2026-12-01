@@ -711,7 +711,9 @@ app.use(session({
   cookie: { httpOnly: true, sameSite: 'lax', maxAge: 30 * 24 * 60 * 60 * 1000 }, // 30 ngày
 }));
 app.use(express.urlencoded({ extended: false }));
-app.use(express.json());
+// /api/salary/ghim gửi cả bảng lương (có thể > 100 KB) → tự đọc body với giới hạn lớn hơn ở route
+const jsonMacDinh = express.json();
+app.use((req, res, next) => req.path === '/api/salary/ghim' ? next() : jsonMacDinh(req, res, next));
 
 function loginPage(error, next) {
   return `<!DOCTYPE html><html lang="vi" data-ui="dark"><head><meta charset="UTF-8">
@@ -3706,6 +3708,7 @@ app.get('/api/salary-product/report', async (req, res) => {
   const today = new Date().toISOString().slice(0, 10);
   const since = req.query.since || today;
   const until = req.query.until || since;
+  if (req.query.boGhim !== '1') { const g = salGhimRep('ptsp', since, until); if (g) return res.json(g); }
   try {
     res.json(await buildPtspReport(since, until, req.session.user || {}));
   } catch (e) {
@@ -4026,9 +4029,85 @@ async function buildSalaryReport(since, until) {
   }
 }
 
+/* ── GHIM BẢNG LƯƠNG (Lương MKT + Lương PTSP) ──────────────────────────────
+   Admin bấm "📌 Ghim bảng lương" → trình duyệt gửi lại nguyên báo cáo tự động đang hiện
+   (kết quả buildSalaryReport / buildPtspReport của cả tháng) → lưu DATA_DIR/salary-ghim.json
+   { mkt: {YYYY-MM: {rep, at, by}}, ptsp: {...} }. Lần sau mở tháng đó, /api/salary/report và
+   /api/salary-product/report trả luôn bản ghim (không gọi Sandbox / Meta, hiện ngay). Số nhập tay
+   (thưởng, phạt, BHXH, kênh khác, người nhận TikTok/Shopee…) vẫn đọc mới từ /manual. Kết quả kinh
+   doanh (tháng chưa ghim KQKD) cũng dùng bản ghim. ?boGhim=1 = tính mới. Kế toán (khongBoGhim)
+   ghim được, không bỏ ghim được. Nhiều tiến trình: đọc file mới nhất → sửa theo tháng → ghi file
+   tạm rồi đổi tên, bản trước sang .bak; file chính hỏng thì đọc .bak, cả hai hỏng thì từ chối ghi. */
+const SAL_GHIM_FILE = path.join(DATA_DIR, 'salary-ghim.json');
+const SAL_GHIM_BAK = SAL_GHIM_FILE + '.bak';
+const salGhimParse = f => { const o = JSON.parse(fs.readFileSync(f, 'utf8')); if (!o || typeof o.mkt !== 'object' || typeof o.ptsp !== 'object') throw new Error('sai cấu trúc'); return o; };
+function salGhimRead() {
+  try { return salGhimParse(SAL_GHIM_FILE); } catch (e) {
+    if (!fs.existsSync(SAL_GHIM_FILE) && !fs.existsSync(SAL_GHIM_BAK)) return { mkt: {}, ptsp: {} };
+    try { return salGhimParse(SAL_GHIM_BAK); } catch { throw new Error('File ghim bảng lương hỏng (' + e.message + ')'); }
+  }
+}
+function salGhimCommit(fn) {
+  const s = salGhimRead();
+  if (fn(s) === false) return s;
+  try { salGhimParse(SAL_GHIM_FILE); fs.copyFileSync(SAL_GHIM_FILE, SAL_GHIM_BAK); } catch {}
+  const tmp = SAL_GHIM_FILE + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(s), { mode: 0o600 });
+  fs.renameSync(tmp, SAL_GHIM_FILE);
+  return s;
+}
+try { salGhimParse(SAL_GHIM_FILE); } catch (e) {        // khởi động: file chính hỏng → khôi phục .bak
+  if (fs.existsSync(SAL_GHIM_FILE)) {
+    try { salGhimParse(SAL_GHIM_BAK); fs.copyFileSync(SAL_GHIM_BAK, SAL_GHIM_FILE); console.error('[SAL-GHIM] file lỗi → khôi phục từ .bak'); }
+    catch { console.error('[SAL-GHIM] file lỗi và không có .bak đọc được'); }
+  }
+}
+// since/until là đúng 1 tháng trọn (ngày 1 → ngày cuối) → 'YYYY-MM', không thì ''
+function salMonthOf(since, until) {
+  const m = /^(\d{4})-(\d{2})-01$/.exec(String(since || ''));
+  if (!m) return '';
+  const last = new Date(+m[1], +m[2], 0).getDate();
+  return until === `${m[1]}-${m[2]}-${String(last).padStart(2, '0')}` ? `${m[1]}-${m[2]}` : '';
+}
+// Bản ghim của báo cáo lương (type 'mkt' | 'ptsp') cho đúng 1 tháng, kèm thông tin ghim; không có → null
+function salGhimRep(type, since, until) {
+  const month = salMonthOf(since, until);
+  if (!month) return null;
+  let g = null;
+  try { g = salGhimRead()[type][month] || null; } catch (e) { console.error('[SAL-GHIM]', e.message); }
+  if (!g || !g.rep) return null;
+  return { ...g.rep, ghim: { at: g.at, by: g.by || '' } };
+}
+/* POST /api/salary/ghim {type:'mkt'|'ptsp', month, action:'ghim'|'bo', rep} */
+app.post('/api/salary/ghim', express.json({ limit: '8mb' }), (req, res) => {
+  const me = req.session.user || {};
+  if (me.role !== 'admin') return res.status(403).json({ ok: false, message: 'Chỉ admin' });
+  const { type, month, action, rep } = req.body || {};
+  if (type !== 'mkt' && type !== 'ptsp') return res.json({ ok: false, message: 'type phải là mkt / ptsp' });
+  if (!/^\d{4}-\d{2}$/.test(String(month || ''))) return res.json({ ok: false, message: 'Tháng không hợp lệ' });
+  try {
+    if (action === 'bo') {
+      if (me.khongBoGhim) return res.json({ ok: false, message: 'Bạn không có quyền bỏ ghim bảng lương.' });
+      salGhimCommit(s => { if (!s[type][month]) return false; delete s[type][month]; });
+      return res.json({ ok: true, month, daGhim: false });
+    }
+    if (action !== 'ghim') return res.json({ ok: false, message: 'action phải là ghim / bo' });
+    if (!rep || typeof rep !== 'object' || rep.ok !== true || salMonthOf(rep.since, rep.until) !== month) {
+      return res.json({ ok: false, message: 'Bảng lương đang hiện không phải của cả tháng ' + month + ' — bấm Xem rồi ghim lại.' });
+    }
+    const { ghim: _bo, ...sach } = rep;
+    const at = new Date().toISOString();
+    salGhimCommit(s => { s[type][month] = { rep: sach, at, by: me.user || '' }; });
+    res.json({ ok: true, month, daGhim: true, ghim: { at, by: me.user || '' } });
+  } catch (e) {
+    res.json({ ok: false, message: e.message });
+  }
+});
+
 app.get('/api/salary/report', async (req, res) => {
   const today = new Date().toISOString().slice(0, 10);
   const since = req.query.since || today, until = req.query.until || since;
+  if (req.query.boGhim !== '1') { const g = salGhimRep('mkt', since, until); if (g) return res.json(g); }
   try {
     res.json(await buildSalaryReport(since, until));
   } catch (e) {
@@ -4607,9 +4686,10 @@ app.get('/api/business-result', async (req, res) => {
   }
 
   try {
+    // Bảng lương MKT / PTSP đã ghim (trang Lương) → dùng luôn, không tính lại
     const [repMKT, repPTSP] = await Promise.all([
-      buildSalaryReport(since, until),
-      buildPtspReport(since, until, { role: 'admin' }),
+      salGhimRep('mkt', since, until) || buildSalaryReport(since, until),
+      salGhimRep('ptsp', since, until) || buildPtspReport(since, until, { role: 'admin' }),
     ]);
     if (!repMKT.ok) return res.json({ ok: false, message: 'Lương MKT: ' + (repMKT.message || 'lỗi') });
     if (!repPTSP.ok) return res.json({ ok: false, message: 'Lương PTSP: ' + (repPTSP.message || 'lỗi') });
