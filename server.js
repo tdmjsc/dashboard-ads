@@ -730,7 +730,7 @@ function loginPage(error, next) {
 </style><link rel="stylesheet" href="/ui.css"></head><body>
 <form class="box" method="POST" action="/login">
   <h1>Check ADS TDMJSC</h1><p>Đăng nhập để xem báo cáo</p>
-  <label>Tên đăng nhập</label><input id="fUser" name="user" autocomplete="username" required>
+  <label>Tên đăng nhập</label><input id="fUser" name="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
   <label>Mật khẩu</label><input id="fPass" name="pass" type="password" autocomplete="current-password" required>
   <label style="display:flex;align-items:center;gap:8px;margin:14px 0 0;cursor:pointer"><input id="fRemember" type="checkbox" checked style="width:auto;margin:0"> Nhớ mật khẩu</label>
   ${error ? '<div class="err">Sai tên đăng nhập hoặc mật khẩu.</div>' : ''}
@@ -760,10 +760,19 @@ function loginPage(error, next) {
 // Chính sách quyền riêng tư cho App Store (Privacy Policy URL + Support URL): công khai, không cần đăng nhập
 app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, 'privacy.html')));
 app.get('/login', (req, res) => res.send(loginPage(req.query.error, req.query.next)));
-app.post('/login', (req, res) => {
-  const { user, pass } = req.body;
-  const u = USERS.find(x => x.user === user && x.pass === pass);
-  if (!u) return res.redirect('/login?error=1');
+app.post('/login', async (req, res) => {
+  // Bỏ khoảng trắng thừa ở tên (bàn phím điện thoại / tự điền hay thêm dấu cách)
+  const user = String(req.body.user || '').trim(), pass = String(req.body.pass || '');
+  const u = USERS.find(x => x.user === user && x.pass === pass)
+    || USERS.find(x => x.user.toLowerCase() === user.toLowerCase() && x.pass === pass);
+  if (!u) {
+    // Tài khoản OMS (sale / kho…) không nằm trong users.js → đăng nhập OMS rồi chuyển sang trang OMS
+    try {
+      const om = global.__omsCheckLogin && await global.__omsCheckLogin(user, pass);
+      if (om) { req.session.omsUser = om; return req.session.save(() => res.redirect('/oms-admin.html')); }
+    } catch (e) { console.error('[login] kiểm tra tài khoản OMS lỗi:', e.message); }
+    return res.redirect('/login?error=1');
+  }
   req.session.user = { user: u.user, role: u.role, employees: u.employees || [], manager: u.manager || '', salaryName: u.salaryName || '', khongBoGhim: !!u.khongBoGhim, chiXem: !!u.chiXem };
   // Đăng nhập từ nút "Chat TMĐT" → quay lại đó (chỉ nhận đường dẫn trong danh sách cho phép)
   if (SSO_NEXT.includes(req.body.next)) return res.redirect(req.body.next);

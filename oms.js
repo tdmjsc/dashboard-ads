@@ -910,7 +910,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
 
   // ===================== ĐĂNG NHẬP OMS =====================
   app.post('/oms/login', jsonParser, formParser, wrap(async (req, res) => {
-    const { username, password } = req.body || {};
+    const username = String(req.body?.username || '').trim(), password = String(req.body?.password || '');
     if (!username || !password) return res.status(400).json({ error: 'Thiếu username/password' });
 
     const rows = await db('SELECT * FROM oms_users WHERE username=? AND password=? AND active=1', [username, password]);
@@ -920,6 +920,15 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     req.session.omsUser = { id: u.id, username: u.username, ho_ten: u.ho_ten, role: u.role, chi_nhanh_id: Number(u.chi_nhanh_id) || 1 };
     req.session.save(() => res.json({ ok: true, user: req.session.omsUser }));
   }));
+
+  // Trang /login của dashboard: tài khoản không có trong users.js thì thử tài khoản OMS (sale / kho đăng nhập nhầm cửa)
+  global.__omsCheckLogin = async (username, password) => {
+    if (!username || !password || !getPool()) return null;
+    const rows = await db('SELECT * FROM oms_users WHERE username=? AND password=? AND active=1', [username, password]);
+    if (!rows.length) return null;
+    const u = rows[0];
+    return { id: u.id, username: u.username, ho_ten: u.ho_ten, role: u.role, chi_nhanh_id: Number(u.chi_nhanh_id) || 1 };
+  };
 
   app.post('/oms/logout', wrap(async (req, res) => {
     delete req.session.omsUser;
