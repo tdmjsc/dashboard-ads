@@ -325,8 +325,17 @@ export function mountThailand(app, { mysql, requireLogin, express, getCampaigns,
       fs.appendFileSync(logFile, logLine);
     } catch (e) {}
 
+    const row = await webhookRow(req.body, todayVN());
+    if (!row) return res.json({ ok: false, message: 'Thiếu tên và SĐT', received: req.body });
+    await insertWebhookRow(row);
+    res.json({ ok: true, message: 'Đã nhận đơn', parsed: { soLuong: row.soLuong, gia: row.gia, ma_mau: row.maMau,
+      nhan_vien: row.nhanVien, quoc_gia: row.quocGia, matched: row.matched } });
+  }));
+
+  // Dựng đơn từ dữ liệu Ladipage gửi (dùng chung cho webhook và khôi phục từ log). null = thiếu tên và SĐT.
+  async function webhookRow(body, ngayVe) {
     // Bóc dữ liệu — thử cả cấp ngoài và cấp lồng (.data, .form, .fields)
-    let b = req.body || {};
+    let b = body || {};
     if (b.data && typeof b.data === 'object') b = { ...b, ...b.data };
     if (b.form && typeof b.form === 'object') b = { ...b, ...b.form };
     if (b.fields && typeof b.fields === 'object') b = { ...b, ...b.fields };
@@ -339,7 +348,7 @@ export function mountThailand(app, { mysql, requireLogin, express, getCampaigns,
     // Link landing page nguồn (để biết đơn từ trang nào)
     const nguonUrl = pick(b, ['url_page', 'link', 'page_url']);
 
-    if (!name && !phone) return res.json({ ok: false, message: 'Thiếu tên và SĐT', received: b });
+    if (!name && !phone) return null;
 
     // ---- MATCH LINK REGISTRY: URL → sản phẩm + nhân viên + quốc gia ----
     const matched = await matchLink(nguonUrl);
@@ -368,20 +377,24 @@ export function mountThailand(app, { mysql, requireLogin, express, getCampaigns,
       soLuong = parsedFallback.soLuong;
       gia = parsedFallback.gia;
     }
-
-    const today = todayVN();
-    const ad = adFieldsOf(b, nguonUrl);
+    return { ngayVe, name, phone, address, message, soLuong, gia, nhanVien, maMau, nguonUrl, quocGia,
+      matched: !!matched, ad: adFieldsOf(b, nguonUrl) };
+  }
+  // createdAt: giờ MySQL (khôi phục từ log giữ giờ đơn về gốc); bỏ trống = giờ hiện tại
+  async function insertWebhookRow(row, { ghiChu = '', createdAt = null } = {}) {
+    const p = await db();
+    const ad = row.ad;
     const [ins] = await p.query(
       `INSERT INTO th_orders (ngay_ve, ho_ten, sdt, dia_chi, combo, so_luong, gia_thb, nhan_vien, trang_thai, ghi_chu, ma_mau, nguon_url, quoc_gia,
-         utm_campaign, utm_medium, utm_term, utm_content, fbclid, fb_adid)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Mới về', '', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [today, name, phone, address, message, soLuong, gia, nhanVien, maMau, nguonUrl, quocGia,
-       ad.utm_campaign, ad.utm_medium, ad.utm_term, ad.utm_content, ad.fbclid, ad.fb_adid]
+         utm_campaign, utm_medium, utm_term, utm_content, fbclid, fb_adid, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Mới về', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`,
+      [row.ngayVe, row.name, row.phone, row.address, row.message, row.soLuong, row.gia, row.nhanVien, ghiChu, row.maMau,
+       row.nguonUrl, row.quocGia, ad.utm_campaign, ad.utm_medium, ad.utm_term, ad.utm_content, ad.fbclid, ad.fb_adid, createdAt]
     );
     // Tra chiến dịch / nhóm ngay (không chặn Ladipage); lỗi thì fixThaiAdRefs tra lại
     thaiAdRefOne(ins.insertId, ad).catch(e => console.error('[thailand] tra quảng cáo:', e.message));
-    res.json({ ok: true, message: 'Đã nhận đơn', parsed: { soLuong, gia, ma_mau: maMau, nhan_vien: nhanVien, quoc_gia: quocGia, matched: !!matched } });
-  }));
+    return ins.insertId;
+  }
 
   // ====================== ĐƠN THÁI → CHIẾN DỊCH / NHÓM QUẢNG CÁO (trang Ads) ======================
   // Như đơn OMS (oms-ad-ref.js, oms.js fixAdRefs): ID số trong UTM tra qua Graph API, đơn từ link trong bài /
@@ -547,6 +560,95 @@ export function mountThailand(app, { mysql, requireLogin, express, getCampaigns,
     } catch (e) {
       res.json({ ok: true, count: 0, logs: [], message: 'Chưa có log nào (Ladipage chưa gọi webhook lần nào)' });
     }
+  });
+
+  // ====================== KHÔI PHỤC ĐƠN ĐÃ XOÁ TỪ LOG WEBHOOK (admin) ======================
+  // Xoá đơn là DELETE thật. thailand-webhook.log giữ mọi lần Ladipage gửi đơn → dựng lại đơn như webhook
+  // (webhookRow). Đơn "mất" = theo từng SĐT (9 số cuối) + ngày về: số lần trong log nhiều hơn số đơn trong DB.
+  // Không lấy lại được trạng thái / ghi chú / sửa đổi sau đó, không có đơn nhập tay. Trang: /thailand/khoi-phuc.
+  const phoneKey = s => String(s || '').replace(/\D/g, '').slice(-9);
+  const vnDateOf = iso => new Date(new Date(iso).getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  async function missingFromLog(since, until) {
+    const logFile = (process.env.DATA_DIR || '.') + '/thailand-webhook.log';
+    let text = '';
+    try { text = fs.readFileSync(logFile, 'utf8'); } catch { return { ok: false, message: 'Không đọc được thailand-webhook.log' }; }
+    const entries = [];
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      let e; try { e = JSON.parse(line); } catch { continue; }
+      if (!e || !e.at || !e.body) continue;
+      const day = vnDateOf(e.at);
+      if (day < since || day > until) continue;
+      const row = await webhookRow(e.body, day);
+      if (!row) continue;
+      entries.push({ id: e.at + '|' + phoneKey(row.phone), at: e.at, key: phoneKey(row.phone) + '|' + day, row });
+    }
+    const p = await db();
+    const [dbRows] = await p.query(`SELECT id, sdt, DATE_FORMAT(ngay_ve, '%Y-%m-%d') AS d FROM th_orders WHERE ngay_ve BETWEEN ? AND ?`, [since, until]);
+    const dbCount = {};
+    for (const r of dbRows) { const k = phoneKey(r.sdt) + '|' + r.d; dbCount[k] = (dbCount[k] || 0) + 1; }
+    // Mỗi khoá: các lần đầu trong log coi như đơn còn trong DB, phần dư là đơn mất
+    const seen = {};
+    const missing = [];
+    for (const e of entries) {
+      seen[e.key] = (seen[e.key] || 0) + 1;
+      if (seen[e.key] > (dbCount[e.key] || 0)) missing.push(e);
+    }
+    // SĐT còn đơn khác (ngày khác) trong DB → cảnh báo có thể đơn bị sửa ngày / SĐT chứ không bị xoá
+    const phones = [...new Set(missing.map(e => e.row.phone).filter(Boolean))];
+    const other = {};
+    if (phones.length) {
+      const [o] = await p.query(`SELECT id, sdt, DATE_FORMAT(ngay_ve, '%Y-%m-%d') AS d FROM th_orders WHERE sdt IN (?) ORDER BY id DESC`, [phones]);
+      for (const r of o) (other[phoneKey(r.sdt)] = other[phoneKey(r.sdt)] || []).push('#' + r.id + ' ' + r.d);
+    }
+    return { ok: true, tongLog: entries.length, missing: missing.map(e => ({ ...e, donKhac: other[phoneKey(e.row.phone)] || [] })) };
+  }
+  function restoreRange(q) {
+    const re = /^\d{4}-\d{2}-\d{2}$/;
+    const until = re.test(q.until || '') ? q.until : todayVN();
+    const since = re.test(q.since || '') ? q.since : new Date(Date.now() + 7 * 3600e3 - 30 * 86400e3).toISOString().slice(0, 10);
+    return { since, until };
+  }
+  app.get('/thailand/api/khoi-phuc', thaiAuth, wrap(async (req, res) => {
+    if (!thaiWho(req).isAdmin) return res.status(403).json({ ok: false, message: 'Chỉ admin' });
+    const { since, until } = restoreRange(req.query);
+    const r = await missingFromLog(since, until);
+    if (!r.ok) return res.json(r);
+    res.json({ ok: true, since, until, tongLog: r.tongLog, don: r.missing.map(e => ({
+      id: e.id, at: e.at, ngay_ve: e.row.ngayVe, ho_ten: e.row.name, sdt: e.row.phone, dia_chi: e.row.address,
+      combo: e.row.message, so_luong: e.row.soLuong, gia_thb: e.row.gia, nhan_vien: e.row.nhanVien,
+      ma_mau: e.row.maMau, quoc_gia: e.row.quocGia, nguon_url: e.row.nguonUrl, don_khac: e.donKhac })) });
+  }));
+  let restoring = false;
+  app.post('/thailand/api/khoi-phuc', thaiAuth, express.json(), wrap(async (req, res) => {
+    if (!thaiWho(req).isAdmin) return res.status(403).json({ ok: false, message: 'Chỉ admin' });
+    const ids = new Set(Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String) : []);
+    if (!ids.size) return res.json({ ok: false, message: 'Chưa chọn đơn' });
+    if (restoring) return res.json({ ok: false, message: 'Đang khôi phục, thử lại sau ít giây' });
+    restoring = true;
+    try {
+      const { since, until } = restoreRange(req.body || {});
+      // Tính lại ngay trước khi ghi: đơn đã khôi phục (hoặc đã có lại) thì không còn trong danh sách → không ghi trùng
+      const r = await missingFromLog(since, until);
+      if (!r.ok) return res.json(r);
+      const p = await db();
+      const [[tz]] = await p.query('SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS off');
+      const off = Number(tz && tz.off) || 0;
+      const done = [];
+      for (const e of r.missing) {
+        if (!ids.has(e.id)) continue;
+        const createdAt = new Date(new Date(e.at).getTime() + off * 1000).toISOString().slice(0, 19).replace('T', ' ');
+        const vn = new Date(new Date(e.at).getTime() + 7 * 3600e3).toISOString();
+        const ghiChu = 'Khôi phục từ log webhook (đơn về ' + vn.slice(11, 16) + ' ' + vn.slice(8, 10) + '/' + vn.slice(5, 7) + ')';
+        done.push(await insertWebhookRow(e.row, { ghiChu, createdAt }));
+      }
+      console.log('[thailand] khôi phục từ log:', done.length, 'đơn, id mới', done.join(','));
+      res.json({ ok: true, soDon: done.length, idMoi: done });
+    } finally { restoring = false; }
+  }));
+  app.get('/thailand/khoi-phuc', thaiAuth, (req, res) => {
+    if (!thaiWho(req).isAdmin) return res.status(403).send('Chỉ admin');
+    res.type('html').send(restoreHtml());
   });
 
   // ====================== ĐĂNG NHẬP RIÊNG CHO THAILAND ======================
@@ -1903,6 +2005,79 @@ load();
 }
 
 // ---- HTML trang đăng nhập ----
+function restoreHtml() {
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Khôi phục đơn Thái đã xoá</title>
+<style>
+body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#0B1322;color:#E6EDF7;font-size:14px;}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 18px;background:#162033;border-bottom:1px solid #2A3A52;}
+h1{font-size:18px;margin:0;flex:1;min-width:220px;}
+a{color:#5BC0FF;}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 18px;}
+input,select{background:#212E3F;color:#E6EDF7;border:1px solid #2A3A52;border-radius:6px;padding:6px 8px;font-size:14px;}
+button{background:#2ECC71;color:#0B1322;border:0;border-radius:6px;padding:7px 14px;font-weight:600;cursor:pointer;font-size:14px;}
+button.ghost{background:#2A3A52;color:#E6EDF7;}
+button:disabled{opacity:.5;cursor:default;}
+.note{padding:0 18px 8px;color:#9FB0C8;line-height:1.5;}
+.wrap{overflow-x:auto;padding:0 18px 30px;}
+table{width:100%;border-collapse:collapse;background:#212E3F;min-width:900px;}
+th,td{padding:7px 8px;border-bottom:1px solid #2A3A52;text-align:left;vertical-align:top;}
+th{background:#1A2638;position:sticky;top:0;}
+.warn{color:#FFB347;font-size:12px;}
+.muted{color:#9FB0C8;font-size:12px;}
+#msg{padding:0 18px 10px;font-weight:600;}
+</style></head><body>
+<header><h1>♻️ Khôi phục đơn Thái đã xoá (từ log webhook)</h1><a href="/thailand">← Đơn hàng</a></header>
+<div class="note">Danh sách đơn Ladipage đã gửi về nhưng không còn trong bảng đơn (so theo SĐT + ngày về). Đơn khôi phục có trạng thái <b>Mới về</b>,
+ghi chú "Khôi phục từ log webhook". Trạng thái / ghi chú / sửa đổi cũ và đơn nhập tay không lấy lại được. Đơn có dòng <span class="warn">⚠️</span> = SĐT
+vẫn còn đơn khác trong bảng: kiểm tra trước, có thể đơn chỉ bị sửa ngày / SĐT chứ không bị xoá.</div>
+<div class="ctl">
+  Từ <input type="date" id="since"> đến <input type="date" id="until">
+  <select id="nv"><option value="">Tất cả nhân viên</option></select>
+  <button class="ghost" onclick="load()">Tải</button>
+  <label><input type="checkbox" id="all" onchange="toggleAll()"> Chọn tất cả</label>
+  <button id="go" onclick="restore()">Khôi phục đơn đã chọn</button>
+</div>
+<div id="msg"></div>
+<div class="wrap"><table><thead><tr><th></th><th>Đơn về (giờ VN)</th><th>Nhân viên</th><th>Khách</th><th>SĐT</th><th>Địa chỉ</th><th>Combo</th><th>SL</th><th>THB</th></tr></thead><tbody id="tb"></tbody></table></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+let DON=[];
+function vn(iso){const d=new Date(new Date(iso).getTime()+7*3600e3).toISOString();return d.slice(11,16)+' '+d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);}
+async function load(){
+  $('msg').textContent='Đang đọc log…';$('tb').innerHTML='';
+  const q=new URLSearchParams({since:$('since').value,until:$('until').value});
+  const d=await fetch('/thailand/api/khoi-phuc?'+q).then(r=>r.json()).catch(e=>({ok:false,message:e.message}));
+  if(!d.ok){$('msg').textContent='❌ '+(d.message||'Lỗi');return;}
+  $('since').value=d.since;$('until').value=d.until;DON=d.don;
+  const cur=$('nv').value, nvs=[...new Set(DON.map(x=>x.nhan_vien||''))].sort();
+  $('nv').innerHTML='<option value="">Tất cả nhân viên</option>'+nvs.map(n=>'<option'+(n===cur?' selected':'')+' value="'+esc(n)+'">'+esc(n||'(trống)')+' ('+DON.filter(x=>(x.nhan_vien||'')===n).length+')</option>').join('');
+  render();
+  $('msg').textContent='Log có '+d.tongLog+' đơn trong khoảng ngày, '+DON.length+' đơn không còn trong bảng.';
+}
+function rows(){const n=$('nv').value;return DON.filter(x=>!n||(x.nhan_vien||'')===n);}
+function render(){
+  $('all').checked=false;
+  $('tb').innerHTML=rows().map(x=>'<tr><td><input type="checkbox" class="ck" value="'+esc(x.id)+'"></td><td>'+vn(x.at)+'<div class="muted">ngày về '+esc(x.ngay_ve)+'</div></td><td>'+esc(x.nhan_vien)+'</td><td>'+esc(x.ho_ten)+'</td><td>'+esc(x.sdt)+(x.don_khac.length?'<div class="warn">⚠️ còn đơn '+esc(x.don_khac.slice(0,3).join(', '))+'</div>':'')+'</td><td>'+esc(x.dia_chi)+'</td><td>'+esc(x.combo)+'</td><td>'+esc(x.so_luong)+'</td><td>'+esc(x.gia_thb)+'</td></tr>').join('')||'<tr><td colspan="9" class="muted">Không có đơn nào</td></tr>';
+}
+$('nv').onchange=render;
+function toggleAll(){document.querySelectorAll('.ck').forEach(c=>c.checked=$('all').checked);}
+async function restore(){
+  const ids=[...document.querySelectorAll('.ck:checked')].map(c=>c.value);
+  if(!ids.length){alert('Chưa chọn đơn');return;}
+  if(!confirm('Khôi phục '+ids.length+' đơn?'))return;
+  $('go').disabled=true;$('msg').textContent='Đang khôi phục…';
+  const d=await fetch('/thailand/api/khoi-phuc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids,since:$('since').value,until:$('until').value})}).then(r=>r.json()).catch(e=>({ok:false,message:e.message}));
+  $('go').disabled=false;
+  if(!d.ok){$('msg').textContent='❌ '+(d.message||'Lỗi');return;}
+  alert('✅ Đã khôi phục '+d.soDon+' đơn');
+  load();
+}
+load();
+</script></body></html>`;
+}
+
 function loginHtml(err) {
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1989,6 +2164,7 @@ table{width:100%;border-collapse:collapse;background:#212E3F;min-width:900px;}
   <a class="link" href="/thailand/api/export" id="csvBtn">⬇ Xuất CSV</a>
   <a class="link" href="/marketing-thailand.html">📊 MKT Thái Lan</a>
   <a class="link" href="/thailand/salary" id="salaryLink" style="display:none;">📊 Doanh thu Thái</a>
+  <a class="link" href="/thailand/khoi-phuc" id="restoreLink" style="display:none;">♻️ Khôi phục đơn đã xoá</a>
   <a class="link" href="/pricing.html">💰 Tính giá bán</a>
   <a class="link" href="/">← Dashboard</a>
   <button class="btn ghost" id="syncBtn" style="display:none;">🔄 Đồng bộ HC</button>
@@ -2162,6 +2338,7 @@ async function loadOrders(){
     if($('prodAdminForm')) $('prodAdminForm').style.display = IS_ADMIN ? 'flex' : 'none';
     // Link doanh thu Thái hiện cho tất cả (admin + nhân viên)
     if($('salaryLink')) $('salaryLink').style.display = '';
+    if($('restoreLink')) $('restoreLink').style.display = IS_ADMIN ? '' : 'none';
     if($('fNv')) $('fNv').style.display = IS_ADMIN ? '' : 'none';
     if($('fDay')) $('fDay').style.display = IS_ADMIN ? '' : 'none';
     // fill selects
