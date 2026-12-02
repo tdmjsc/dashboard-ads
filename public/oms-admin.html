@@ -127,6 +127,10 @@
   html body table td { border-color: var(--line-2) !important; }
   html body table tbody tr:hover { background: #fafbff; }
   html body .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+  /* Thanh kéo ngang phụ ở ĐẦU bảng (đồng bộ với thanh dưới) — bảng dài không phải cuộn xuống cuối mới kéo ngang được */
+  .top-scroll { overflow-x: auto; overflow-y: hidden; height: 14px; margin-bottom: 2px; }
+  .top-scroll > div { height: 1px; }
+  .top-scroll.hidden-bar { display: none; }
 
   /* Nhãn trạng thái */
   .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -387,7 +391,12 @@
       <tbody id="orderTable"></tbody>
     </table>
   </div>
-  <div id="pagination" class="flex justify-center gap-2 mt-4"></div>
+  <div class="flex flex-wrap justify-center items-center gap-2 mt-4 text-sm">
+    <span class="text-gray-500">Hiện</span>
+    <select id="ordersPageSize" class="text-sm" onchange="setPageSize('orders', this.value)"></select>
+    <span class="text-gray-500">đơn / trang</span>
+  </div>
+  <div id="pagination" class="flex flex-wrap justify-center gap-2 mt-2"></div>
 </div>
 
 <!-- ============================================================ -->
@@ -459,6 +468,16 @@
       <div><label class="text-xs text-gray-500 block mb-1">Đến</label><input type="date" id="mktDen" class="text-sm"></div>
       <button onclick="loadMktView()" class="bg-orange-500 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Lọc</button>
     </div>
+    <!-- Lọc thêm trên đơn đã tải (như bộ lọc Sandbox): SĐT, sản phẩm, nguồn dữ liệu -->
+    <div class="flex flex-wrap gap-3 items-end mt-3">
+      <div><label class="text-xs text-gray-500 block mb-1">Số điện thoại</label>
+        <input type="search" id="mktSdt" class="text-sm" style="width:170px" placeholder="🔍 SĐT — tìm mọi ngày" inputmode="tel" oninput="mktSdtInput()" onkeyup="if(event.key==='Enter')loadMktView()"></div>
+      <div><label class="text-xs text-gray-500 block mb-1">Sản phẩm</label>
+        <select id="mktSp" class="text-sm" style="max-width:240px" onchange="applyMktFilters()"><option value="">Tất cả sản phẩm</option></select></div>
+      <div><label class="text-xs text-gray-500 block mb-1">Nguồn dữ liệu</label>
+        <select id="mktNguon" class="text-sm" style="max-width:260px" onchange="applyMktFilters()"><option value="">Tất cả nguồn</option></select></div>
+      <button onclick="clearMktFilters()" class="text-xs text-blue-600 hover:underline pb-2">Bỏ lọc</button>
+    </div>
   </div>
   <!-- Cards -->
   <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6" id="mktPerfCards"></div>
@@ -489,6 +508,11 @@
     </div>
   </div>
   <!-- Table -->
+  <div class="flex flex-wrap items-center gap-2 mb-2 text-sm">
+    <span class="text-gray-500">Hiện</span>
+    <select id="mktPageSize" class="text-sm" onchange="setPageSize('mkt', this.value)"></select>
+    <span class="text-gray-500">đơn / trang</span>
+  </div>
   <div class="bg-white rounded-xl shadow-sm overflow-x-auto">
     <table class="w-full text-sm">
       <thead><tr class="bg-gray-50 text-gray-600 text-left">
@@ -498,6 +522,7 @@
       <tbody id="mktOrderTable"></tbody>
     </table>
   </div>
+  <div id="mktPagination" class="flex flex-wrap justify-center gap-2 mt-4"></div>
   <p id="mktOrderCount" class="text-sm text-gray-400 mt-2 text-center"></p>
 </div>
 
@@ -1475,7 +1500,7 @@ async function loadStats() {
 // ========== TAB 2: ĐƠN HÀNG (Admin full) ==========
 async function loadOrders(page) {
   currentPage = page||1;
-  const params = cnParam(new URLSearchParams({page:currentPage,limit:30}));
+  const params = cnParam(new URLSearchParams({page:currentPage,limit:pageSizeOf('orders')}));
   const q=document.getElementById('fSearch').value, tt=document.getElementById('fStatus').value;
   const tu=document.getElementById('fTu').value, den=document.getElementById('fDen').value;
   const dk=document.getElementById('fDangKy')?.value||'';
@@ -1503,9 +1528,8 @@ async function loadOrders(page) {
       <td class="p-2 text-center"><button onclick="openEditOrder(${o.id})" class="text-blue-600 text-xs hover:underline">Sửa</button> <button onclick="deleteOrder(${o.id})" class="text-red-500 text-xs hover:underline">Xóa</button></td>
     </tr>`).join('')||'<tr><td colspan="13" class="p-6 text-center text-gray-400">Chưa có đơn</td></tr>';
 
-  const tp=Math.ceil((d.total||0)/(d.limit||30)); let pg='';
-  for(let i=1;i<=tp;i++) pg+=`<button onclick="loadOrders(${i})" class="px-3 py-1 rounded text-sm ${i===currentPage?'bg-blue-600 text-white':'bg-white border'}">${i}</button>`;
-  document.getElementById('pagination').innerHTML = pg;
+  const tp=Math.ceil((d.total||0)/(d.limit||pageSizeOf('orders')));
+  document.getElementById('pagination').innerHTML = pagerHtml(currentPage, tp, 'loadOrders');
 }
 function toggleAll(){ const c=document.getElementById('chkAll').checked; document.querySelectorAll('.chkOrder').forEach(cb=>cb.checked=c); }
 function getSelectedIds(){ return [...document.querySelectorAll('.chkOrder:checked')].map(cb=>parseInt(cb.value)); }
@@ -2200,9 +2224,15 @@ async function loadMktView() {
   const nv = document.getElementById('mktFilter').value;
   const tu = document.getElementById('mktTu').value;
   const den = document.getElementById('mktDen').value;
-  if(nv) params.set('nv', nv);
-  if(tu) params.set('tu', tu);
-  if(den) params.set('den', den);
+  // Có SĐT → tìm trên mọi đơn (như Sandbox): bỏ lọc ngày và NV, chỉ còn quyền xem của tài khoản
+  const sdtDigits = digitsOf(document.getElementById('mktSdt').value);
+  if (sdtDigits) params.set('sdt', sdtDigits);
+  else {
+    if(nv) params.set('nv', nv);
+    if(tu) params.set('tu', tu);
+    if(den) params.set('den', den);
+  }
+  mktSdtLoaded = sdtDigits;
 
   const orders = [];
   let d;
@@ -2227,6 +2257,52 @@ async function loadMktView() {
     }
     return;
   }
+
+  mktRaw = orders; mktTotalApi = d.total || 0; mktNv = nv;
+  fillMktFilterOptions();
+  applyMktFilters();
+  // Load analytics
+  loadMktAnalytics();
+}
+let mktRaw = [], mktTotalApi = 0, mktNv = '', mktSdtLoaded = '', mktSdtTimer = null;
+// Gõ SĐT → chờ ngừng gõ 0,5 giây rồi tải lại từ máy chủ (xoá hết SĐT → về lại khoảng ngày đang chọn)
+function mktSdtInput() {
+  clearTimeout(mktSdtTimer);
+  mktSdtTimer = setTimeout(() => {
+    const d = digitsOf(document.getElementById('mktSdt').value);
+    if (d === mktSdtLoaded) return;
+    if (d && currentUser?.role === 'marketing' && d.length < 9) return; // NV marketing: đợi gõ đủ số
+    if (d && d.length < 4) return;
+    loadMktView();
+  }, 500);
+}
+const digitsOf = v => String(v || '').replace(/\D/g, '');
+function fillMktFilterOptions() {
+  const fill = (id, key, all) => {
+    const el = document.getElementById(id), cur = el.value;
+    const vals = [...new Set(mktRaw.map(o => (o[key] || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+    if (cur && !vals.includes(cur)) vals.unshift(cur);
+    el.innerHTML = `<option value="">${all}</option>` + vals.map(v => `<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)}</option>`).join('');
+  };
+  fill('mktSp', 'san_pham', 'Tất cả sản phẩm');
+  fill('mktNguon', 'nguon_du_lieu', 'Tất cả nguồn');
+}
+function clearMktFilters() {
+  document.getElementById('mktSdt').value = ''; document.getElementById('mktSp').value = ''; document.getElementById('mktNguon').value = '';
+  if (mktSdtLoaded) loadMktView(); else applyMktFilters();
+}
+function applyMktFilters() {
+  const sdt = digitsOf(document.getElementById('mktSdt').value);
+  // So 9 số cuối để 0971… và +84971… / 84971… cùng khớp
+  const sdtKey = sdt.length >= 9 ? sdt.slice(-9) : sdt;
+  const sp = document.getElementById('mktSp').value, nguon = document.getElementById('mktNguon').value;
+  // NV marketing chỉ thấy SĐT che giữa → chỉ cho tìm theo SĐT đủ (≥ 9 số), không dò được số bị che bằng cách gõ từng phần
+  const mktRole = currentUser?.role === 'marketing';
+  const sdtOk = o => mktRole ? (sdt.length >= 9 && digitsOf(o.sdt).slice(-9) === sdtKey) : digitsOf(o.sdt).includes(sdtKey);
+  const orders = mktRaw.filter(o => (!sdt || !mktSdtLoaded || sdtOk(o))
+    && (!sp || (o.san_pham || '').trim() === sp) && (!nguon || (o.nguon_du_lieu || '').trim() === nguon));
+  const nv = mktNv, d = { total: mktTotalApi };
+  const loc = !!(sdt || sp || nguon);
 
   const total=orders.length;
   const confirmed=orders.filter(o=>['Đã chốt','Đang ship','Ship thành công'].includes(o.trang_thai)).length;
@@ -2256,18 +2332,74 @@ async function loadMktView() {
     return start + '*'.repeat(mid.length) + phone.slice(-4);
   };
 
-  document.getElementById('mktOrderTable').innerHTML = orders.map((o,i)=>`
+  mktOrdersAll = orders; mktMaskPhone = maskPhone; mktPage = 1;
+  renderMktOrders();
+
+  document.getElementById('mktOrderCount').textContent = (loc ? `${orders.length} đơn khớp bộ lọc / ${mktRaw.length} đơn` : `${orders.length} / ${d.total||0} đơn`)
+    + (mktSdtLoaded ? ` — tìm SĐT trên mọi ngày, mọi NV` : (nv ? ` — NV: ${nv}` : ' — Tất cả Marketing'));
+}
+let mktOrdersAll = [], mktMaskPhone = x => x, mktPage = 1;
+function renderMktOrders(page) {
+  if (page) mktPage = page;
+  const size = pageSizeOf('mkt'), tp = Math.max(1, Math.ceil(mktOrdersAll.length / size));
+  if (mktPage > tp) mktPage = tp;
+  const start = (mktPage - 1) * size, maskPhone = mktMaskPhone;
+  const orders = mktOrdersAll.slice(start, start + size);
+  document.getElementById('mktOrderTable').innerHTML = orders.map((o,j)=>{ const i = start + j; return `
     <tr class="border-t hover:bg-orange-50/40"><td class="p-3 text-gray-400">${i+1}<div>${cnTag(o)}</div></td><td class="p-3 text-xs">${fmtDate(o.ngay_ve)}</td>
     <td class="p-3 font-medium">${esc(o.ten_kh)}</td><td class="p-3">${esc(maskPhone(o.sdt))}</td><td class="p-3 text-xs">${esc(o.san_pham||'')}</td>
     <td class="p-3 text-xs">${esc(o.nguon_du_lieu||'')}</td>
     <td class="p-3 text-xs" style="max-width:320px">${adRefLine(o)}</td>
     <td class="p-3 text-right">${fmt(o.tong_tien)}</td><td class="p-3 text-center">${badgeTT(o.trang_thai)}</td></tr>
-  `).join('')||'<tr><td colspan="9" class="p-6 text-center text-gray-400">Chưa có đơn</td></tr>';
-
-  // Load analytics
-  loadMktAnalytics();
-  document.getElementById('mktOrderCount').textContent = `${orders.length} / ${d.total||0} đơn` + (nv ? ` — NV: ${nv}` : ' — Tất cả Marketing');
+  `; }).join('')||'<tr><td colspan="9" class="p-6 text-center text-gray-400">Chưa có đơn</td></tr>';
+  document.getElementById('mktPagination').innerHTML = pagerHtml(mktPage, tp, 'renderMktOrders');
 }
+
+// Số đơn mỗi trang (như Sandbox): 20 / 50 / 100 / 500, nhớ theo trình duyệt
+const PAGE_SIZES = [20, 50, 100, 500];
+function pageSizeOf(k) {
+  const v = Number(localStorage.getItem('omsPageSize_' + k));
+  return PAGE_SIZES.includes(v) ? v : 50;
+}
+function setPageSize(k, v) {
+  localStorage.setItem('omsPageSize_' + k, v);
+  if (k === 'orders') loadOrders(1); else renderMktOrders(1);
+}
+function fillPageSizeSelects() {
+  [['mktPageSize','mkt'],['ordersPageSize','orders']].forEach(([id,k]) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.innerHTML = PAGE_SIZES.map(n => `<option value="${n}" ${n===pageSizeOf(k)?'selected':''}>${n}</option>`).join('');
+  });
+}
+// Nút trang: 1 … (trang-2..trang+2) … cuối
+function pagerHtml(cur, tp, fn) {
+  if (tp <= 1) return '';
+  const btn = (i, label) => `<button onclick="${fn}(${i})" class="px-3 py-1 rounded text-sm ${i===cur?'bg-blue-600 text-white':'bg-white border'}">${label||i}</button>`;
+  const set = new Set([1, tp]); for (let i = cur - 2; i <= cur + 2; i++) if (i >= 1 && i <= tp) set.add(i);
+  const ns = [...set].sort((a,b)=>a-b); let out = cur > 1 ? btn(cur-1, '‹') : '', prev = 0;
+  for (const i of ns) { if (i - prev > 1) out += '<span class="px-1 text-gray-400">…</span>'; out += btn(i); prev = i; }
+  return out + (cur < tp ? btn(cur+1, '›') : '');
+}
+
+// Thanh kéo ngang ở ĐẦU mọi bảng cuộn ngang (.overflow-x-auto có <table>), đồng bộ 2 chiều với thanh dưới
+function addTopScroll(box) {
+  if (box.__topScroll || !box.querySelector('table')) return;
+  const bar = document.createElement('div'); bar.className = 'top-scroll hidden-bar';
+  const inner = document.createElement('div'); bar.appendChild(inner);
+  box.parentNode.insertBefore(bar, box); box.__topScroll = bar;
+  bar.addEventListener('scroll', () => { if (box.scrollLeft !== bar.scrollLeft) box.scrollLeft = bar.scrollLeft; });
+  box.addEventListener('scroll', () => { if (bar.scrollLeft !== box.scrollLeft) bar.scrollLeft = box.scrollLeft; });
+  const fit = () => {
+    inner.style.width = box.scrollWidth + 'px';
+    bar.style.width = box.clientWidth + 'px';
+    bar.classList.toggle('hidden-bar', box.scrollWidth <= box.clientWidth + 1);
+  };
+  const ro = new ResizeObserver(fit); ro.observe(box); const t = box.querySelector('table'); if (t) ro.observe(t);
+  fit();
+}
+function initTopScrolls() { document.querySelectorAll('.overflow-x-auto').forEach(addTopScroll); }
+document.addEventListener('DOMContentLoaded', () => { fillPageSizeSelects(); initTopScrolls(); });
+if (document.readyState !== 'loading') { fillPageSizeSelects(); initTopScrolls(); }
 
 // ========== TAB 5: KHO VIEW ==========
 let whFilterTT = ''; // filter by trang_thai

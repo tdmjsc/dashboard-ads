@@ -1344,6 +1344,15 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (nv) { where.push('nv_marketing = ?'); params.push(nv); }
     if (sale) { where.push('sale_phu_trach = ?'); params.push(sale); }
     if (q) { where.push('(ten_kh LIKE ? OR sdt LIKE ? OR ma_van_don LIKE ?)'); params.push(`%${q}%`,`%${q}%`,`%${q}%`); }
+    // Tìm theo SĐT (tab Marketing, như Sandbox: trang gửi kèm không lọc ngày → ra cả đơn cũ).
+    // Đủ số (≥ 9) → so sdt_norm (+ 9 số cuối cho đơn chưa có sdt_norm). Một phần số chỉ cho người không bị che SĐT
+    // (NV marketing thấy SĐT che giữa: tìm từng phần là dò ra số bị che).
+    const sdtQ = String(req.query.sdt || '').replace(/\D/g, '');
+    if (sdtQ) {
+      if (sdtQ.length >= 9) { where.push('(sdt_norm = ? OR sdt LIKE ?)'); params.push(normPhone(sdtQ), `%${sdtQ.slice(-9)}`); }
+      else if (user.role !== 'marketing') { where.push('sdt LIKE ?'); params.push(`%${sdtQ}%`); }
+      else where.push('1=0');
+    }
 
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
