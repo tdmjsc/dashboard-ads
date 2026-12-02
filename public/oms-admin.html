@@ -433,6 +433,10 @@
     <div class="flex flex-wrap gap-3 items-center mt-2">
       <div><label class="text-xs text-gray-500 block mb-1">Từ ngày</label><input type="date" id="saleTu" class="text-sm"></div>
       <div><label class="text-xs text-gray-500 block mb-1">Đến ngày</label><input type="date" id="saleDen" class="text-sm"></div>
+      <div><label class="text-xs text-gray-500 block mb-1">Sản phẩm</label>
+        <input type="search" id="saleSp" list="saleSpList" class="text-sm" style="width:200px" placeholder="🔍 Gõ tên sản phẩm" oninput="saleFilterInput()"><datalist id="saleSpList"></datalist></div>
+      <div><label class="text-xs text-gray-500 block mb-1">Nguồn dữ liệu</label>
+        <input type="search" id="saleNguon" list="saleNguonList" class="text-sm" style="width:220px" placeholder="🔍 Gõ tên nguồn" oninput="saleFilterInput()"><datalist id="saleNguonList"></datalist></div>
       <button onclick="loadSaleView()" class="bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Lọc</button>
     </div>
   </div>
@@ -473,9 +477,9 @@
       <div><label class="text-xs text-gray-500 block mb-1">Số điện thoại</label>
         <input type="search" id="mktSdt" class="text-sm" style="width:170px" placeholder="🔍 SĐT — tìm mọi ngày" inputmode="tel" oninput="mktSdtInput()" onkeyup="if(event.key==='Enter')loadMktView()"></div>
       <div><label class="text-xs text-gray-500 block mb-1">Sản phẩm</label>
-        <select id="mktSp" class="text-sm" style="max-width:240px" onchange="applyMktFilters()"><option value="">Tất cả sản phẩm</option></select></div>
+        <input type="search" id="mktSp" list="mktSpList" class="text-sm" style="width:220px" placeholder="🔍 Gõ tên sản phẩm" oninput="applyMktFilters()"><datalist id="mktSpList"></datalist></div>
       <div><label class="text-xs text-gray-500 block mb-1">Nguồn dữ liệu</label>
-        <select id="mktNguon" class="text-sm" style="max-width:260px" onchange="applyMktFilters()"><option value="">Tất cả nguồn</option></select></div>
+        <input type="search" id="mktNguon" list="mktNguonList" class="text-sm" style="width:240px" placeholder="🔍 Gõ tên nguồn" oninput="applyMktFilters()"><datalist id="mktNguonList"></datalist></div>
       <button onclick="clearMktFilters()" class="text-xs text-blue-600 hover:underline pb-2">Bỏ lọc</button>
     </div>
   </div>
@@ -1535,7 +1539,8 @@ function toggleAll(){ const c=document.getElementById('chkAll').checked; documen
 function getSelectedIds(){ return [...document.querySelectorAll('.chkOrder:checked')].map(cb=>parseInt(cb.value)); }
 
 // ========== TAB 3: SALE VIEW ==========
-let saleHenOnly = false;
+let saleHenOnly = false, saleFilterTimer = null;
+function saleFilterInput() { clearTimeout(saleFilterTimer); saleFilterTimer = setTimeout(loadSaleView, 400); }
 async function loadSaleView() {
   const sale = document.getElementById('saleFilter').value;
   const q = document.getElementById('saleSearch').value;
@@ -1587,6 +1592,13 @@ async function loadSaleView() {
     {key:'KNM lần 5', label:'KNM L5', icon:'📵', color:'red'},
     {key:'KNM lần 6', label:'KNM L6', icon:'📵', color:'red'},
   ];
+  // Lọc SP / nguồn (ô gõ) trên đơn đã tải: áp cho cả số đếm và danh sách
+  fillDatalist('saleSpList', allForStats, 'san_pham');
+  fillDatalist('saleNguonList', allForStats, 'nguon_du_lieu');
+  const saleSpQ = document.getElementById('saleSp')?.value || '', saleNguonQ = document.getElementById('saleNguon')?.value || '';
+  const spNguonOk = o => textMatch(o.san_pham, saleSpQ) && textMatch(o.nguon_du_lieu, saleNguonQ);
+  allForStats = allForStats.filter(spNguonOk);
+  saleOrders = saleOrders.filter(spNguonOk);
   const allCounts = {};
   allForStats.forEach(o => { allCounts[o.trang_thai] = (allCounts[o.trang_thai]||0)+1; });
 
@@ -2278,15 +2290,17 @@ function mktSdtInput() {
 }
 const digitsOf = v => String(v || '').replace(/\D/g, '');
 function fillMktFilterOptions() {
-  const fill = (id, key, all) => {
-    const el = document.getElementById(id), cur = el.value;
-    const vals = [...new Set(mktRaw.map(o => (o[key] || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
-    if (cur && !vals.includes(cur)) vals.unshift(cur);
-    el.innerHTML = `<option value="">${all}</option>` + vals.map(v => `<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)}</option>`).join('');
-  };
-  fill('mktSp', 'san_pham', 'Tất cả sản phẩm');
-  fill('mktNguon', 'nguon_du_lieu', 'Tất cả nguồn');
+  fillDatalist('mktSpList', mktRaw, 'san_pham');
+  fillDatalist('mktNguonList', mktRaw, 'nguon_du_lieu');
 }
+// Ô gõ lọc SP / nguồn (tab Marketing + Sale): gợi ý từ đơn đang tải, lọc theo "có chứa", không phân biệt dấu / hoa thường
+const foldVN = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ').trim();
+function fillDatalist(id, rows, key) {
+  const el = document.getElementById(id); if (!el) return;
+  const vals = [...new Set(rows.map(o => (o[key] || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+  el.innerHTML = vals.map(v => `<option value="${esc(v)}"></option>`).join('');
+}
+function textMatch(val, q) { const k = foldVN(q); return !k || foldVN(val).includes(k); }
 function clearMktFilters() {
   document.getElementById('mktSdt').value = ''; document.getElementById('mktSp').value = ''; document.getElementById('mktNguon').value = '';
   if (mktSdtLoaded) loadMktView(); else applyMktFilters();
@@ -2300,9 +2314,9 @@ function applyMktFilters() {
   const mktRole = currentUser?.role === 'marketing';
   const sdtOk = o => mktRole ? (sdt.length >= 9 && digitsOf(o.sdt).slice(-9) === sdtKey) : digitsOf(o.sdt).includes(sdtKey);
   const orders = mktRaw.filter(o => (!sdt || !mktSdtLoaded || sdtOk(o))
-    && (!sp || (o.san_pham || '').trim() === sp) && (!nguon || (o.nguon_du_lieu || '').trim() === nguon));
+    && textMatch(o.san_pham, sp) && textMatch(o.nguon_du_lieu, nguon));
   const nv = mktNv, d = { total: mktTotalApi };
-  const loc = !!(sdt || sp || nguon);
+  const loc = !!(sdt || sp.trim() || nguon.trim());
 
   const total=orders.length;
   const confirmed=orders.filter(o=>['Đã chốt','Đang ship','Ship thành công'].includes(o.trang_thai)).length;
@@ -3230,9 +3244,18 @@ async function submitLink(){
     d=await r.json().catch(()=>({error:'Lỗi '+r.status}));
   }catch(e){ d={error:e.message}; }
   finally{ btn.disabled=false; btn.classList.remove('opacity-50'); }
-  if(d.ok){closeModal('addLinkModal');loadLinks();alert(editId?'✅ Đã lưu link':'✅ Đã đăng ký link');} else alert('❌ '+(d.error||'Lỗi'));
+  if(d.ok){closeModal('addLinkModal');loadLinks();alert((editId?'✅ Đã lưu link':'✅ Đã đăng ký link')+dienLaiMsg(d));} else alert('❌ '+(d.error||'Lỗi'));
 }
-async function toggleLink(id,active){await fetch(API+'/links/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({active})});loadLinks();}
+// Máy chủ tự điền SP / nguồn / NV / giá cho đơn 5 ngày gần đây từ trang này còn trống
+const dienLaiMsg = d => (d.dienLai ? `\n🔁 Đã tự điền lại cho ${d.dienLai} đơn về trong 5 ngày gần đây từ link này (xem 🕘 lịch sử đơn).` : '')
+  + (d.dienLaiGhiChu ? '\n⚠️ ' + d.dienLaiGhiChu : '');
+async function toggleLink(id,active){
+  const r=await fetch(API+'/links/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({active})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok) alert('❌ '+(d.error||'Lỗi'));
+  else if(d.dienLai) alert('✅ Đã bật link'+dienLaiMsg(d));
+  loadLinks();
+}
 async function deleteLink(id){if(!confirm('Xóa link #'+id+'?'))return;await fetch(API+'/links/'+id,{method:'DELETE'});loadLinks();}
 
 // ========== MARKETING ANALYTICS ==========

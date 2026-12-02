@@ -2758,6 +2758,60 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const rows = await db('SELECT id, url_pattern, nv_marketing, ten_sp, active FROM oms_link_registry WHERE id<>?', [Number(exceptId) || 0]);
     return rows.find(r => linkKey(r.url_pattern) === key) || null;
   }
+  // Lưu link (thêm / sửa / bật lại) → điền lại đơn về trong REFILL_DAYS ngày gần đây từ trang đó mà còn trống
+  // SP / nguồn / NV / giá (người dùng chọn 2/12/2026: 5 ngày). Chỉ điền ô trống, không ghi đè đơn đã có / đã sửa tay.
+  // Đơn đã tra ra chiến dịch Meta của NV khác → không điền NV (link có thể vừa chuyển từ người A sang B).
+  // Ghép giống lúc đơn về: url_page chứa url_pattern, nhiều link khớp → link dài nhất, mới nhất; chỉ điền khi
+  // link thắng chính là link vừa lưu.
+  const REFILL_DAYS = 5;
+  async function refillOrdersForLink(linkId, user) {
+    const [link] = await db('SELECT * FROM oms_link_registry WHERE id=? AND active=1', [linkId]);
+    if (!link) return { n: 0 };
+    const key = linkKey(link.url_pattern);
+    if (!key.includes('/')) return { n: 0, boQua: 'Link không có đường dẫn sau tên miền → không tự điền đơn cũ' };
+    const pat = String(link.url_pattern).toLowerCase();
+    const since = new Date(Date.now() - REFILL_DAYS * 864e5).toISOString().slice(0, 19).replace('T', ' ');
+    const orders = await db(`SELECT id, url_page, san_pham, nguon_du_lieu, nv_marketing, gia_ban, so_luong, giam_gia, tong_tien,
+        trang_thai, sale_phu_trach, chi_nhanh_id, fb_campaign_name
+      FROM oms_orders WHERE ngay_ve >= ? AND url_page LIKE ?`, [since, `%${pat.replace(/[\\%_]/g, '\\$&')}%`]);
+    if (!orders.length) return { n: 0 };
+    const links = await db('SELECT id, url_pattern FROM oms_link_registry WHERE active=1 ORDER BY CHAR_LENGTH(url_pattern) DESC, id DESC');
+    const known = await omsNames().catch(() => new Set());
+    let gia = 0;
+    if (link.product_id) { try { const [pr] = await db('SELECT gia_ban FROM oms_products WHERE id=?', [link.product_id]); gia = Number(pr?.gia_ban) || 0; } catch (e) {} }
+    const nvLink = String(link.nv_marketing || '').trim();
+    let n = 0;
+    for (const o of orders) {
+      const url = String(o.url_page || '').toLowerCase();
+      const win = links.find(l => url.includes(String(l.url_pattern).toLowerCase()));
+      if (!win || win.id !== link.id) continue;
+      const sets = [], vals = [], doi = [];
+      if (!String(o.san_pham || '').trim() && link.ten_sp) { sets.push('san_pham=?'); vals.push(link.ten_sp); doi.push('SP: ' + link.ten_sp); }
+      if (!String(o.nguon_du_lieu || '').trim() && link.nguon_du_lieu) { sets.push('nguon_du_lieu=?'); vals.push(link.nguon_du_lieu); doi.push('Nguồn: ' + link.nguon_du_lieu); }
+      const nvCu = String(o.nv_marketing || '').trim();
+      const nvTrong = !nvCu || (!known.has(nvCu) && /^\d{6,}$/.test(nvCu)); // trống hoặc còn là ID quảng cáo chưa đổi ra tên
+      if (nvTrong && nvLink) {
+        const nvCamp = o.fb_campaign_name ? await resolveMkt(o.fb_campaign_name) : '';
+        if (nvCamp && nvCamp !== nvLink) doi.push(`không điền NV: chiến dịch "${o.fb_campaign_name}" là của ${nvCamp}`);
+        else { sets.push('nv_marketing=?'); vals.push(nvLink); doi.push('NV: ' + nvLink); }
+      }
+      if (!(Number(o.gia_ban) > 0) && !(Number(o.tong_tien) > 0) && gia > 0) {
+        const sl = Number(o.so_luong) || 1;
+        sets.push('gia_ban=?', 'tong_tien=?'); vals.push(gia, Math.max(0, gia * sl - (Number(o.giam_gia) || 0)));
+        doi.push('Giá: ' + gia);
+      }
+      const cn = Number(link.chi_nhanh_id) || 1;
+      if (o.trang_thai === 'Đơn mới' && !String(o.sale_phu_trach || '').trim() && (Number(o.chi_nhanh_id) || 1) !== cn) {
+        sets.push('chi_nhanh_id=?'); vals.push(cn); doi.push('Chi nhánh: ' + cn);
+      }
+      if (!sets.length) continue;
+      await db(`UPDATE oms_orders SET ${sets.join(',')} WHERE id=?`, [...vals, o.id]);
+      logOrder(o.id, user, 'Tự điền theo link', `Link #${link.id} ${link.url_pattern} (${nvLink}) — ${doi.join('; ')}`);
+      n++;
+    }
+    return { n };
+  }
+
   const dupLinkMsg = r => `Link này đã đăng ký rồi (#${r.id}, NV ${r.nv_marketing}, SP ${r.ten_sp || '?'}${r.active ? '' : ', đang tắt'}). Sửa dòng đó thay vì đăng ký thêm.`;
 
   app.get('/oms/api/links', omsAuth, wrap(async (req, res) => {
@@ -2805,7 +2859,9 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const result = await db(`INSERT INTO oms_link_registry (url_pattern, product_id, ten_sp, nv_marketing, nguon_du_lieu, ghi_chu, chi_nhanh_id)
       VALUES (?,?,?,?,?,?,?)`,
       [d.url_pattern, d.product_id, tenSp, nvName, d.nguon_du_lieu||'', d.ghi_chu||'', cn]);
-    res.json({ ok: true, id: result.insertId });
+    let dien = { n: 0 };
+    try { dien = await refillOrdersForLink(result.insertId, user); } catch (e) { console.error('[OMS] Tự điền đơn theo link lỗi:', e.message); }
+    res.json({ ok: true, id: result.insertId, dienLai: dien.n, dienLaiGhiChu: dien.boQua || '' });
   }));
 
   app.put('/oms/api/links/:id', omsAuth, jsonParser, wrap(async (req, res) => {
@@ -2838,7 +2894,9 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (!sets.length) return res.status(400).json({ error: 'Không có gì' });
     vals.push(req.params.id);
     await db(`UPDATE oms_link_registry SET ${sets.join(',')} WHERE id=?`, vals);
-    res.json({ ok: true });
+    let dien = { n: 0 };
+    try { dien = await refillOrdersForLink(req.params.id, user); } catch (e) { console.error('[OMS] Tự điền đơn theo link lỗi:', e.message); }
+    res.json({ ok: true, dienLai: dien.n, dienLaiGhiChu: dien.boQua || '' });
   }));
 
   app.delete('/oms/api/links/:id', requireRole('admin'), wrap(async (req, res) => {
