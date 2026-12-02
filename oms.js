@@ -2044,9 +2044,11 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (!m) return null;
     return utcStr(new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4] - 7, +m[5], +(m[6] || 0))));
   };
+  let vtpSecretCache = '';
   async function vtpSecret() {
+    if (vtpSecretCache) return vtpSecretCache; // mã không đổi → khỏi đọc DB mỗi bản tin (hãng yêu cầu trả lời < 1 giây)
     const [r] = await db("SELECT config_value FROM oms_config WHERE config_key='vtp_webhook_secret'");
-    if (r?.config_value) return r.config_value;
+    if (r?.config_value) return (vtpSecretCache = r.config_value);
     const v = crypto.randomBytes(18).toString('base64url');
     await db("INSERT IGNORE INTO oms_config (config_key, config_value) VALUES ('vtp_webhook_secret', ?)", [v]);
     const [r2] = await db("SELECT config_value FROM oms_config WHERE config_key='vtp_webhook_secret'");
@@ -2062,6 +2064,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (!o) return 'không có đơn VTP mang mã ' + ma;
     const truoc = o.vtp_at_s || '';
     if (truoc && at < truoc) return `bản tin cũ (${at} < ${truoc}), bỏ qua`;
+    if (truoc && at === truoc && Number(o.vtp_status) === st) return `bản tin trùng (${st} lúc ${at}), bỏ qua`;
     if (['Ship thành công', 'Hoàn thành công'].includes(o.trang_thai)) return `đơn đã ${o.trang_thai}, bỏ qua ${st}`;
     if (o.trang_thai !== 'Đang ship') return `đơn đang ${o.trang_thai}, không phải Đang ship, bỏ qua ${st}`;
     const ghiChu = [d.NOTE, d.REASON_CODE ? 'mã lý do ' + d.REASON_CODE : ''].filter(Boolean).join(' — ');
