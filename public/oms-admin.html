@@ -720,6 +720,12 @@
       <div><label class="text-xs text-gray-500">Địa chỉ người gửi</label><input type="text" id="cfg_vtp_sender_address" class="w-full text-sm"></div>
       <div><label class="text-xs text-gray-500">SĐT người gửi</label><input type="text" id="cfg_vtp_sender_phone" class="w-full text-sm"></div>
     </div>
+    <!-- Webhook: ViettelPost tự gửi trạng thái đơn về OMS (hãng không có API tra trạng thái) -->
+    <div class="border rounded-lg p-3 mt-3 bg-gray-50">
+      <div class="text-sm font-semibold mb-1">🔔 Webhook trạng thái đơn</div>
+      <p class="text-xs text-gray-500 mb-2">Vào <b>partner2.viettelpost.vn → Bảng điều khiển → Cấu hình webhook</b>, dán Địa chỉ + Mã bí mật (TOKEN) dưới đây, bấm "Kiểm tra kết nối". Giao thành công (501) → Ship thành công; hoàn xong (504) → Hoàn thành công; huỷ trước khi lấy (101/107/201) → về Đã chốt; còn lại giữ Đang ship + hiện chữ ViettelPost.</p>
+      <div id="vtpWebhookBox" class="text-xs text-gray-500">Đang tải…</div>
+    </div>
   </div>
   <div class="bg-white rounded-xl p-5 shadow-sm mb-4">
     <h3 class="font-semibold text-blue-700 mb-1">🏢 Chi nhánh + hoá đơn điện tử MISA meInvoice</h3>
@@ -2974,7 +2980,18 @@ async function deleteUser(id,username){
 }
 
 // ========== CẤU HÌNH ==========
+async function loadVtpWebhook(){
+  const box=document.getElementById('vtpWebhookBox'); if(!box) return;
+  try{
+    const r=await fetch(API+'/vtp-webhook'); const d=await r.json(); if(!r.ok) throw new Error(d.error||r.status);
+    const row=(label,val)=>`<div class="flex items-center gap-2 mb-1"><span class="w-24 shrink-0">${label}</span><input readonly class="flex-1 text-xs font-mono" value="${esc(val)}" onclick="this.select()"><button type="button" class="bg-gray-200 px-2 py-1 rounded text-xs" onclick="navigator.clipboard.writeText(this.previousElementSibling.value);this.textContent='✓ Đã chép'">Chép</button></div>`;
+    const l=d.last;
+    box.innerHTML=row('Địa chỉ',d.url)+row('Mã bí mật',d.token)
+      +(l?`<div class="mt-2">Bản tin gần nhất (${esc(fmtDate(String(l.at).replace(' ','T')+'Z'))}): <b>${esc(l.kq||'')}</b> — ${esc((l.data?.ORDER_NUMBER||'')+' '+(l.data?.ORDER_STATUS||'')+' '+(l.data?.STATUS_NAME||''))}</div>`:'<div class="mt-2">Chưa nhận bản tin nào từ ViettelPost.</div>');
+  }catch(e){ box.textContent='Không tải được: '+e.message; }
+}
 async function loadConfig(){
+  loadVtpWebhook();
   const r=await fetch(API+'/config'); if(!r.ok)return; const cfg=await r.json();
   ['ghtk_token','ghtk_shop_name','ghtk_pick_tel','ghtk_pick_address','ghtk_pick_province','ghtk_pick_district',
    'vtp_username','vtp_password','vtp_sender_name','vtp_sender_address','vtp_sender_phone','thu_hoi_phut','han_gui_gio'].forEach(f=>{const el=document.getElementById('cfg_'+f);if(el&&cfg[f])el.value=cfg[f];});

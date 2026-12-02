@@ -280,7 +280,10 @@ async function ensureTablesNow(pool) {
     "pt_giao VARCHAR(10) DEFAULT 'road'",    // GHTK transport: road = Giao thường (bộ), fly = Giao nhanh (bay)
     "bao_hiem TINYINT DEFAULT 1",            // 1 = gửi value = tổng tiền (khai giá như trước), 0 = value 0
     "ca_lay_hang TINYINT DEFAULT 0",         // GHTK pick_work_shift: 0 mặc định, 1 sáng, 2 chiều, 3 tối
-    "nhan_dh VARCHAR(120) DEFAULT ''",       // nhãn đơn hàng (nội bộ, hiện trên thẻ kho)         // 3 = Tỉnh/Quận/Phường (cũ), 2 = Tỉnh/Phường (sau sáp nhập 7/2025, quan trống)
+    "nhan_dh VARCHAR(120) DEFAULT ''",
+    // ---- Webhook ViettelPost (/oms/vtp/webhook): mã ORDER_STATUS + thời điểm của bản tin mới nhất đã áp dụng ----
+    "vtp_status INT DEFAULT 0",
+    "vtp_status_at DATETIME NULL",       // nhãn đơn hàng (nội bộ, hiện trên thẻ kho)         // 3 = Tỉnh/Quận/Phường (cũ), 2 = Tỉnh/Phường (sau sáp nhập 7/2025, quan trống)
   ];
   for (const col of addCols) {
     try { await pool.query(`ALTER TABLE oms_orders ADD COLUMN ${col}`); } catch(e) {}
@@ -2023,6 +2026,99 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     }
 
     res.json({ results });
+  }));
+
+  // ===================== WEBHOOK VIETTELPOST =====================
+  // ViettelPost không có API tra trạng thái (UpdateOrder chỉ duyệt / huỷ / xoá đơn) → hãng tự POST mỗi lần đơn đổi
+  // trạng thái về địa chỉ cài ở partner2.viettelpost.vn → Bảng điều khiển → Cấu hình webhook (1 địa chỉ / tài khoản).
+  // Bảng mã theo tài liệu webhook của ViettelPost (đọc 2/12/2026), chữ khớp dữ liệu thật trên Sandbox 8–11/2026.
+  // Body: { DATA: { ORDER_NUMBER, ORDER_REFERENCE, ORDER_STATUSDATE "dd/MM/yyyy HH:mm:ss" (giờ VN), ORDER_STATUS,
+  //   STATUS_NAME, NOTE, REASON_CODE, ... }, TOKEN: <mã bí mật mình đặt> }. Phải trả 200 trong < 1 giây, hãng thử lại tối đa
+  //   5 lần; bản tin trùng / thừa / sau trạng thái cuối → ghi log, trả 200.
+  const VTP_DA_GIAO = new Set([501]);
+  const VTP_DA_HOAN = new Set([504]);
+  const VTP_HUY_TRUOC_LAY = new Set([101, 107, 201]); // huỷ trước khi lấy hàng → đơn về Đã chốt để đăng lại
+  const VTP_TIEU_HUY = 503;                            // "Tiêu hủy – Theo yêu cầu khách hàng": cuối, hàng không về
+  const vtpDate = v => { // "10/11/2025 11:07:16" giờ VN → chuỗi UTC như các cột DATETIME khác
+    const m = String(v || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return null;
+    return utcStr(new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4] - 7, +m[5], +(m[6] || 0))));
+  };
+  async function vtpSecret() {
+    const [r] = await db("SELECT config_value FROM oms_config WHERE config_key='vtp_webhook_secret'");
+    if (r?.config_value) return r.config_value;
+    const v = crypto.randomBytes(18).toString('base64url');
+    await db("INSERT IGNORE INTO oms_config (config_key, config_value) VALUES ('vtp_webhook_secret', ?)", [v]);
+    const [r2] = await db("SELECT config_value FROM oms_config WHERE config_key='vtp_webhook_secret'");
+    return r2?.config_value || v;
+  }
+  async function vtpApply(d) {
+    const ma = String(d.ORDER_NUMBER || '').trim();
+    const st = parseInt(d.ORDER_STATUS, 10);
+    if (!ma || !Number.isFinite(st)) return 'thiếu ORDER_NUMBER / ORDER_STATUS';
+    const ten = String(d.STATUS_NAME || st).slice(0, 120);
+    const at = vtpDate(d.ORDER_STATUSDATE) || utcStr();
+    const [o] = await db("SELECT id, trang_thai, don_vi_vc, ma_van_don, vtp_status, DATE_FORMAT(vtp_status_at, '%Y-%m-%d %H:%i:%s') AS vtp_at_s FROM oms_orders WHERE ma_van_don=? AND don_vi_vc='VTP' ORDER BY id DESC LIMIT 1", [ma]);
+    if (!o) return 'không có đơn VTP mang mã ' + ma;
+    const truoc = o.vtp_at_s || '';
+    if (truoc && at < truoc) return `bản tin cũ (${at} < ${truoc}), bỏ qua`;
+    if (['Ship thành công', 'Hoàn thành công'].includes(o.trang_thai)) return `đơn đã ${o.trang_thai}, bỏ qua ${st}`;
+    if (o.trang_thai !== 'Đang ship') return `đơn đang ${o.trang_thai}, không phải Đang ship, bỏ qua ${st}`;
+    const ghiChu = [d.NOTE, d.REASON_CODE ? 'mã lý do ' + d.REASON_CODE : ''].filter(Boolean).join(' — ');
+    const vc = (`VTP ${st}: ${ten}` + (ghiChu && ![501, 504].includes(st) ? ` (${ghiChu})` : '')).slice(0, 250);
+    const chiTiet = `${ma} ${st} ${ten}${ghiChu ? ' — ' + ghiChu : ''}`;
+    if (VTP_HUY_TRUOC_LAY.has(st)) {
+      const newMaDH = `OM${String(Math.floor(100000 + Math.random() * 900000))}`;
+      // Chỉ đổi khi đơn vẫn mang đúng mã vận đơn này (kho có thể đã đăng lại mã khác)
+      const r = await db(`UPDATE oms_orders SET don_vi_vc='', ma_van_don='', ma_don_hang=?, trang_thai='Đã chốt', trang_thai_vc=?,
+        da_dong_goi=0, vtp_status=?, vtp_status_at=? WHERE id=? AND ma_van_don=? AND trang_thai='Đang ship'`, [newMaDH, vc, st, at, o.id, ma]);
+      if (r.affectedRows) logOrder(o.id, 'ViettelPost', 'Huỷ vận đơn', chiTiet + ' → về Đã chốt để đăng lại');
+      return 'huỷ → Đã chốt';
+    }
+    let tt = 'Đang ship';
+    if (VTP_DA_GIAO.has(st)) tt = 'Ship thành công';
+    else if (VTP_DA_HOAN.has(st)) tt = 'Hoàn thành công';
+    const r = await db(`UPDATE oms_orders SET trang_thai=?, trang_thai_vc=?, vtp_status=?, vtp_status_at=? WHERE id=? AND trang_thai='Đang ship'`,
+      [tt, vc, st, at, o.id]);
+    if (!r.affectedRows) return 'đơn vừa đổi trạng thái, bỏ qua';
+    if (tt !== 'Đang ship') logOrder(o.id, 'ViettelPost', 'Đổi trạng thái', `Đang ship → ${tt} (${chiTiet})`);
+    else if (st === VTP_TIEU_HUY || [505, 506, 507, 515].includes(st)) logOrder(o.id, 'ViettelPost', 'Cảnh báo vận chuyển', chiTiet);
+    if (tt === 'Ship thành công') { try { await pushToMisa(o.id); } catch (e) {} }
+    return tt === 'Đang ship' ? 'cập nhật chữ VC' : tt;
+  }
+  app.post('/oms/vtp/webhook', jsonParser, async (req, res) => {
+    const b = req.body || {};
+    const d = b.DATA || b.data || {};
+    let kq = '';
+    try {
+      if (!getPool()) return res.status(503).json({ error: 'DB chưa cấu hình' });
+      await ensureTables(getPool());
+      const secret = await vtpSecret();
+      const tok = String(b.TOKEN || b.token || req.query.key || '');
+      if (!tok || tok.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(secret))) {
+        kq = 'sai TOKEN';
+        return res.status(401).json({ error: 'Sai token' });
+      }
+      res.json({ status: 200, error: false, message: 'OK' }); // trả ngay (< 1 giây), xử lý tiếp bên dưới
+      kq = await vtpApply(d);
+    } catch (e) {
+      kq = 'lỗi: ' + e.message;
+      console.error('[OMS] Webhook VTP lỗi:', e.message);
+      if (!res.headersSent) res.status(500).json({ error: 'Lỗi' });
+    } finally {
+      // Ghi bản tin gần nhất (không ghi TOKEN) để admin xem ở tab Cấu hình
+      try {
+        const v = JSON.stringify({ at: utcStr(), kq, data: d }).slice(0, 4000);
+        await db(`INSERT INTO oms_config (config_key, config_value) VALUES ('vtp_webhook_last', ?) ON DUPLICATE KEY UPDATE config_value=?`, [v, v]);
+      } catch (e) {}
+    }
+  });
+  // Admin: địa chỉ + mã bí mật để dán vào trang ViettelPost, kèm bản tin gần nhất
+  app.get('/oms/api/vtp-webhook', requireRole('admin'), wrap(async (req, res) => {
+    const host = req.get('x-forwarded-host') || req.get('host');
+    const [last] = await db("SELECT config_value FROM oms_config WHERE config_key='vtp_webhook_last'");
+    let lastV = null; try { lastV = JSON.parse(last?.config_value || 'null'); } catch (e) {}
+    res.json({ url: `https://${host}/oms/vtp/webhook`, token: await vtpSecret(), last: lastV });
   }));
 
   // ===================== ĐỒNG BỘ TRẠNG THÁI VẬN CHUYỂN =====================
