@@ -2063,7 +2063,10 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       const cfgVtp = await db("SELECT config_value FROM oms_config WHERE config_key='vtp_token'");
       const vtpToken = cfgVtp[0]?.config_value || process.env.VTP_TOKEN || '';
 
-      for (const o of orders.filter(o => o.don_vi_vc === 'VTP')) {
+      // TẮT 2/12/2026: đoạn này gọi UpdateOrder TYPE 4 = lệnh HUỶ ĐƠN của ViettelPost (không phải tra trạng thái)
+      // → mỗi 30 phút sẽ huỷ mọi đơn VTP đang ship chưa lấy hàng. Chưa có đơn VTP thật nào trên OMS nên chưa gây hại.
+      // Trạng thái VTP cần lấy qua webhook ViettelPost đẩy về (chưa làm).
+      for (const o of orders.filter(o => o.don_vi_vc === 'VTP' && false)) {
         try {
           const resp = await fetch(`https://partner.viettelpost.vn/v2/order/UpdateOrder`, {
             method: 'POST',
