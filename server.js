@@ -730,12 +730,31 @@ function loginPage(error, next) {
 </style><link rel="stylesheet" href="/ui.css"></head><body>
 <form class="box" method="POST" action="/login">
   <h1>Check ADS TDMJSC</h1><p>Đăng nhập để xem báo cáo</p>
-  <label>Tên đăng nhập</label><input name="user" autocomplete="username" required>
-  <label>Mật khẩu</label><input name="pass" type="password" autocomplete="current-password" required>
+  <label>Tên đăng nhập</label><input id="fUser" name="user" autocomplete="username" required>
+  <label>Mật khẩu</label><input id="fPass" name="pass" type="password" autocomplete="current-password" required>
+  <label style="display:flex;align-items:center;gap:8px;margin:14px 0 0;cursor:pointer"><input id="fRemember" type="checkbox" checked style="width:auto;margin:0"> Nhớ mật khẩu</label>
   ${error ? '<div class="err">Sai tên đăng nhập hoặc mật khẩu.</div>' : ''}
   ${SSO_NEXT.includes(next) ? `<input type="hidden" name="next" value="${next}">` : ''}
   <button type="submit">Đăng nhập</button>
-</form></body></html>`;
+</form>
+<script>
+// Điền sẵn tên + mật khẩu đã lưu trên máy này (app / WebView không có trình quản lý mật khẩu).
+// Sai mật khẩu (?error) → xoá bản đã lưu để khỏi điền lại cái sai.
+(function(){
+  var K='tdmLogin', u=document.getElementById('fUser'), p=document.getElementById('fPass'), r=document.getElementById('fRemember');
+  try {
+    if (${error ? 'true' : 'false'}) localStorage.removeItem(K);
+    var s = JSON.parse(localStorage.getItem(K) || 'null');
+    if (s) { u.value = s.u || ''; p.value = s.p || ''; }
+  } catch (e) {}
+  u.form.addEventListener('submit', function(){
+    try {
+      if (r.checked) localStorage.setItem(K, JSON.stringify({u:u.value, p:p.value}));
+      else localStorage.removeItem(K);
+    } catch (e) {}
+  });
+})();
+</script></body></html>`;
 }
 
 // Chính sách quyền riêng tư cho App Store (Privacy Policy URL + Support URL): công khai, không cần đăng nhập
