@@ -686,19 +686,52 @@ async function fetchAccount(acc, token, days, since, until) {
 
 /* ---------- Đăng nhập ---------- */
 app.set('trust proxy', 1);
-// Lưu phiên đăng nhập ra FILE để KHÔNG bị đăng xuất khi máy chủ khởi động lại
-const SESS_FILE = path.join(__dirname, 'sessions.json');
+// Lưu phiên đăng nhập ra FILE trong DATA_DIR để không bị đăng xuất khi deploy / khởi động lại.
+// Trước đây: sessions.json trong thư mục project + mỗi tiến trình giữ cả bộ trong bộ nhớ rồi ghi đè
+// cả file → tiến trình khác (Passenger chạy nhiều tiến trình) xoá phiên vừa đăng nhập, khởi động lại
+// là mất. Giờ đọc file mới nhất mỗi lần get, ghi qua commit (sửa đúng 1 phiên, file tạm + đổi tên).
+const SESS_FILE = path.join(DATA_DIR, 'sessions.json');
+const SESS_OLD = path.join(__dirname, 'sessions.json');
+try { if (!fs.existsSync(SESS_FILE) && fs.existsSync(SESS_OLD)) fs.copyFileSync(SESS_OLD, SESS_FILE); } catch {}
+const SESS_STORE = jsonStore(SESS_FILE, () => ({}), { space: 0, tag: 'SESSION' });
+const SESS_TOUCH_MS = 60 * 60 * 1000; // gia hạn ghi file tối đa 1 lần / giờ / phiên
+const sessExp = (v) => { try { const e = JSON.parse(v)?.cookie?.expires; return e ? Date.parse(e) : 0; } catch { return 0; } };
 class FileSessionStore extends session.Store {
-  constructor() {
-    super();
-    this.sessions = {};
-    try { this.sessions = JSON.parse(fs.readFileSync(SESS_FILE, 'utf8')); } catch { this.sessions = {}; }
+  get(sid, cb) {
+    try {
+      const v = SESS_STORE.read()[sid];
+      if (!v) return cb(null, null);
+      const exp = sessExp(v);
+      if (exp && exp < Date.now()) return cb(null, null);
+      cb(null, JSON.parse(v));
+    } catch (e) { cb(e); }
   }
-  _save() { try { fs.writeFileSync(SESS_FILE, JSON.stringify(this.sessions)); } catch {} }
-  get(sid, cb) { try { const s = this.sessions[sid]; cb(null, s ? JSON.parse(s) : null); } catch (e) { cb(e); } }
-  set(sid, sess, cb) { this.sessions[sid] = JSON.stringify(sess); this._save(); if (cb) cb(null); }
-  destroy(sid, cb) { delete this.sessions[sid]; this._save(); if (cb) cb(null); }
-  touch(sid, sess, cb) { this.sessions[sid] = JSON.stringify(sess); this._save(); if (cb) cb(null); }
+  set(sid, sess, cb) {
+    try {
+      const now = Date.now();
+      SESS_STORE.commit(s => {
+        s[sid] = JSON.stringify(sess);
+        for (const k of Object.keys(s)) { const e = sessExp(s[k]); if (e && e < now) delete s[k]; } // dọn phiên hết hạn
+      });
+      cb && cb(null);
+    } catch (e) { cb && cb(e); }
+  }
+  destroy(sid, cb) {
+    try { SESS_STORE.commit(s => { if (!(sid in s)) return false; delete s[sid]; }); cb && cb(null); }
+    catch (e) { cb && cb(e); }
+  }
+  touch(sid, sess, cb) {
+    try {
+      // express-session gọi touch mỗi request → chỉ ghi khi hạn trong file cũ hơn 1 giờ
+      SESS_STORE.commit(s => {
+        if (!s[sid]) return false;
+        const newExp = sess?.cookie?.expires ? Date.parse(sess.cookie.expires) : 0;
+        if (!newExp || newExp - sessExp(s[sid]) < SESS_TOUCH_MS) return false;
+        const cur = JSON.parse(s[sid]); cur.cookie = sess.cookie; s[sid] = JSON.stringify(cur);
+      });
+      cb && cb(null);
+    } catch (e) { cb && cb(e); }
+  }
 }
 
 app.use(session({
@@ -706,8 +739,6 @@ app.use(session({
   secret: process.env.SESSION_SECRET || 'doi-thanh-mot-chuoi-bi-mat-ngau-nhien',
   resave: false,
   saveUninitialized: false,
-  // KHÔNG đặt maxAge -> cookie phiên: chỉ đăng xuất khi ĐÓNG trình duyệt,
-  //  và vì phiên lưu ra file nên Redeploy/Restart không làm đăng xuất nữa.
   cookie: { httpOnly: true, sameSite: 'lax', maxAge: 30 * 24 * 60 * 60 * 1000 }, // 30 ngày
 }));
 app.use(express.urlencoded({ extended: false }));
@@ -921,6 +952,25 @@ global.__mktToEmployee = async (v) => {
   }
 })();
 
+
+// Phiên bản dashboard = commit git đang chạy (đọc 1 lần lúc tiến trình khởi động, nên chỉ đổi khi deploy xong
+// và máy chủ đã khởi động lại). Mọi trang tải /ver.js: so định kỳ, khác → thanh "Đã có bản mới — Tải lại"
+// (người dùng yêu cầu 3/12/2026, giống OMS). Không cần đăng nhập: chỉ là mã commit.
+const APP_VERSION = (() => {
+  try {
+    const git = path.join(__dirname, '.git');
+    const head = fs.readFileSync(path.join(git, 'HEAD'), 'utf8').trim();
+    if (!head.startsWith('ref:')) return head;
+    const ref = head.slice(4).trim();
+    try { return fs.readFileSync(path.join(git, ref), 'utf8').trim(); } catch {}
+    const line = fs.readFileSync(path.join(git, 'packed-refs'), 'utf8').split('\n').find(l => l.endsWith(' ' + ref));
+    if (line) return line.split(' ')[0];
+  } catch {}
+  try { return String(Math.round(fs.statSync(path.join(__dirname, 'server.js')).mtimeMs)); } catch {}
+  return String(Date.now());
+})();
+app.get('/api/version', (req, res) => res.set('Cache-Control', 'no-store').json({ v: APP_VERSION }));
+app.get('/ver.js', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'ver.js')));
 
 // Từ đây trở xuống yêu cầu đăng nhập
 app.use((req, res, next) => {
