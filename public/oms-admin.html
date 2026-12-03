@@ -203,7 +203,12 @@
     html body .tab-content > .bg-white.rounded-xl .flex-wrap > .f-combo,
     html body .tab-content > .bg-white.rounded-xl .flex-wrap > .f-sdt { flex: 1 1 100%; width: 100%; }
     html body .tab-content > .bg-white.rounded-xl .flex-wrap > .f-btn { flex: 1 1 100%; min-height: 42px; }
-    html body .tab-content > .bg-white.rounded-xl .flex-wrap > div > input[type=date] { min-width: 0; max-width: 100%; }
+    /* iOS: ô ngày có độ rộng riêng, không co theo cột → ép về đúng nửa hàng */
+    html body .tab-content > .bg-white.rounded-xl .flex-wrap > div:has(> input[type=date]) { flex: 0 0 calc(50% - 6px); max-width: calc(50% - 6px); }
+    html body .tab-content > .bg-white.rounded-xl .flex-wrap > div > input[type=date] {
+      -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%;
+      text-align: left; padding-left: 10px; padding-right: 6px; }
+    input[type=date]::-webkit-date-and-time-value { text-align: left; }
   }
   /* Searchable Select */
   .ss-wrap { position: relative; }
