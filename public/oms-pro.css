@@ -142,7 +142,9 @@ html[data-ui=oms] body #newVersionBar{background:#0f172a!important;}
 }
 
 /* ---- Chuyển động nhẹ (200ms), tắt khi người dùng chọn giảm chuyển động ---- */
-html[data-ui=oms] body .tab-content{animation:oms-in .2s ease-out both;}
+/* fill-mode backwards (không phải both): giữ transform sau khi chạy xong làm .tab-content thành khung chứa của
+   position:fixed → menu "Cập nhật" (tờ trượt dưới đáy) tab Sale nằm ở đáy danh sách, ngoài màn hình điện thoại */
+html[data-ui=oms] body .tab-content{animation:oms-in .2s ease-out backwards;}
 @keyframes oms-in{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
 @media (prefers-reduced-motion:reduce){html[data-ui=oms] body .tab-content{animation:none;}}
 
