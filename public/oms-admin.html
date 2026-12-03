@@ -195,6 +195,16 @@
   @keyframes sheetUp { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }
   .no-scrollbar::-webkit-scrollbar { display: none; }
 
+  /* Ô lọc có gợi ý thả xuống (thay datalist: trên điện thoại datalist hiện thành dải trên bàn phím) */
+  .f-combo { width: 220px; } .f-sdt { width: 170px; }
+  .f-combo .ss-dropdown { max-height: 260px; z-index: 60; -webkit-overflow-scrolling: touch; }
+  .f-combo .ss-opt { padding: 10px 12px; font-size: 14px; border-bottom: 1px solid #f1f5f9; }
+  @media (max-width: 767px) {
+    html body .tab-content > .bg-white.rounded-xl .flex-wrap > .f-combo,
+    html body .tab-content > .bg-white.rounded-xl .flex-wrap > .f-sdt { flex: 1 1 100%; width: 100%; }
+    html body .tab-content > .bg-white.rounded-xl .flex-wrap > .f-btn { flex: 1 1 100%; min-height: 42px; }
+    html body .tab-content > .bg-white.rounded-xl .flex-wrap > div > input[type=date] { min-width: 0; max-width: 100%; }
+  }
   /* Searchable Select */
   .ss-wrap { position: relative; }
   .ss-input { width: 100%; cursor: pointer; background: #fff; }
@@ -433,11 +443,11 @@
     <div class="flex flex-wrap gap-3 items-center mt-2">
       <div><label class="text-xs text-gray-500 block mb-1">Từ ngày</label><input type="date" id="saleTu" class="text-sm"></div>
       <div><label class="text-xs text-gray-500 block mb-1">Đến ngày</label><input type="date" id="saleDen" class="text-sm"></div>
-      <div><label class="text-xs text-gray-500 block mb-1">Sản phẩm</label>
-        <input type="search" id="saleSp" list="saleSpList" class="text-sm" style="width:200px" placeholder="🔍 Gõ tên sản phẩm" oninput="saleFilterInput()"><datalist id="saleSpList"></datalist></div>
-      <div><label class="text-xs text-gray-500 block mb-1">Nguồn dữ liệu</label>
-        <input type="search" id="saleNguon" list="saleNguonList" class="text-sm" style="width:220px" placeholder="🔍 Gõ tên nguồn" oninput="saleFilterInput()"><datalist id="saleNguonList"></datalist></div>
-      <button onclick="loadSaleView()" class="bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Lọc</button>
+      <div class="f-combo"><label class="text-xs text-gray-500 block mb-1">Sản phẩm</label>
+        <div class="ss-wrap"><input type="search" id="saleSp" data-combo="saleSpList" autocomplete="off" class="text-sm w-full" placeholder="🔍 Gõ tên sản phẩm" oninput="saleFilterInput()"><div class="ss-dropdown"></div></div></div>
+      <div class="f-combo"><label class="text-xs text-gray-500 block mb-1">Nguồn dữ liệu</label>
+        <div class="ss-wrap"><input type="search" id="saleNguon" data-combo="saleNguonList" autocomplete="off" class="text-sm w-full" placeholder="🔍 Gõ tên nguồn" oninput="saleFilterInput()"><div class="ss-dropdown"></div></div></div>
+      <button onclick="loadSaleView()" class="f-btn bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Lọc</button>
     </div>
   </div>
   <!-- Stats -->
@@ -470,16 +480,16 @@
       </div>
       <div><label class="text-xs text-gray-500 block mb-1">Từ</label><input type="date" id="mktTu" class="text-sm"></div>
       <div><label class="text-xs text-gray-500 block mb-1">Đến</label><input type="date" id="mktDen" class="text-sm"></div>
-      <button onclick="loadMktView()" class="bg-orange-500 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Lọc</button>
+      <button onclick="loadMktView()" class="f-btn bg-orange-500 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Lọc</button>
     </div>
     <!-- Lọc thêm trên đơn đã tải (như bộ lọc Sandbox): SĐT, sản phẩm, nguồn dữ liệu -->
     <div class="flex flex-wrap gap-3 items-end mt-3">
-      <div><label class="text-xs text-gray-500 block mb-1">Số điện thoại</label>
-        <input type="search" id="mktSdt" class="text-sm" style="width:170px" placeholder="🔍 SĐT — tìm mọi ngày" inputmode="tel" oninput="mktSdtInput()" onkeyup="if(event.key==='Enter')loadMktView()"></div>
-      <div><label class="text-xs text-gray-500 block mb-1">Sản phẩm</label>
-        <input type="search" id="mktSp" list="mktSpList" class="text-sm" style="width:220px" placeholder="🔍 Gõ tên sản phẩm" oninput="applyMktFilters()"><datalist id="mktSpList"></datalist></div>
-      <div><label class="text-xs text-gray-500 block mb-1">Nguồn dữ liệu</label>
-        <input type="search" id="mktNguon" list="mktNguonList" class="text-sm" style="width:240px" placeholder="🔍 Gõ tên nguồn" oninput="applyMktFilters()"><datalist id="mktNguonList"></datalist></div>
+      <div class="f-sdt"><label class="text-xs text-gray-500 block mb-1">Số điện thoại</label>
+        <input type="search" id="mktSdt" class="text-sm w-full" placeholder="🔍 SĐT — tìm mọi ngày" inputmode="tel" oninput="mktSdtInput()" onkeyup="if(event.key==='Enter')loadMktView()"></div>
+      <div class="f-combo"><label class="text-xs text-gray-500 block mb-1">Sản phẩm</label>
+        <div class="ss-wrap"><input type="search" id="mktSp" data-combo="mktSpList" autocomplete="off" class="text-sm w-full" placeholder="🔍 Gõ tên sản phẩm" oninput="applyMktFilters()"><div class="ss-dropdown"></div></div></div>
+      <div class="f-combo"><label class="text-xs text-gray-500 block mb-1">Nguồn dữ liệu</label>
+        <div class="ss-wrap"><input type="search" id="mktNguon" data-combo="mktNguonList" autocomplete="off" class="text-sm w-full" placeholder="🔍 Gõ tên nguồn" oninput="applyMktFilters()"><div class="ss-dropdown"></div></div></div>
       <button onclick="clearMktFilters()" class="text-xs text-blue-600 hover:underline pb-2">Bỏ lọc</button>
     </div>
   </div>
@@ -2315,10 +2325,30 @@ function fillMktFilterOptions() {
 }
 // Ô gõ lọc SP / nguồn (tab Marketing + Sale): gợi ý từ đơn đang tải, lọc theo "có chứa", không phân biệt dấu / hoa thường
 const foldVN = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ').trim();
+const COMBO_VALS = {};
 function fillDatalist(id, rows, key) {
-  const el = document.getElementById(id); if (!el) return;
-  const vals = [...new Set(rows.map(o => (o[key] || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
-  el.innerHTML = vals.map(v => `<option value="${esc(v)}"></option>`).join('');
+  COMBO_VALS[id] = [...new Set(rows.map(o => (o[key] || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+}
+// Gợi ý thả xuống ngay dưới ô gõ (lọc không dấu, bấm chọn là điền + lọc)
+function initCombos() {
+  document.querySelectorAll('input[data-combo]').forEach(inp => {
+    const wrap = inp.closest('.ss-wrap'), dd = wrap.querySelector('.ss-dropdown');
+    const render = () => {
+      const k = foldVN(inp.value);
+      const vals = (COMBO_VALS[inp.dataset.combo] || []).filter(v => !k || foldVN(v).includes(k)).slice(0, 200);
+      dd.innerHTML = vals.length ? vals.map(v => `<div class="ss-opt" data-v="${esc(v)}">${esc(v)}</div>`).join('') : '<div class="ss-empty">Không có gợi ý</div>';
+      wrap.classList.add('open');
+    };
+    const close = () => wrap.classList.remove('open');
+    inp.addEventListener('focus', render);
+    inp.addEventListener('input', render);
+    inp.addEventListener('blur', () => setTimeout(close, 150));
+    dd.addEventListener('mousedown', e => e.preventDefault());
+    dd.addEventListener('click', e => {
+      const o = e.target.closest('.ss-opt'); if (!o) return;
+      inp.value = o.dataset.v; close(); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.blur();
+    });
+  });
 }
 function textMatch(val, q) { const k = foldVN(q); return !k || foldVN(val).includes(k); }
 function clearMktFilters() {
@@ -2432,7 +2462,7 @@ function addTopScroll(box) {
   fit();
 }
 function initTopScrolls() { document.querySelectorAll('.overflow-x-auto').forEach(addTopScroll); }
-document.addEventListener('DOMContentLoaded', () => { fillPageSizeSelects(); initTopScrolls(); });
+document.addEventListener('DOMContentLoaded', () => { fillPageSizeSelects(); initTopScrolls(); initCombos(); });
 if (document.readyState !== 'loading') { fillPageSizeSelects(); initTopScrolls(); }
 
 // ========== TAB 5: KHO VIEW ==========
