@@ -227,7 +227,7 @@ async function load(){
     });
     buildList(); buildTable(); renderTtsp(); recomputeAll(); LIST.forEach((_,i)=>updateThuongPopup(i));
     const t=new Date(d.lastUpdated||Date.now());
-    $('status').innerHTML='Cập nhật '+t.toLocaleString('vi-VN')+'  ·  tháng '+mo+'  ·  tỷ lệ '+(TYLE*100)+'%'+SG.info();
+    $('status').innerHTML='Cập nhật '+t.toLocaleString('vi-VN')+'  ·  tháng '+mo+'  ·  tỷ lệ '+(TYLE*100)+'%'+omsInfo(d.oms)+SG.info();
     $('note').innerHTML='4 cột đầu = số <b>tự động (TĐ)</b> từ Sandbox/Meta <b>＋ các kênh khác</b> bạn nhập tay (Thái Lan, Pushsale, Sàn TMĐT, Đơn chưa ship 85%). '
       +'Bấm nút <b>＋</b> ở mỗi nhân viên để mở ô nhập theo từng kênh; kênh có dữ liệu sẽ hiện nhãn. '
       +'Lương 2% = (Doanh thu − Chi phí QC − Giá vốn − Phí ship) × 2%. HH Leader = ½ × tổng lương 2% nhân viên trong nhóm. <b>Thực nhận = Lương 2% + Lương cứng + Thưởng − Phạt − BHXH.</b> Nhập xong bấm ra ngoài ô là tự lưu.<br>'
@@ -236,6 +236,13 @@ async function load(){
   finally{$('refreshBtn').disabled=false;}
 }
 
+// Đơn OMS Ship thành công của HKD không đẩy về Sandbox (chọn ở trang Marketing) đã cộng vào số tự động
+function omsInfo(o){
+  if(!o) return '';
+  if(o.loi) return '  ·  <span class="err">⚠ Không đọc được đơn OMS: '+esc(o.loi)+'</span>';
+  if(!o.cn||!o.cn.length) return '';
+  return '  ·  gồm đơn OMS '+esc(o.cn.join(', '))+': '+(o.soDon||0).toLocaleString('vi-VN')+' đơn giao thành công, '+(o.doanhThu||0).toLocaleString('vi-VN')+'đ';
+}
 function buildList(){
   const autoBy={}; AUTO.forEach(r=>autoBy[normKey(r.name)]=r);
   const allowed=new Set([...ROSTER.map(normKey),...AUTO.map(r=>normKey(r.name))]);

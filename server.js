@@ -2061,7 +2061,7 @@ app.get('/api/marketing/report', async (req, res) => {
   const until = req.query.until || since;
   try {
     // Chạy song song: Sandbox report + Meta spend + đơn Thái
-    const [rp, metaSpend, thaiCounts] = await Promise.all([
+    const [rp, metaSpend, thaiCounts, omsMkt] = await Promise.all([
       sandboxReport(since, until),
       (async () => {
         try {
@@ -2083,6 +2083,11 @@ app.get('/api/marketing/report', async (req, res) => {
       (async () => {
         try { return (typeof global.__thaiOrderCounts === 'function') ? await global.__thaiOrderCounts(since, until) : {}; }
         catch (e) { return {}; }
+      })(),
+      // Đơn OMS của chi nhánh không đẩy về Sandbox (HKD Thắng…), chọn ở ô tick trên trang (oms_config.mkt_cong_cn)
+      (async () => {
+        try { return (typeof global.__omsMktByNV === 'function') ? await global.__omsMktByNV(since, until) : null; }
+        catch (e) { return { loi: e.message }; }
       })(),
     ]);
 
@@ -2111,9 +2116,41 @@ app.get('/api/marketing/report', async (req, res) => {
       return { ...r, doanhthu, chiTieu, giaContact, donThai, doanhThuThai, tongDon, cpa };
     });
 
+    // Cộng đơn OMS (chi nhánh được tick) vào từng NV: ghép tên qua trang Nhân viên (tên đầy đủ + bí danh),
+    // NV chưa có dòng Sandbox thì thêm dòng mới; đơn OMS không có NV → dòng Admin.
+    const empList = refreshEmployees();
+    if (omsMkt && Array.isArray(omsMkt.rows) && omsMkt.rows.length) {
+      const canon = {};
+      for (const e of empList) [e.full, ...(e.aliases || [])].forEach(n => { if (n) canon[norm(n)] = e.full; });
+      const keyOf = n => { const k = norm(n); return norm(canon[k] || k || 'admin'); };
+      const byKey = new Map(rows.map(r => [keyOf(r.name), r]));
+      const cnTen = Object.fromEntries((omsMkt.branches || []).map(b => [b.id, b.ten]));
+      for (const o of omsMkt.rows) {
+        const k = keyOf(o.ten);
+        let r = byKey.get(k);
+        if (!r) {
+          r = { name: k === 'admin' ? 'Admin' : (canon[norm(o.ten)] || o.ten), contact: 0, chot: 0, soSP: 0, doanhthu: 0,
+            chiTieu: Math.round((metaSpend[k] || 0) * (1 + QC_TAX)), donThai: 0, doanhThuThai: 0, tongDon: 0, giaContact: 0, cpa: 0 };
+          const th = thaiCounts[k] || {};
+          if (th.soDon) { r.donThai = Number(th.soDon) || 0; r.doanhThuThai = Math.round((Number(th.doanhThuThb) || 0) * (1 - 0.15) * THB_RATE); r.doanhthu = r.doanhThuThai; }
+          rows.push(r); byKey.set(k, r);
+        }
+        r.contact = (+r.contact || 0) + o.contact;
+        r.chot = (+r.chot || 0) + o.chot;
+        r.soSP = (+r.soSP || 0) + o.soSP;
+        r.doanhthu = (+r.doanhthu || 0) + o.doanhThu;
+        r.oms = r.oms || [];
+        r.oms.push({ cn: cnTen[o.cn] || ('CN ' + o.cn), contact: o.contact, chot: o.chot, soSP: o.soSP, doanhThu: o.doanhThu });
+      }
+      for (const r of rows) if (r.oms) {
+        r.tongDon = (+r.contact || 0) + (+r.donThai || 0);
+        r.giaContact = (r.chiTieu > 0 && r.contact > 0) ? Math.round(r.chiTieu / r.contact) : 0;
+        r.cpa = (r.chiTieu > 0 && r.tongDon > 0) ? Math.round(r.chiTieu / r.tongDon) : 0;
+      }
+    }
+
     // Sandbox vẫn trả dòng cho NV đã nghỉ việc → chỉ giữ NV đang có ở menu Nhân viên (active) + Admin.
     // Đọc lại employees.json: máy chủ có thể chạy nhiều tiến trình, EMPLOYEES trong bộ nhớ có thể cũ.
-    const empList = refreshEmployees();
     const conLam = new Set(['admin']);
     for (const e of empList) if (e.active !== false) [e.full, ...(e.aliases || [])].forEach(n => conLam.add(norm(n)));
     rows = rows.filter(r => conLam.has(norm(r.name)));
@@ -2180,10 +2217,22 @@ app.get('/api/marketing/report', async (req, res) => {
       accName: 'doanh số đơn chốt muộn (Sandbox không nhận "Không giới hạn ngày chốt")',
       rateLimit: false, message: (rp.khongGioiHanLoi || []).join(' | '),
     });
-    res.json({ ok: true, ver: 'mkt-2026-10-09-v16', since, until, rows, total, warnings, lastUpdated: new Date().toISOString() });
+    if (omsMkt && omsMkt.loi) warnings.push({ accName: 'đơn OMS (HKD không đẩy về Sandbox)', rateLimit: false, message: omsMkt.loi });
+    res.json({ ok: true, ver: 'mkt-2026-12-03-v17', since, until, rows, total, warnings,
+      omsCn: omsMkt && omsMkt.branches ? omsMkt.branches : null, lastUpdated: new Date().toISOString() });
   } catch (e) {
     res.json({ ok: false, since, until, message: e.message });
   }
+});
+
+// Chọn chi nhánh OMS cộng vào trang Marketing (admin). Body { ids: [2] }.
+app.post('/api/marketing/oms-cn', express.json(), async (req, res) => {
+  const me = req.session.user || {};
+  if (me.role !== 'admin') return res.status(403).json({ ok: false, message: 'Chỉ admin' });
+  try {
+    if (typeof global.__omsSetMktBranches !== 'function') throw new Error('OMS chưa bật');
+    res.json({ ok: true, branches: await global.__omsSetMktBranches(req.body && req.body.ids) });
+  } catch (e) { res.json({ ok: false, message: e.message }); }
 });
 
 // Tách đơn theo KÊNH (TikTok / Shopee / đơn thường) cho từng nhân viên marketing.
@@ -3079,6 +3128,28 @@ function sbMatcher(sbNames) {
   };
   return { sb, matchName };
 }
+// Đơn OMS Ship thành công của chi nhánh không đẩy về Sandbox (HKD Thắng…, tick ở trang Marketing) cho Lương MKT,
+// Lương PTSP (→ Kết quả kinh doanh). Tên SP ghép với SP Sandbox / bảng chủ SP (sbMatcher, giữ tên OMS nếu không ra),
+// NV ghép qua trang Nhân viên (tên + bí danh → tên đầy đủ), đơn không NV → 'Admin'.
+// Trả { rows:[{nv, sp, soDon, soSP, doanhThu}], cn:[tên chi nhánh], loi }.
+async function omsShipped(since, until, owners, sbNames) {
+  if (typeof global.__omsShippedByNvSp !== 'function') return { rows: [], cn: [] };
+  try {
+    const r = await global.__omsShippedByNvSp(since, until);
+    if (!r) return { rows: [], cn: [] };
+    const { matchName } = sbMatcher([...(sbNames || []), ...Object.values(owners || {}).map(o => o.productRaw)]);
+    const canon = {};
+    for (const e of refreshEmployees()) [e.full, ...(e.aliases || [])].forEach(n => { if (n) canon[normProd(n)] = e.full; });
+    return {
+      cn: r.branches.filter(b => b.cong).map(b => b.ten),
+      rows: r.rows.map(o => ({ ...o, nv: o.nv ? (canon[normProd(o.nv)] || o.nv) : 'Admin', sp: (o.sp && matchName(o.sp)) || o.sp })),
+    };
+  } catch (e) {
+    console.error('[omsShipped]', e.message);
+    return { rows: [], cn: [], loi: e.message };
+  }
+}
+
 // Số contact OMS theo SP Sandbox (người dùng 25/11/2026: đơn đẩy cả về Sandbox và OMS → dùng số OMS cho CPA).
 // SP OMS không ghép được tên Sandbox thì giữ tên OMS (thêm thành dòng riêng). null = không đọc được OMS.
 async function omsContacts(since, until, sbNames) {
@@ -3553,6 +3624,17 @@ async function buildPtspReport(since, until, me) {
     const dTT = (rpTT.json && rpTT.json.data) || {};
     processArr(Array.isArray(dTT.productGridTable) ? dTT.productGridTable : []);
 
+    // Đơn OMS Ship thành công của HKD không đẩy về Sandbox (tick ở trang Marketing) → cộng theo SP
+    const omsS = await omsShipped(since, until, owners, Object.values(mergedMap).map(o => o.name));
+    for (const o of omsS.rows) {
+      if (!o.sp) continue;
+      const key = normProd(o.sp);
+      if (!mergedMap[key]) mergedMap[key] = { name: o.sp, doanhThu: 0, soLuongSP: 0, soDon: 0 };
+      const m = mergedMap[key];
+      m.doanhThu += o.doanhThu; m.soLuongSP += o.soSP; m.soDon += o.soDon;
+      m.omsDoanhThu = (m.omsDoanhThu || 0) + o.doanhThu;
+    }
+
     const mergedArr = Object.values(mergedMap);
 
     // Mốc phân loại mới/cũ: cuối tháng của "until"
@@ -3587,7 +3669,7 @@ async function buildPtspReport(since, until, me) {
       }
       const hoaHong = Math.round(loiNhuan * tyLe);
 
-      return { product: name, manager, doanhThu, autoDoanhThu: doanhThu, soLuongSP, soDon, giaNhap, giaVon, autoGiaVon: giaVon, phiShip, autoPhiShip: phiShip, loiNhuan, ngayDang, loai, tyLe, hoaHong, chDT: {}, chGV: {}, chSHIP: {} };
+      return { product: name, manager, doanhThu, autoDoanhThu: doanhThu, soLuongSP, soDon, giaNhap, giaVon, autoGiaVon: giaVon, phiShip, autoPhiShip: phiShip, loiNhuan, ngayDang, loai, tyLe, hoaHong, chDT: {}, chGV: {}, chSHIP: {}, ...(o.omsDoanhThu ? { omsDoanhThu: o.omsDoanhThu } : {}) };
     }).filter(p => p.product);
 
     // ── Thêm SẢN PHẨM THỦ CÔNG (không có trên Sandbox) ──
@@ -3726,6 +3808,7 @@ async function buildPtspReport(since, until, me) {
       mocPhanLoai: twoMonthsAgo.toISOString().slice(0, 10),
       managers, products: visible, total,
       ownersCount: Object.keys(owners).length,
+      oms: { cn: omsS.cn, doanhThu: omsS.rows.reduce((t, o) => t + o.doanhThu, 0), soDon: omsS.rows.reduce((t, o) => t + o.soDon, 0), loi: omsS.loi || '' },
       me: { role: me.role, manager: me.manager || '' },
       lastUpdated: new Date().toISOString(),
     };
@@ -3952,6 +4035,23 @@ async function buildSalaryReport(since, until) {
 
     const owners = await loadOwners(false);
     const priceOf = ten => { const o = owners[normProd(ten)]; return o ? (o.giaNhap || 0) : 0; };
+
+    // Đơn OMS Ship thành công của HKD không đẩy về Sandbox (tick ở trang Marketing) → cộng vào NV (giá vốn theo SP)
+    const omsS = await omsShipped(since, until, owners, []);
+    if (omsS.rows.length) {
+      const canon = {};
+      for (const e of refreshEmployees()) [e.full, ...(e.aliases || [])].forEach(n => { if (n) canon[normProd(n)] = normProd(e.full); });
+      const keyOf = n => canon[normProd(n)] || normProd(n);
+      const byKey = {}; for (const k in map) byKey[keyOf(map[k].name)] = map[k];
+      for (const o of omsS.rows) {
+        const k = keyOf(o.nv);
+        let e = byKey[k];
+        if (!e) { e = byKey[k] = map[k] = { name: o.nv, id: null, doanhthu: 0, soDon: 0, soSP: 0 }; }
+        e.doanhthu += o.doanhThu; e.soDon += o.soDon; e.soSP += o.soSP;
+        e.omsGV = (e.omsGV || 0) + o.soSP * priceOf(o.sp);
+        e.omsDT = (e.omsDT || 0) + o.doanhThu;
+      }
+    }
     const allow = salaryAllow();
     const emps = Object.values(map).filter(e => allow.has(normProd(e.name)));
 
@@ -3984,12 +4084,14 @@ async function buildSalaryReport(since, until) {
       let giaVon = 0;
       for (const pr of lists[i * 2]) giaVon += pr.soLuong * priceOf(pr.ten);
       for (const pr of lists[i * 2 + 1]) giaVon += pr.soLuong * priceOf(pr.ten);
+      giaVon += e.omsGV || 0;
       giaVon = Math.round(giaVon);
       const chiPhiQC = Math.round((meta[normProd(e.name)] || 0) * (1 + QC_TAX));
       const phiShip = (normProd(e.name) === normProd('Admin')) ? 0 : e.soDon * PHI_SHIP_DON;
       const luong = Math.round((e.doanhthu - chiPhiQC - giaVon - phiShip) * LUONG_TY_LE);
       luongByName[e.name] = luong;
-      return { name: e.name, doanhthu: e.doanhthu, chiPhiQC, giaVon, phiShip, soDon: e.soDon, soSP: e.soSP, luong, hoaHongLeader: 0 };
+      return { name: e.name, doanhthu: e.doanhthu, chiPhiQC, giaVon, phiShip, soDon: e.soDon, soSP: e.soSP, luong, hoaHongLeader: 0,
+        ...(e.omsDT ? { omsDT: e.omsDT } : {}) };
     });
 
     // Gắn hoa hồng leader = ½ × tổng lương 2% của nhân viên trong nhóm
@@ -4053,7 +4155,9 @@ async function buildSalaryReport(since, until) {
     rows.length = 0; rows.push(...rowsHien);
     rows.sort((a, b) => b.luong - a.luong);
     const roster = EMPLOYEES.filter(e => e.code && e.active !== false).map(e => e.full).concat('Admin');
-    return { ok: true, since, until, nguon: useConfig ? 'live' : 'mau-t5', tyLe: LUONG_TY_LE, phiShipDon: PHI_SHIP_DON, roster, rows, teamLead: TEAM_LEAD, ttsp, lastUpdated: new Date().toISOString() };
+    return { ok: true, since, until, nguon: useConfig ? 'live' : 'mau-t5', tyLe: LUONG_TY_LE, phiShipDon: PHI_SHIP_DON, roster, rows, teamLead: TEAM_LEAD, ttsp,
+      oms: { cn: omsS.cn, doanhThu: omsS.rows.reduce((t, o) => t + o.doanhThu, 0), soDon: omsS.rows.reduce((t, o) => t + o.soDon, 0), loi: omsS.loi || '' },
+      lastUpdated: new Date().toISOString() };
   }
 }
 

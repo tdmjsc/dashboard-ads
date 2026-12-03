@@ -740,6 +740,57 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       GROUP BY san_pham`, [omsDateBoundary(since), omsDateBoundary(until, true)]);
   };
 
+  // Cho trang Marketing (/api/marketing/report ở server.js): cộng đơn OMS của các chi nhánh KHÔNG đẩy về
+  // Sandbox (vd HKD Thắng). Chi nhánh được cộng lưu ở oms_config.mkt_cong_cn ('2,3'; chưa cài = '2').
+  // Đừng tick chi nhánh đã đẩy đơn về Sandbox (HKD TD) → đơn bị đếm 2 lần.
+  const MKT_CN_KEY = 'mkt_cong_cn';
+  global.__omsMktBranches = async () => {
+    if (!getPool()) return null;
+    await ensureTables(getPool());
+    const [cfg] = await db('SELECT config_value FROM oms_config WHERE config_key=?', [MKT_CN_KEY]);
+    const chon = String(cfg ? cfg.config_value : '2').split(',').map(Number).filter(n => n > 0);
+    const brs = await db('SELECT id, ten FROM oms_branches ORDER BY id');
+    return brs.map(b => ({ id: +b.id, ten: b.ten, cong: chon.includes(+b.id) }));
+  };
+  global.__omsSetMktBranches = async (ids) => {
+    if (!getPool()) throw new Error('OMS DB chưa cấu hình');
+    await ensureTables(getPool());
+    const v = [...new Set((ids || []).map(Number).filter(n => Number.isInteger(n) && n > 0))].sort((a, b) => a - b).join(',');
+    await db(`INSERT INTO oms_config (config_key, config_value) VALUES (?,?) ON DUPLICATE KEY UPDATE config_value=?`, [MKT_CN_KEY, v, v]);
+    return global.__omsMktBranches();
+  };
+  // Theo NV marketing: contact = mọi đơn về (như Sandbox đếm contact), chốt = Đã chốt / Đang ship / Ship thành công
+  // (như mkt-stats), doanh số = tong_tien đơn chốt, số SP = so_luong đơn chốt. nv_marketing '' → dòng Admin.
+  global.__omsMktByNV = async (since, until) => {
+    const brs = await global.__omsMktBranches();
+    if (!brs) return null;
+    const cns = brs.filter(b => b.cong).map(b => b.id);
+    if (!cns.length) return { branches: brs, rows: [] };
+    const rows = await db(`SELECT nv_marketing AS ten, chi_nhanh_id AS cn, COUNT(*) AS contact,
+      SUM(CASE WHEN trang_thai IN ('Đã chốt','Đang ship','Ship thành công') THEN 1 ELSE 0 END) AS chot,
+      SUM(CASE WHEN trang_thai IN ('Đã chốt','Đang ship','Ship thành công') THEN so_luong ELSE 0 END) AS soSP,
+      SUM(CASE WHEN trang_thai IN ('Đã chốt','Đang ship','Ship thành công') THEN tong_tien ELSE 0 END) AS doanhThu
+      FROM oms_orders WHERE ngay_ve >= ? AND ngay_ve < ? AND chi_nhanh_id IN (${cns.map(() => '?').join(',')})
+      GROUP BY nv_marketing, chi_nhanh_id`, [omsDateBoundary(since), omsDateBoundary(until, true), ...cns]);
+    return { branches: brs, rows: rows.map(r => ({ ten: r.ten || '', cn: +r.cn, contact: +r.contact || 0,
+      chot: +r.chot || 0, soSP: +r.soSP || 0, doanhThu: +r.doanhThu || 0 })) };
+  };
+
+  // Cho Lương MKT / Lương PTSP / Kết quả kinh doanh (server.js omsShipped): đơn Ship thành công của chi nhánh
+  // được tick (như trạng thái Đã giao + Đã thanh toán Sandbox dùng cho lương), theo ngày đơn về, gom theo NV + SP.
+  global.__omsShippedByNvSp = async (since, until) => {
+    const brs = await global.__omsMktBranches();
+    if (!brs) return null;
+    const cns = brs.filter(b => b.cong).map(b => b.id);
+    if (!cns.length) return { branches: brs, rows: [] };
+    const rows = await db(`SELECT nv_marketing AS nv, san_pham AS sp, COUNT(*) AS soDon, SUM(so_luong) AS soSP,
+      SUM(tong_tien) AS doanhThu FROM oms_orders
+      WHERE ngay_ve >= ? AND ngay_ve < ? AND trang_thai='Ship thành công' AND chi_nhanh_id IN (${cns.map(() => '?').join(',')})
+      GROUP BY nv_marketing, san_pham`, [omsDateBoundary(since), omsDateBoundary(until, true), ...cns]);
+    return { branches: brs, rows: rows.map(r => ({ nv: r.nv || '', sp: String(r.sp || '').trim(), soDon: +r.soDon || 0,
+      soSP: +r.soSP || 0, doanhThu: +r.doanhThu || 0 })) };
+  };
+
   // Cho module Tồn kho đọc số lượng đã bán theo sản phẩm (tính số ngày đủ bán)
   global.__omsSalesByProduct = (days, trangThai) => db(
     `SELECT san_pham, SUM(so_luong) AS qty, COUNT(*) AS don FROM oms_orders

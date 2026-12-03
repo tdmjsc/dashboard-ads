@@ -382,6 +382,8 @@ async function load(){
       let note = `✓ Cập nhật ${new Date(d.lastUpdated).toLocaleString('vi-VN')} · tháng ${ym}`;
       note += ` · mốc phân loại mới/cũ: ${d.mocPhanLoai}`;
       if(!d.ownersCount) note += ' · ⚠ chưa đọc được Google Sheet';
+      if(d.oms && d.oms.loi) note += ' · ⚠ không đọc được đơn OMS: '+esc(d.oms.loi);
+      else if(d.oms && d.oms.cn && d.oms.cn.length) note += ' · gồm đơn OMS '+esc(d.oms.cn.join(', '))+': '+(d.oms.soDon||0).toLocaleString('vi-VN')+' đơn giao thành công, '+(d.oms.doanhThu||0).toLocaleString('vi-VN')+'đ';
       $('status').innerHTML = '<span class="ok">'+note+SG.info()+'</span>';
     }
   }catch(e){ $('status').innerHTML = '<span class="err">❌ Không kết nối được máy chủ: '+esc(e.message)+'</span>'; }

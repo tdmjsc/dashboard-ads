@@ -81,6 +81,7 @@
 
 <main>
   <div class="status" id="status">Đang tải…</div>
+  <div id="omsCnBar" style="display:none;font-size:12.5px;color:#A3BFC0;margin:-8px 0 12px;"></div>
   <table id="tbl">
     <thead>
       <tr>
@@ -181,7 +182,9 @@ function render(d){
   rows.forEach(r=>{
     const isAdmin=String(r.name||'').trim().toLowerCase()==='admin';
     const tip = isAdmin ? 'Bấm để xem TikTok / Shopee / đơn thường' : 'Bấm để xem nguồn dữ liệu có đơn';
-    const nameCell = `<td class="empname" data-name="${esc(r.name)}" style="cursor:pointer" title="${tip}"><span class="cvx" style="color:#6F8B8D;font-size:11px">▸</span> ${esc(r.name)||'<span class="muted">(không tên)</span>'}</td>`;
+    const omsTip = (r.oms||[]).map(o=>'\nGồm đơn OMS '+o.cn+': '+vnd(o.contact)+' contact, '+vnd(o.chot)+' chốt, '+vnd(o.soSP)+' SP, '+vnd(o.doanhThu)+'đ').join('');
+    const omsTag = (r.oms&&r.oms.length) ? ' <span style="font-size:10.5px;color:#A8DADC;border:1px solid rgba(168,218,220,.3);border-radius:6px;padding:0 5px" title="'+esc(omsTip.trim())+'">+OMS '+esc(r.oms.map(o=>o.cn).join(', '))+'</span>' : '';
+    const nameCell = `<td class="empname" data-name="${esc(r.name)}" style="cursor:pointer" title="${esc(tip+omsTip)}"><span class="cvx" style="color:#6F8B8D;font-size:11px">▸</span> ${esc(r.name)||'<span class="muted">(không tên)</span>'}${omsTag}</td>`;
     html += `<tr>
       ${nameCell}
       <td class="num">${vnd(r.contact)}</td>
@@ -231,6 +234,7 @@ async function load(){
     } else {
       window._lastMktData = d;
       render(d);
+      renderOmsCn(d.omsCn);
       const t = new Date(d.lastUpdated||Date.now());
       const same = since===until;
       let statusHtml = 'Cập nhật lúc ' + t.toLocaleString('vi-VN') + '  ·  ' + (same ? ('ngày '+since) : (since+' → '+until));
@@ -320,8 +324,37 @@ $('rows').addEventListener('click', function(e){
   poll();
 });
 
+// Ô tick: đơn OMS của chi nhánh (HKD) nào được cộng vào trang này. Chỉ admin đổi được (lưu trên máy chủ, áp cho mọi người).
+let IS_ADMIN = false;
+function renderOmsCn(brs){
+  const bar = $('omsCnBar');
+  if(!Array.isArray(brs) || !brs.length){ bar.style.display='none'; return; }
+  const on = brs.filter(b=>b.cong).map(b=>esc(b.ten));
+  if(!IS_ADMIN){
+    bar.style.display = on.length ? '' : 'none';
+    bar.innerHTML = 'Đã cộng đơn OMS của: <b style="color:#A8DADC">'+on.join(', ')+'</b> (chi nhánh không đẩy đơn về Sandbox)';
+    return;
+  }
+  bar.style.display='';
+  bar.innerHTML = 'Cộng thêm đơn OMS của: '
+    + brs.map(b=>'<label style="margin-right:12px;cursor:pointer;white-space:nowrap"><input type="checkbox" class="omsCnChk" value="'+b.id+'"'+(b.cong?' checked':'')+'> '+esc(b.ten)+'</label>').join('')
+    + '<span class="muted" style="font-size:11px">Chỉ tick HKD KHÔNG đẩy đơn về Sandbox (đơn đã về Sandbox mà tick sẽ bị đếm 2 lần). Áp dụng cho mọi người xem trang.</span>';
+  bar.querySelectorAll('.omsCnChk').forEach(c=>c.addEventListener('change', async ()=>{
+    const ids=[...bar.querySelectorAll('.omsCnChk:checked')].map(x=>+x.value);
+    bar.querySelectorAll('.omsCnChk').forEach(x=>x.disabled=true);
+    try{
+      const r=await fetch('/api/marketing/oms-cn',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});
+      const d=await r.json();
+      if(!d.ok) throw new Error(d.message||'Lỗi lưu');
+      load();
+    }catch(e){ alert('Không lưu được: '+e.message); load(); }
+  }));
+}
+
 // Ẩn link "Sản phẩm" nếu không phải admin
 fetch('/api/me').then(r=>r.ok?r.json():null).then(me=>{
+  IS_ADMIN = !!(me && me.role==='admin');
+  if(IS_ADMIN && window._lastMktData) renderOmsCn(window._lastMktData.omsCn);
   if(me && me.role!=='admin'){ const np=document.getElementById('navProducts'); if(np) np.style.display='none'; }
   // Chat TMĐT (tmdt.tdmjsc.com): admin + marketing
   const nt=document.getElementById('navTmdt'); if(nt && me && ['admin','viewer'].includes(me.role) && !me.chiXem) nt.style.display='';
