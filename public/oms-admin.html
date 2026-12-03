@@ -1694,17 +1694,22 @@ function toggleSaleMenu(id){
   document.querySelectorAll('[id^="saleMenu-"]').forEach(m=>m.classList.add('hidden'));
   if(wasHidden){
     el.classList.remove('hidden');
-    // Mở lên trên nếu đủ chỗ (dưới thanh đầu trang), không thì mở xuống dưới để không bị che / cắt
+    // position:fixed theo toạ độ nút → không bị thẻ / hàng nút bọc dòng trên điện thoại che hoặc cắt
     const btn = el.previousElementSibling, r = btn.getBoundingClientRect();
-    const h = Math.min(el.scrollHeight, 300), topBar = 70;
-    const roomAbove = r.top - topBar, roomBelow = window.innerHeight - r.bottom;
+    const vw = document.documentElement.clientWidth, vh = window.innerHeight, w = Math.min(192, vw - 16);
+    const h = Math.min(el.scrollHeight, 300), topBar = 60;
+    const roomAbove = r.top - topBar, roomBelow = vh - r.bottom;
     const up = roomAbove >= h || roomAbove >= roomBelow;
-    el.classList.toggle('bottom-full', up); el.classList.toggle('mb-1', up);
-    el.classList.toggle('top-full', !up); el.classList.toggle('mt-1', !up);
-    el.style.maxHeight = Math.max(120, Math.min(300, (up ? roomAbove : roomBelow) - 8)) + 'px';
+    const mh = Math.max(120, Math.min(300, (up ? roomAbove : roomBelow) - 8));
+    const hh = Math.min(h, mh);
+    el.style.position = 'fixed'; el.style.zIndex = 1000; el.style.width = w + 'px';
+    el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.maxHeight = mh + 'px';
+    el.style.left = Math.max(8, Math.min(r.right - w, vw - w - 8)) + 'px';
+    el.style.top = (up ? Math.max(topBar, r.top - hh - 4) : r.bottom + 4) + 'px';
   }
 }
 function closeSaleMenu(id){ document.getElementById('saleMenu-'+id)?.classList.add('hidden'); }
+window.addEventListener('scroll', e=>{ if(e.target&&e.target.closest&&e.target.closest('[id^="saleMenu-"]')) return; document.querySelectorAll('[id^="saleMenu-"]').forEach(m=>m.classList.add('hidden')); }, {passive:true, capture:true});
 document.addEventListener('click', e => {
   if(!e.target.closest('[id^="saleMenu-"]') && !e.target.closest('button[onclick*="toggleSaleMenu"]')){
     document.querySelectorAll('[id^="saleMenu-"]').forEach(el=>el.classList.add('hidden'));
