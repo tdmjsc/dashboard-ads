@@ -553,7 +553,7 @@
 <!-- ============================================================ -->
 <!-- TAB 5: KHO VIEW (Admin xem góc nhìn Kho) -->
 <!-- ============================================================ -->
-<div id="tab-warehouse" class="tab-content p-4 max-w-6xl mx-auto hidden">
+<div id="tab-warehouse" class="tab-content p-4 max-w-screen-2xl mx-auto hidden">
   <div class="flex items-center justify-between mb-4">
     <div class="flex items-center gap-2">
       <div class="w-8 h-8 rounded-lg bg-amber-600 flex items-center justify-center text-white font-bold text-sm">K</div>
@@ -621,7 +621,22 @@
     <button onclick="whBulkXuatHd()" class="bg-sky-600 text-white px-4 py-1.5 rounded text-sm font-medium">🧾 Xuất HĐ đã chọn</button>
     <span id="whSelectedInfo" class="text-sm text-gray-500 leading-8 ml-2"></span>
   </div>
-  <div id="whOrderGrid" class="grid md:grid-cols-2 gap-3"></div>
+  <div class="flex items-center gap-2 mb-2 text-sm">
+    <span class="text-gray-500">Hiện</span>
+    <select id="whPageSize" class="text-sm" onchange="setPageSize('wh', this.value)"></select>
+    <span class="text-gray-500">đơn / trang</span>
+    <span id="whOrderCount" class="text-gray-400 ml-2"></span>
+  </div>
+  <div class="bg-white rounded-xl shadow-sm overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead><tr class="bg-gray-50 text-gray-600 text-left text-xs">
+        <th class="p-2 w-6"></th><th class="p-2">Đơn</th><th class="p-2">Khách hàng</th><th class="p-2">Địa chỉ</th>
+        <th class="p-2">Sản phẩm</th><th class="p-2 text-right">COD</th><th class="p-2">Vận chuyển</th><th class="p-2">Tác nghiệp</th><th class="p-2">Thao tác</th>
+      </tr></thead>
+      <tbody id="whOrderGrid"></tbody>
+    </table>
+  </div>
+  <div id="whPagination" class="flex flex-wrap justify-center gap-2 mt-4"></div>
 </div>
 
 <!-- ============================================================ -->
@@ -2430,17 +2445,17 @@ function renderMktOrders(page) {
 }
 
 // Số đơn mỗi trang (như Sandbox): 20 / 50 / 100 / 500, nhớ theo trình duyệt
-const PAGE_SIZES = [20, 50, 100, 500];
+const PAGE_SIZES = [10, 20, 50, 100, 500];
 function pageSizeOf(k) {
   const v = Number(localStorage.getItem('omsPageSize_' + k));
   return PAGE_SIZES.includes(v) ? v : 50;
 }
 function setPageSize(k, v) {
   localStorage.setItem('omsPageSize_' + k, v);
-  if (k === 'orders') loadOrders(1); else renderMktOrders(1);
+  if (k === 'orders') loadOrders(1); else if (k === 'wh') renderWhOrders(1); else renderMktOrders(1);
 }
 function fillPageSizeSelects() {
-  [['mktPageSize','mkt'],['ordersPageSize','orders']].forEach(([id,k]) => {
+  [['mktPageSize','mkt'],['ordersPageSize','orders'],['whPageSize','wh']].forEach(([id,k]) => {
     const el = document.getElementById(id); if (!el) return;
     el.innerHTML = PAGE_SIZES.map(n => `<option value="${n}" ${n===pageSizeOf(k)?'selected':''}>${n}</option>`).join('');
   });
@@ -2481,9 +2496,10 @@ let whFilterVC = ''; // filter by trang_thai_vc
 
 let whSpecial = ''; // quahan | doisoat | hoan
 let OPS = { han_gui_gio: 24, thu_hoi_phut: 0 };
-function whFilterByTT(tt) { whFilterTT = tt; whFilterVC = ''; whSpecial = ''; loadWhView(); }
-function whFilterByVC(vc) { whFilterVC = vc; whFilterTT = ''; whSpecial = ''; loadWhView(); }
-function whFilterSpecial(k) { whSpecial = whSpecial === k ? '' : k; whFilterTT = ''; whFilterVC = ''; loadWhView(); }
+let whFiltered = [], whPage = 1;
+function whFilterByTT(tt) { whPage = 1; whFilterTT = tt; whFilterVC = ''; whSpecial = ''; loadWhView(); }
+function whFilterByVC(vc) { whPage = 1; whFilterVC = vc; whFilterTT = ''; whSpecial = ''; loadWhView(); }
+function whFilterSpecial(k) { whPage = 1; whSpecial = whSpecial === k ? '' : k; whFilterTT = ''; whFilterVC = ''; loadWhView(); }
 const whQuaHan = o => o.trang_thai==='Đã chốt' && !o.ma_van_don && o.chot_at && phutTu(o.chot_at) > OPS.han_gui_gio*60;
 async function whScanSubmit(){
   const el=document.getElementById('whScan'), msg=document.getElementById('whScanMsg');
@@ -2494,7 +2510,8 @@ async function whScanSubmit(){
   if(!r.ok){ msg.innerHTML=`<span class="text-red-600 font-semibold">❌ ${esc(d.error||'Lỗi')}</span>`; return; }
   msg.innerHTML=`<span class="${d.moi?'text-green-700':'text-amber-700'} font-semibold">${d.moi?'✅':'⚠ Đã quét trước đó:'} #${d.id} ${esc(d.ten_kh||'')} — ${esc(d.san_pham||'')} × ${d.so_luong||1}</span>`;
   const o=whOrders.find(x=>x.id===d.id); if(o){ o.da_dong_goi=1; }
-  const card=document.getElementById('whCard-'+d.id);
+  let card=document.getElementById('whCard-'+d.id);
+  if(!card){ const k=whFiltered.findIndex(x=>x.id===d.id); if(k>=0){ renderWhOrders(Math.floor(k/pageSizeOf('wh'))+1); card=document.getElementById('whCard-'+d.id); } }
   if(card){ card.classList.add('ring-4','ring-green-400'); card.scrollIntoView({block:'center',behavior:'smooth'}); const cb=card.querySelector('.whChk'); if(cb&&!cb.disabled) cb.checked=true; setTimeout(()=>card.classList.remove('ring-4','ring-green-400'),2500); }
   el.focus();
 }
@@ -2707,68 +2724,63 @@ async function loadWhView() {
   if (whSpecial === 'hoan') filtered = filtered.filter(o => o.trang_thai==='Hoàn thành công' && !o.da_nhan_hoan);
   if (whSpecial === 'chuahd') filtered = filtered.filter(o => o.trang_thai==='Ship thành công' && Number(o.da_xuat_hd)!==1);
 
-  if(!filtered.length){ document.getElementById('whOrderGrid').innerHTML='<div class="col-span-2 text-center text-gray-400 py-8">Không có đơn nào</div>'; return; }
+  whFiltered = filtered;
+  renderWhOrders();
+}
 
-  document.getElementById('whOrderGrid').innerHTML = filtered.map(o=>`
-    <div id="whCard-${o.id}" class="ship-card bg-white rounded-xl p-4 shadow-sm border ${whQuaHan(o)?'border-red-400':o.trang_thai==='Đã chốt'?'border-green-200':'border-yellow-200'}">
-      <div class="flex items-start gap-3">
-        <input type="checkbox" class="whChk mt-1" value="${o.id}" ${o.ma_van_don && !['Ship thành công','Hoàn thành công'].includes(o.trang_thai)?'disabled':''}>
-        <div class="flex-1">
-          <div class="flex justify-between items-start">
-            <div><span class="font-bold text-gray-800">#${o.id}</span> ${cnTag(o)}
-            <span class="badge ${o.trang_thai==='Đã chốt'?'badge-confirmed':'badge-shipping'} ml-2">${o.trang_thai}</span></div>
-            <span class="text-xs text-gray-400">${fmtDate(o.ngay_ve)}</span>
-          </div>
-          <div class="mt-2 space-y-1 text-sm">
-            <div class="font-medium">👤 ${esc(o.ten_kh)} — 📞 ${esc(o.sdt)}</div>
-            <div class="text-gray-600">📍 ${esc(o.dia_chi_full||'')}</div>
-            <div class="flex gap-4"><span>📦 ${esc(o.san_pham||'SP')} × ${o.so_luong||1}</span><span class="font-medium">💰 ${fmt(codOf(o))} COD</span>${Number(o.giam_gia)?`<span class="text-xs text-gray-500">(đã giảm ${fmt(o.giam_gia)})</span>`:''}</div>
-            ${o.tinh?`<div class="text-xs text-gray-400">🏘️ ${[o.phuong,o.quan,o.tinh].filter(Boolean).join(', ')}</div>`:''}
-          </div>
-          ${whOpsLine(o)}
-          ${o.ma_van_don?`
-            <div class="mt-2 bg-blue-50 rounded px-3 py-2">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="text-xs font-medium text-blue-700">MVĐ:</span>
-                <code class="text-xs font-mono text-blue-900 select-all">${esc(o.ma_van_don)}</code>
-                <span class="badge badge-shipping ml-auto">${esc(o.don_vi_vc)}</span>
-              </div>
-              <div class="flex items-center gap-2 mt-1">
-                <span class="text-xs text-gray-400">MĐH:</span>
-                <code class="text-[10px] font-mono text-gray-500">${esc(o.ma_don_hang||'')}</code>
-              </div>
-              ${o.trang_thai_vc?`<div class="text-xs text-gray-500 mt-1">📋 ${esc(o.trang_thai_vc)}</div>`:''}
-              ${o.nguoi_giao?`<div class="text-xs text-gray-500 mt-1">🛵 ${esc(o.nguoi_giao)}</div>`:''}
-              <div class="flex gap-2 mt-2 flex-wrap">
-                ${o.don_vi_vc==='GHTK' && o.trang_thai==='Đang ship'?`<button onclick="whCancelGHTK(${o.id},this)" class="bg-red-100 text-red-700 px-3 py-1 rounded text-xs font-medium hover:bg-red-200">❌ Huỷ đăng</button>`:''}
-                ${isTC(o) && o.trang_thai==='Đang ship'?`
-                  <button onclick="whKetQuaTC(${o.id},'giao')" class="bg-green-600 text-white px-3 py-1 rounded text-xs font-medium">✅ Đã giao</button>
-                  <button onclick="whKetQuaTC(${o.id},'hoan')" class="bg-purple-100 text-purple-700 px-3 py-1 rounded text-xs font-medium">↩ Hoàn</button>
-                  <button onclick="whKetQuaTC(${o.id},'huy')" class="bg-gray-100 text-gray-600 px-3 py-1 rounded text-xs font-medium">✖ Huỷ giao</button>`:''}
-                ${isTC(o)?'':`<button onclick="whSyncSingle(${o.id},this)" class="bg-yellow-100 text-yellow-700 px-3 py-1 rounded text-xs font-medium hover:bg-yellow-200">🔄 TT</button>`}
-                <button onclick="whPrintOne(${o.id})" class="bg-gray-100 text-gray-700 px-3 py-1 rounded text-xs font-medium hover:bg-gray-200">🖨️</button>
-              </div>
-            </div>`:`
-            <div class="mt-2">
-              <div class="flex items-center gap-2 mb-2">
-                <span class="text-xs text-gray-400">MĐH:</span>
-                <code class="text-[10px] font-mono text-gray-500">${esc(o.ma_don_hang||'(tự sinh)')}</code>
-                <button onclick="whChangeOrderCode(${o.id})" class="text-[10px] text-blue-600 hover:underline">✏️ Đổi mã</button>
-              </div>
-              ${planLine(o)}
-              <div class="flex gap-2 flex-wrap">
-                ${o.dvvc_chon?`<button onclick="whDangDon(${o.id},this)" class="bg-indigo-600 text-white px-3 py-1 rounded text-xs font-semibold">🚚 Đăng đơn (${esc(DVVC_TEN[o.dvvc_chon]||o.dvvc_chon)})</button>`:''}
-                <button onclick="whPushSingle(${o.id},'ghtk',this)" class="bg-green-100 text-green-700 px-3 py-1 rounded text-xs font-medium hover:bg-green-200">🚚 GHTK</button>
-                <button onclick="whPushSingle(${o.id},'vtp',this)" class="bg-red-100 text-red-700 px-3 py-1 rounded text-xs font-medium hover:bg-red-200">🚚 VTP</button>
-                <button onclick="openGiaoTC([${o.id}])" class="bg-indigo-100 text-indigo-700 px-3 py-1 rounded text-xs font-medium hover:bg-indigo-200">🛵 Thủ công</button>
-                <button onclick="whPrintOne(${o.id})" class="bg-gray-100 text-gray-700 px-3 py-1 rounded text-xs font-medium hover:bg-gray-200">🖨️ In</button>
-                <button onclick="openChotDon(${o.id})" class="bg-blue-100 text-blue-700 px-3 py-1 rounded text-xs font-medium hover:bg-blue-200">✏️ Sửa</button>
-              </div>
-            </div>`}
-          ${o.ghi_chu?`<div class="text-xs text-gray-400 mt-1 italic">📝 ${esc(o.ghi_chu)}</div>`:''}
-        </div>
-      </div>
-    </div>`).join('');
+// Danh sách đơn kho: mỗi đơn 1 dòng, phân trang 10/20/50/100/500
+function renderWhOrders(page) {
+  if (page) whPage = page;
+  const all = whFiltered, size = pageSizeOf('wh'), tp = Math.max(1, Math.ceil(all.length / size));
+  if (whPage > tp) whPage = tp;
+  const start = (whPage - 1) * size, rows = all.slice(start, start + size);
+  const grid = document.getElementById('whOrderGrid');
+  document.getElementById('whPagination').innerHTML = pagerHtml(whPage, tp, 'renderWhOrders');
+  document.getElementById('whOrderCount').textContent = all.length ? `${start+1}–${start+rows.length} / ${all.length} đơn` : '';
+  document.getElementById('whSelectedInfo').textContent = '';
+  if (!rows.length) { grid.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-gray-400">Không có đơn nào</td></tr>'; return; }
+  const btn = 'px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap';
+  grid.innerHTML = rows.map(o => {
+    const vc = o.ma_van_don ? `
+        <div class="flex items-center gap-1 flex-wrap"><span class="badge badge-shipping">${esc(o.don_vi_vc)}</span><code class="text-xs font-mono text-blue-900 select-all">${esc(o.ma_van_don)}</code></div>
+        ${o.trang_thai_vc?`<div class="text-xs text-gray-500 mt-0.5">📋 ${esc(o.trang_thai_vc)}</div>`:''}
+        ${o.nguoi_giao?`<div class="text-xs text-gray-500">🛵 ${esc(o.nguoi_giao)}</div>`:''}
+        <div class="text-[10px] text-gray-400">MĐH: <code class="font-mono">${esc(o.ma_don_hang||'')}</code></div>`
+      : `${planLine(o)}
+        <div class="text-[10px] text-gray-400">MĐH: <code class="font-mono">${esc(o.ma_don_hang||'(tự sinh)')}</code>
+          <button onclick="whChangeOrderCode(${o.id})" class="text-blue-600 hover:underline">✏️ Đổi mã</button></div>`;
+    const act = o.ma_van_don ? `
+        ${o.don_vi_vc==='GHTK' && o.trang_thai==='Đang ship'?`<button onclick="whCancelGHTK(${o.id},this)" class="${btn} bg-red-100 text-red-700 hover:bg-red-200">❌ Huỷ đăng</button>`:''}
+        ${isTC(o) && o.trang_thai==='Đang ship'?`
+          <button onclick="whKetQuaTC(${o.id},'giao')" class="${btn} bg-green-600 text-white">✅ Đã giao</button>
+          <button onclick="whKetQuaTC(${o.id},'hoan')" class="${btn} bg-purple-100 text-purple-700">↩ Hoàn</button>
+          <button onclick="whKetQuaTC(${o.id},'huy')" class="${btn} bg-gray-100 text-gray-600">✖ Huỷ giao</button>`:''}
+        ${isTC(o)?'':`<button onclick="whSyncSingle(${o.id},this)" class="${btn} bg-yellow-100 text-yellow-700 hover:bg-yellow-200">🔄 TT</button>`}
+        <button onclick="whPrintOne(${o.id})" class="${btn} bg-gray-100 text-gray-700 hover:bg-gray-200">🖨️</button>`
+      : `
+        ${o.dvvc_chon?`<button onclick="whDangDon(${o.id},this)" class="${btn} bg-indigo-600 text-white font-semibold">🚚 Đăng đơn (${esc(DVVC_TEN[o.dvvc_chon]||o.dvvc_chon)})</button>`:''}
+        <button onclick="whPushSingle(${o.id},'ghtk',this)" class="${btn} bg-green-100 text-green-700 hover:bg-green-200">🚚 GHTK</button>
+        <button onclick="whPushSingle(${o.id},'vtp',this)" class="${btn} bg-red-100 text-red-700 hover:bg-red-200">🚚 VTP</button>
+        <button onclick="openGiaoTC([${o.id}])" class="${btn} bg-indigo-100 text-indigo-700 hover:bg-indigo-200">🛵 Thủ công</button>
+        <button onclick="whPrintOne(${o.id})" class="${btn} bg-gray-100 text-gray-700 hover:bg-gray-200">🖨️ In</button>
+        <button onclick="openChotDon(${o.id})" class="${btn} bg-blue-100 text-blue-700 hover:bg-blue-200">✏️ Sửa</button>`;
+    return `
+    <tr id="whCard-${o.id}" class="border-t align-top hover:bg-amber-50/40 ${whQuaHan(o)?'bg-red-50':''}">
+      <td class="p-2"><input type="checkbox" class="whChk mt-1" value="${o.id}" ${o.ma_van_don && !['Ship thành công','Hoàn thành công'].includes(o.trang_thai)?'disabled':''}></td>
+      <td class="p-2 whitespace-nowrap"><div class="font-bold text-gray-800">#${o.id}</div>${cnTag(o)}
+        <div class="mt-1"><span class="badge ${o.trang_thai==='Đã chốt'?'badge-confirmed':'badge-shipping'}">${o.trang_thai}</span></div>
+        <div class="text-[11px] text-gray-400 mt-1">${fmtDate(o.ngay_ve)}</div></td>
+      <td class="p-2" style="min-width:140px"><div class="font-medium">${esc(o.ten_kh)}</div><div class="text-xs text-gray-600 whitespace-nowrap">📞 ${esc(o.sdt)}</div></td>
+      <td class="p-2 text-xs text-gray-600" style="min-width:200px;max-width:300px">${esc(o.dia_chi_full||'')}
+        ${o.tinh&&!o.dia_chi_full?`<div class="text-gray-400">${[o.phuong,o.quan,o.tinh].filter(Boolean).map(esc).join(', ')}</div>`:''}</td>
+      <td class="p-2 text-xs" style="min-width:150px">${esc(o.san_pham||'SP')} <b>× ${o.so_luong||1}</b>
+        ${o.ghi_chu?`<div class="text-gray-400 italic mt-1">📝 ${esc(o.ghi_chu)}</div>`:''}</td>
+      <td class="p-2 text-right whitespace-nowrap font-medium">${fmt(codOf(o))}${Number(o.giam_gia)?`<div class="text-[11px] text-gray-500 font-normal">giảm ${fmt(o.giam_gia)}</div>`:''}</td>
+      <td class="p-2" style="min-width:190px">${vc}</td>
+      <td class="p-2" style="min-width:170px">${whOpsLine(o).replace('mt-2','')}</td>
+      <td class="p-2" style="min-width:180px"><div class="flex flex-wrap gap-1">${act}</div></td>
+    </tr>`;
+  }).join('');
 }
 
 // Dòng tác nghiệp kho: hạn gửi, đóng gói, đối soát, hàng hoàn
