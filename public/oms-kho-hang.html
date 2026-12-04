@@ -147,8 +147,11 @@
 
     <div class="card space-y-2 border-2 border-blue-200">
       <h3 class="font-semibold">① In tem trắng (dán trước, gán sản phẩm khi quét)</h3>
-      <p class="text-sm text-gray-600">In một xấp mã QR chưa gắn sản phẩm → dán lên các thùng → sang tab <b>📷 Kiểm kê</b>, đếm thùng nào
-        quét thùng đó, chọn sản phẩm + số lượng rồi Lưu.</p>
+      <p class="text-sm text-gray-600">In một xấp mã QR chưa có số lượng → dán lên các thùng → sang tab <b>📷 Kiểm kê</b>, đếm thùng nào
+        quét thùng đó, nhập số lượng (và chọn sản phẩm nếu tem chưa có) rồi Lưu.</p>
+      <label class="text-xs text-gray-500 block">Sản phẩm trong thùng (tuỳ chọn — chọn thì tem in sẵn tên, lúc quét chỉ nhập số lượng)</label>
+      <input id="trangFind" class="w-full" placeholder="Tìm sản phẩm…" autocomplete="off">
+      <select id="trangSp" class="w-full"></select>
       <div class="flex gap-2 items-end">
         <label class="text-xs text-gray-500 flex-1">Số tem<input id="trangN" type="number" inputmode="numeric" min="1" max="1000" value="50" class="w-full mt-1"></label>
         <button id="trangIn" class="btn bg-blue-600 text-white">🖨️ In tem trắng</button>
@@ -274,7 +277,7 @@ async function init() {
   KHO = INIT.kho.some(k => k.id === saved) ? saved : (INIT.kho[0]?.id || 0);
   $('khoSel').value = KHO;
   $('khoSel').onchange = () => { KHO = Number($('khoSel').value); localStorage.omsKhoHang = KHO; refreshTab(); };
-  fillSp('');
+  fillSp(''); fillTrangSp('');
   $('temKho').value = localStorage.omsTemKho || '100x150';
   const ma = new URLSearchParams(location.search).get('thung');
   if (ma) showTra(ma);
@@ -437,16 +440,23 @@ $('scanInput').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $
 // ---- Gán tem trắng: SP + số lượng. Nhớ thùng trước để dãy thùng giống nhau chỉ cần bấm 1 nút ----
 let LAST_GAN = null;
 try { LAST_GAN = JSON.parse(localStorage.omsLastGan || 'null'); } catch {}
+let SO_THEO_SP = {};
+try { SO_THEO_SP = JSON.parse(localStorage.omsSoTheoSp || '{}'); } catch {}
 function openGan(t, pre) {
-  const last = LAST_GAN && INIT.sp.some(s => s.id === LAST_GAN.product_id) ? LAST_GAN : null;
-  const spId = pre?.product_id || last?.product_id || '', so = pre?.so_luong || last?.so_luong || '';
-  modal(`<div class="flex justify-between items-start"><div><div class="text-xs text-gray-500">${pre ? 'Sửa thùng vừa gán' : 'Gán tem trắng'}</div>
+  // Tem in sẵn SP: chỉ cần nhập số (gợi ý số lần trước của SP đó); tem không SP: gợi ý "giống thùng trước"
+  const temSp = !pre && t.product_id && INIT.sp.some(s => s.id === t.product_id) ? t.product_id : 0;
+  let last = LAST_GAN && INIT.sp.some(s => s.id === LAST_GAN.product_id) ? LAST_GAN : null;
+  if (temSp) last = SO_THEO_SP[temSp] ? { product_id: temSp, so_luong: SO_THEO_SP[temSp] } : null;
+  const spId = pre?.product_id || temSp || last?.product_id || '', so = pre?.so_luong || last?.so_luong || '';
+  modal(`<div class="flex justify-between items-start"><div><div class="text-xs text-gray-500">${pre ? 'Sửa thùng vừa gán' : temSp ? 'Nhập số lượng' : 'Gán tem trắng'}</div>
       <div class="font-mono text-2xl font-bold">${t.ma}</div></div>
       <button onclick="closeModal();PHIEN&&loadPhien(PHIEN.id)" class="text-2xl leading-none text-gray-400">×</button></div>
-    ${last && !pre ? `<button id="ganSame" class="btn bg-emerald-600 text-white w-full mt-2 text-left">⚡ Giống thùng trước: ${esc(spName(last.product_id))} · <b>${nf(last.so_luong)}</b></button>
+    ${last && !pre ? `<button id="ganSame" class="btn bg-emerald-600 text-white w-full mt-2 text-left">⚡ ${temSp ? 'Như lần trước' : 'Giống thùng trước'}: ${esc(spName(last.product_id))} · <b>${nf(last.so_luong)}</b></button>
       <div class="text-center text-xs text-gray-400 my-1">hoặc</div>` : ''}
-    <input id="ganFind" class="w-full mt-1" placeholder="Tìm sản phẩm…" autocomplete="off">
-    <select id="ganSp" class="w-full mt-1" size="5"></select>
+    ${temSp ? `<div class="mt-2 p-2 rounded bg-gray-50"><div class="font-semibold">${esc(spName(temSp))}</div>
+      <button class="text-xs text-blue-600" onclick="this.parentNode.classList.add('hidden');document.getElementById('ganPick').classList.remove('hidden')">Đổi sản phẩm</button></div>` : ''}
+    <div id="ganPick" class="${temSp ? 'hidden' : ''}"><input id="ganFind" class="w-full mt-1" placeholder="Tìm sản phẩm…" autocomplete="off">
+    <select id="ganSp" class="w-full mt-1" size="5"></select></div>
     <label class="text-sm block mt-2">Số lượng trong thùng</label>
     <div class="flex gap-2 mt-1 items-center"><button class="btn bg-gray-200 text-xl w-14" onclick="gStep(-1)">−</button>
       <input id="ganSo" type="number" inputmode="numeric" class="flex-1 text-center text-2xl font-bold" value="${so}">
@@ -467,6 +477,7 @@ function openGan(t, pre) {
     try {
       await api(`/oms/api/kho-hang/kiem-ke/${PHIEN.id}/gan`, { method: 'POST', body: { ma: t.ma, product_id: pid, so_luong: sl } });
       LAST_GAN = { product_id: pid, so_luong: sl }; localStorage.omsLastGan = JSON.stringify(LAST_GAN);
+      SO_THEO_SP[pid] = sl; localStorage.omsSoTheoSp = JSON.stringify(SO_THEO_SP);
       $('lastScan').className = 'rounded-lg p-3 text-sm bg-green-50 flash-ok';
       $('lastScan').innerHTML = `<span class="font-mono font-bold">${t.ma}</span> ✔ ${esc(spName(pid))} · <b class="text-lg">${nf(sl)}</b>`;
       beep(true); closeModal(); loadPhien(PHIEN.id);
@@ -590,13 +601,20 @@ $('temTao').onclick = async () => {
   } catch (e) { $('temMsg').innerHTML = `<span class="text-red-600">${esc(e.message)}</span>`; }
   finally { $('temTao').disabled = false; }
 };
+function fillTrangSp(q) {
+  const k = noDau(q), cur = $('trangSp').value;
+  const list = INIT.sp.filter(s => !k || noDau(s.ten_sp + ' ' + s.ma_sp).includes(k));
+  $('trangSp').innerHTML = (k ? '' : '<option value="">— Không chọn (gán khi quét) —</option>') + list.map(s => `<option value="${s.id}">${esc(s.ten_sp)}${s.ma_sp ? ' · ' + esc(s.ma_sp) : ''}</option>`).join('');
+  if (list.some(s => String(s.id) === cur)) $('trangSp').value = cur;
+}
+$('trangFind').oninput = e => fillTrangSp(e.target.value);
 $('trangIn').onclick = async () => {
-  const n = Number($('trangN').value);
+  const n = Number($('trangN').value), pid = Number($('trangSp').value) || 0;
   if (!(n > 0)) return alert('Nhập số tem');
-  if (!confirm(`In ${n} tem trắng cho ${INIT.kho.find(k => k.id === KHO)?.ten_kho || 'kho này'}?`)) return;
+  if (!confirm(`In ${n} tem trắng${pid ? ' — ' + spName(pid) : ''} cho ${INIT.kho.find(k => k.id === KHO)?.ten_kho || 'kho này'}?`)) return;
   $('trangIn').disabled = true;
   try {
-    const j = await api('/oms/api/kho-hang/thung/trang', { method: 'POST', body: { kho_id: KHO, so_tem: n } });
+    const j = await api('/oms/api/kho-hang/thung/trang', { method: 'POST', body: { kho_id: KHO, so_tem: n, product_id: pid || undefined } });
     $('trangMsg').innerHTML = `<span class="text-green-700">Đã tạo ${j.thung.length} tem: ${j.thung[0].ma}${j.thung.length > 1 ? '–' + j.thung.at(-1).ma : ''}</span>`;
     printTem(j.thung);
     loadThung();
@@ -614,15 +632,18 @@ function qrSvg(text, sizeMm) {
 }
 const qrText = ma => `${location.origin}/oms-kho-hang.html?thung=${ma}`;
 function temHtml(t, i, n, W, H) {
-  if (t.trang_thai === 'trong') { // tem trắng: QR + mã + dòng kẻ để ghi tay
+  if (t.trang_thai === 'trong') { // tem trắng: QR + mã + (tên SP chọn sẵn) + dòng kẻ để ghi tay
+    const ten = t.product_id ? esc(t.ten_sp || spName(t.product_id)) : '';
     if (H <= 40) return `<div class="tem" style="width:${W}mm;height:${H}mm;padding:2mm;display:flex;gap:2mm;align-items:center">
-      ${qrSvg(qrText(t.ma), H - 4)}<div style="font-family:monospace;font-weight:800;font-size:4.5mm">${t.ma}</div></div>`;
-    const qs = Math.min(W - 14, H * 0.6), big = W >= 90 ? 1 : 0.75;
-    return `<div class="tem" style="width:${W}mm;height:${H}mm;padding:6mm;display:flex;flex-direction:column;align-items:center">
+      ${qrSvg(qrText(t.ma), H - 4)}<div style="flex:1;min-width:0">${ten ? `<div style="font-weight:700;font-size:2.6mm;line-height:1.15;max-height:9mm;overflow:hidden">${ten}</div>` : ''}
+      <div style="font-family:monospace;font-weight:800;font-size:4.2mm">${t.ma}</div>${ten ? '<div style="font-size:2.6mm;margin-top:1mm">SL: ______</div>' : ''}</div></div>`;
+    const qs = Math.min(W - 14, H * (ten ? 0.5 : 0.6)), big = W >= 90 ? 1 : 0.75;
+    return `<div class="tem" style="width:${W}mm;height:${H}mm;padding:6mm;display:flex;flex-direction:column;align-items:center;text-align:center">
+      ${ten ? `<div style="font-size:${6 * big}mm;font-weight:800;line-height:1.15;max-height:${21 * big}mm;overflow:hidden;width:100%">${ten}</div>` : ''}
       <div style="margin-top:2mm">${qrSvg(qrText(t.ma), qs)}</div>
       <div style="font-family:monospace;font-size:${10 * big}mm;font-weight:800;letter-spacing:1mm;margin-top:2mm">${t.ma}</div>
-      <div style="width:100%;font-size:${4.5 * big}mm;margin-top:auto;line-height:2.2">
-        <div style="border-bottom:.3mm solid #000">SP:</div><div style="border-bottom:.3mm solid #000">SL:</div></div></div>`;
+      <div style="width:100%;font-size:${4.5 * big}mm;margin-top:auto;line-height:2.2;text-align:left">
+        ${ten ? '' : '<div style="border-bottom:.3mm solid #000">SP:</div>'}<div style="border-bottom:.3mm solid #000">SL:</div></div></div>`;
   }
   const lot = [t.lo && 'Lô: ' + esc(t.lo), 'Nhập: ' + fmtDay(t.tao_at)].filter(Boolean).join(' · ');
   const thu = n > 1 ? `Thùng ${i + 1}/${n}` : '';

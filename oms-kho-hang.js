@@ -98,6 +98,8 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
       nguoi VARCHAR(120) NOT NULL DEFAULT '', at VARCHAR(19) NOT NULL,
       UNIQUE KEY uq_thung (phien_id, thung_id), INDEX idx_phien (phien_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // SP chọn sẵn lúc in tem trắng (người dùng yêu cầu 4/12/2026): quét chỉ cần nhập số; xoá dòng / huỷ phiên thì trả về SP này
+    try { await db('ALTER TABLE oms_thung ADD COLUMN sp_tem INT NOT NULL DEFAULT 0'); } catch (e) {}
   }
 
   // Kho tài khoản được dùng: sale / kho theo chi nhánh được xem (+ kho dùng chung 0), admin mọi kho
@@ -184,18 +186,24 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
     res.json({ ok: true, thung: rows.map(thungOut) });
   }));
 
-  // Tem trắng: n mã chưa gắn SP, dán trước rồi gán khi quét kiểm kê. kho_id = kho sẽ dán (gán sẽ đặt lại theo kho của phiên)
+  // Tem trắng: n mã chưa có số lượng (SP chọn sẵn hoặc không), dán trước rồi gán khi quét kiểm kê. kho_id = kho sẽ dán (gán sẽ đặt lại theo kho của phiên)
   app.post('/oms/api/kho-hang/thung/trang', kho, jsonParser, wrap(async (req, res) => {
     const k = await khoOk(req, req.body?.kho_id);
     if (!k) return bad(res, 'Chưa chọn kho (hoặc kho thuộc chi nhánh khác)');
     const n = intOf(req.body?.so_tem);
     if (!(n > 0 && n <= 1000)) return bad(res, 'Số tem phải từ 1 đến 1.000');
+    let sp = 0;
+    if (req.body?.product_id) {
+      const [r] = await db('SELECT id FROM oms_products WHERE id=?', [intOf(req.body.product_id)]);
+      if (!r) return bad(res, 'Không thấy sản phẩm');
+      sp = r.id;
+    }
     const at = utcStr(), ai = nguoi(req);
     const ids = await giaoDich(async conn => {
       const out = [];
       for (let i = 0; i < n; i++) {
-        const [r] = await conn.query(`INSERT INTO oms_thung (product_id, kho_id, so_luong, con_lai, trang_thai, nguoi_tao, tao_at)
-          VALUES (0, ?, 0, 0, 'trong', ?, ?)`, [k.id, ai, at]);
+        const [r] = await conn.query(`INSERT INTO oms_thung (product_id, sp_tem, kho_id, so_luong, con_lai, trang_thai, nguoi_tao, tao_at)
+          VALUES (?, ?, ?, 0, 0, 'trong', ?, ?)`, [sp, sp, k.id, ai, at]);
         out.push(r.insertId);
       }
       return out;
@@ -406,7 +414,7 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
     const [d] = await db('SELECT thung_id FROM oms_kiem_ke_dong WHERE id=? AND phien_id=?', [Number(req.params.dong), ph.id]);
     await db('DELETE FROM oms_kiem_ke_dong WHERE id=? AND phien_id=?', [Number(req.params.dong), ph.id]);
     // Thùng vừa gán trong phiên này → về tem trắng (quét lại để gán đúng)
-    if (d?.thung_id) await db(`UPDATE oms_thung SET product_id=0, so_luong=0, con_lai=0, trang_thai='trong', gan_phien=0
+    if (d?.thung_id) await db(`UPDATE oms_thung SET product_id=sp_tem, so_luong=0, con_lai=0, trang_thai='trong', gan_phien=0
       WHERE id=? AND gan_phien=? AND kiem_at IS NULL`, [d.thung_id, ph.id]);
     res.json({ ok: true });
   }));
@@ -415,7 +423,7 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
     const ph = await phienOk(req, req.params.id);
     if (!ph) return bad(res, 'Không thấy phiên kiểm kê', 404);
     const r = await db("UPDATE oms_kiem_ke SET trang_thai='huy', nguoi_chot=?, chot_at=? WHERE id=? AND trang_thai='dang'", [nguoi(req), utcStr(), ph.id]);
-    if (r.affectedRows) await db(`UPDATE oms_thung SET product_id=0, so_luong=0, con_lai=0, trang_thai='trong', gan_phien=0
+    if (r.affectedRows) await db(`UPDATE oms_thung SET product_id=sp_tem, so_luong=0, con_lai=0, trang_thai='trong', gan_phien=0
       WHERE gan_phien=? AND kiem_at IS NULL`, [ph.id]);
     res.json({ ok: true });
   }));
