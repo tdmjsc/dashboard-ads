@@ -754,6 +754,10 @@
       <div><label class="text-xs text-gray-500">Tên người gửi</label><input type="text" id="cfg_vtp_sender_name" class="w-full text-sm"></div>
       <div><label class="text-xs text-gray-500">Địa chỉ người gửi</label><input type="text" id="cfg_vtp_sender_address" class="w-full text-sm"></div>
       <div><label class="text-xs text-gray-500">SĐT người gửi</label><input type="text" id="cfg_vtp_sender_phone" class="w-full text-sm"></div>
+      <div><label class="text-xs text-gray-500">Phương thức giao hàng (mặc định)</label>
+        <div class="flex gap-2"><select id="cfg_vtp_service" class="flex-1 text-sm"></select>
+        <button type="button" onclick="vtpFillSelect(document.getElementById('cfg_vtp_service'), 0, document.getElementById('cfg_vtp_service').value, 'Chưa chọn', true)" class="bg-gray-100 px-2 rounded text-xs whitespace-nowrap" title="Đọc danh sách dịch vụ của tài khoản ViettelPost (lưu tài khoản trước)">↻ Tải từ VTP</button></div>
+        <p id="cfg_vtp_serviceNote" class="text-[11px] text-gray-400 mt-1"></p></div>
     </div>
     <!-- Webhook: ViettelPost tự gửi trạng thái đơn về OMS (hãng không có API tra trạng thái) -->
     <div class="border rounded-lg p-3 mt-3 bg-gray-50">
@@ -973,6 +977,10 @@
       <div><label class="text-xs text-gray-500">Tên người gửi</label><input type="text" id="whVtpSenderName" class="w-full text-sm"></div>
       <div><label class="text-xs text-gray-500">Địa chỉ người gửi</label><input type="text" id="whVtpSenderAddress" class="w-full text-sm"></div>
       <div><label class="text-xs text-gray-500">SĐT người gửi</label><input type="text" id="whVtpSenderPhone" class="w-full text-sm"></div>
+      <div><label class="text-xs text-gray-500">Phương thức giao hàng (mặc định)</label>
+        <div class="flex gap-2"><select id="whVtpService" class="flex-1 text-sm"></select>
+        <button type="button" onclick="vtpFillSelect(document.getElementById('whVtpService'), Number(document.getElementById('whEditId').value)||0, document.getElementById('whVtpService').value, 'Chưa chọn', true)" class="bg-gray-100 px-2 rounded text-xs whitespace-nowrap" title="Đọc danh sách dịch vụ của tài khoản ViettelPost (lưu tài khoản trước)">↻ Tải từ VTP</button></div>
+        <p id="whVtpServiceNote" class="text-[11px] text-gray-400 mt-1"></p></div>
     </div>
     <div class="flex gap-3 mt-5">
       <button onclick="submitWarehouse()" class="flex-1 bg-green-600 text-white py-2 rounded-lg font-medium">💾 Lưu kho</button>
@@ -1079,6 +1087,8 @@
             <option value="ship_ngoai">Ship ngoài (shipper riêng, xe nhà…)</option>
             <option value="khach_lay">Khách đến lấy tại cửa hàng</option>
           </select></div>
+        <div class="cd-vtp hidden"><label class="text-xs text-gray-500">Phương thức giao hàng</label>
+          <select id="cdVtpDv" class="w-full text-sm"></select></div>
         <div class="cd-ghtk"><label class="text-xs text-gray-500">Phương thức giao hàng</label>
           <select id="cdPtGiao" class="w-full text-sm"><option value="road">Giao thường</option><option value="fly">Giao nhanh (bay)</option></select></div>
         <div class="cd-tc-ship hidden"><label class="text-xs text-gray-500">Người giao / SĐT shipper</label>
@@ -1167,6 +1177,7 @@
         <div><label class="text-xs text-gray-500">Phương thức (GHTK)</label><select id="bePt" class="w-full text-sm"><option value="">— Giữ nguyên —</option><option value="road">Giao thường</option><option value="fly">Giao nhanh (bay)</option></select></div>
         <div><label class="text-xs text-gray-500">Thời gian lấy hàng</label><select id="beCa" class="w-full text-sm"><option value="">— Giữ nguyên —</option><option value="0">Mặc định</option><option value="1">Ca sáng</option><option value="2">Ca chiều</option><option value="3">Ca tối</option></select></div>
       </div>
+      <div id="beVtpWrap" class="hidden"><label class="text-xs text-gray-500">Phương thức giao hàng (ViettelPost)</label><select id="beVtpDv" class="w-full text-sm"></select></div>
       <div id="beBhWrap" class="hidden"><label class="text-xs text-gray-500">Bảo hiểm (khai giá)</label><select id="beBh" class="w-full text-sm"><option value="">— Giữ nguyên —</option><option value="1">Khai giá = tổng tiền đơn</option><option value="0">Không bảo hiểm</option></select></div>
       <div id="beNguoiWrap" class="hidden"><label class="text-xs text-gray-500">Người giao / SĐT shipper</label><input type="text" id="beNguoi" class="w-full text-sm" placeholder="Để trống = giữ nguyên"></div>
       <div><label class="text-xs text-gray-500">Trạng thái đơn</label>
@@ -2163,6 +2174,7 @@ async function openChotDon(id){
   document.getElementById('cdCaLay').value = String(Number(o.ca_lay_hang)||0);
   document.getElementById('cdNhan').value = o.nhan_dh || '';
   document.getElementById('cdNguoiGiao').value = o.nguoi_giao || '';
+  { const sel = document.getElementById('cdVtpDv'); sel.dataset.want = o.vtp_dich_vu || ''; sel.dataset.khoId = ''; }
   cdShipRefresh();
   fetch(API+'/kho/nguoi-giao').then(r=>r.ok?r.json():[]).then(l=>{ document.getElementById('tcNguoiList').innerHTML = l.map(n=>`<option value="${esc(n)}">`).join(''); }).catch(()=>{});
 
@@ -2183,12 +2195,18 @@ function cdShipRefresh(){
   const dv = document.getElementById('cdDvvc').value, hinh = document.getElementById('cdHinhThuc').value;
   const w = allWarehouses.find(x => String(x.id) === document.getElementById('cdKho').value);
   const show = (sel, on) => document.querySelectorAll('#chotDonModal ' + sel).forEach(el => el.classList.toggle('hidden', !on));
-  show('.cd-api', dv !== 'thu_cong'); show('.cd-ghtk', dv === 'ghtk');
+  show('.cd-api', dv !== 'thu_cong'); show('.cd-ghtk', dv === 'ghtk'); show('.cd-vtp', dv === 'vtp');
   show('.cd-tc', dv === 'thu_cong'); show('.cd-tc-ship', dv === 'thu_cong' && hinh === 'ship_ngoai');
   document.getElementById('cdPickAddr').value = w ? (dv === 'vtp' ? (w.vtp_sender_address || w.dia_chi) : (w.ghtk_pick_address || w.dia_chi)) || '' : '';
   document.getElementById('cdTaiKhoan').value = dv === 'ghtk'
     ? (w ? (w.ghtk_token ? `GHTK ${w.ten_kho}` : `Kho "${w.ten_kho}" chưa có token GHTK`) : 'GHTK (cấu hình chung)')
-    : dv === 'vtp' ? 'ViettelPost (cấu hình chung)' : '';
+    : dv === 'vtp' ? (w && w.vtp_username ? `ViettelPost ${w.vtp_username} (kho ${w.ten_kho})` : 'ViettelPost (cấu hình chung)') : '';
+  if (dv === 'vtp') {
+    const sel = document.getElementById('cdVtpDv'), khoId = w && w.vtp_username ? w.id : 0;
+    const cur = sel.dataset.khoId === String(khoId) ? sel.value : (sel.dataset.want || '');
+    sel.dataset.khoId = String(khoId);
+    vtpFillSelect(sel, khoId, cur, 'Theo mặc định của kho' + (w && w.vtp_service ? ` (${w.vtp_service})` : vtpCfgDefault ? ` (${vtpCfgDefault})` : ''));
+  }
 }
 function cdShipPlan(){
   const dv = document.getElementById('cdDvvc').value;
@@ -2199,6 +2217,7 @@ function cdShipPlan(){
     ca_lay_hang: parseInt(document.getElementById('cdCaLay').value) || 0,
     nhan_dh: document.getElementById('cdNhan').value,
     nguoi_giao: document.getElementById('cdNguoiGiao').value,
+    vtp_dich_vu: dv === 'vtp' ? (document.getElementById('cdVtpDv').options.length ? document.getElementById('cdVtpDv').value : (document.getElementById('cdVtpDv').dataset.want || '')) : '',
   };
 }
 function cdSelectProduct(){
@@ -2581,6 +2600,7 @@ function planLine(o){
   if (!o.dvvc_chon) return '';
   const p = [DVVC_TEN[o.dvvc_chon]||o.dvvc_chon];
   if (o.dvvc_chon==='ghtk') { p.push(o.pt_giao==='fly'?'Giao nhanh':'Giao thường'); if (Number(o.ca_lay_hang)) p.push(['','Ca sáng','Ca chiều','Ca tối'][o.ca_lay_hang]); }
+  if (o.dvvc_chon==='vtp') p.push(o.vtp_dich_vu ? vtpName(o.vtp_dich_vu) : 'dịch vụ theo kho');
   if (['ghtk','vtp'].includes(o.dvvc_chon) && Number(o.bao_hiem)===0) p.push('không bảo hiểm');
   if (o.dvvc_chon==='ship_ngoai' && o.nguoi_giao) p.push(o.nguoi_giao);
   return `<div class="text-xs text-indigo-700 bg-indigo-50 rounded-lg px-2 py-1 mb-2">🚚 Dự kiến: ${esc(p.join(' · '))}${o.nhan_dh?` <span class="ml-1 px-1.5 rounded bg-white text-indigo-600">🏷 ${esc(o.nhan_dh)}</span>`:''}</div>`;
@@ -2617,6 +2637,30 @@ async function whBulkDangDon(){
   loadWhView();
 }
 
+// ---- ViettelPost: phương thức giao hàng (ORDER_SERVICE) đọc từ tài khoản VTP của kho, lỗi thì dùng danh sách dự phòng ----
+const vtpSvcCache = {}; let vtpCfgDefault = '';
+const VTP_NAME = {};
+function vtpName(code){ return VTP_NAME[code] ? `${code} - ${VTP_NAME[code]}` : code; }
+async function vtpServices(khoId, force){
+  if (!force && vtpSvcCache[khoId]) return vtpSvcCache[khoId];
+  const d = await fetch(API+'/vtp/services?kho_id='+(khoId||0)).then(r=>r.ok?r.json():null).catch(()=>null)
+    || { services: [], loi: 'Không đọc được' };
+  (d.services||[]).forEach(x=>{ if(x.name) VTP_NAME[x.code]=x.name; });
+  return vtpSvcCache[khoId] = d;
+}
+// first = chữ của lựa chọn rỗng; withKho = thêm lựa chọn "__kho" (về mặc định của kho) cho sửa hàng loạt
+async function vtpFillSelect(sel, khoId, cur, first, force, withKho){
+  if (!sel) return;
+  const d = await vtpServices(khoId||0, force);
+  const list = [...(d.services||[])];
+  if (cur && cur!=='__kho' && !list.some(x=>x.code===cur)) list.unshift({code:cur, name:VTP_NAME[cur]||''});
+  sel.innerHTML = `<option value="">${esc(first||'')}</option>` + (withKho?'<option value="__kho">Theo mặc định của kho</option>':'')
+    + list.map(x=>`<option value="${esc(x.code)}">${esc(x.code)}${x.name?' - '+esc(x.name):''}</option>`).join('');
+  sel.value = cur || '';
+  const note = document.getElementById(sel.id+'Note');
+  if (note) note.textContent = d.tu_vtp ? `Danh sách của ${d.tai_khoan||'tài khoản VTP'}` : `Danh sách mẫu (chưa đọc được từ ViettelPost${d.loi?': '+d.loi:''})`;
+}
+
 // ---- Sửa hàng loạt: kho, đơn vị giao hàng, trạng thái (như Sandbox "Cập nhật nhiều đơn") ----
 let beIds = [], beDone = false;
 async function openBulkEdit(ids){
@@ -2637,6 +2681,8 @@ function beToggle(){
   const v=document.getElementById('beDvvc').value;
   document.getElementById('beGhtkWrap').classList.toggle('hidden', v!=='ghtk');
   document.getElementById('beBhWrap').classList.toggle('hidden', !['ghtk','vtp'].includes(v));
+  document.getElementById('beVtpWrap').classList.toggle('hidden', v!=='vtp');
+  if (v==='vtp') { const k=allWarehouses.find(w=>String(w.id)===document.getElementById('beKho').value); vtpFillSelect(document.getElementById('beVtpDv'), k&&k.vtp_username?k.id:0, document.getElementById('beVtpDv').value, '— Giữ nguyên —', false, true); }
   document.getElementById('beNguoiWrap').classList.toggle('hidden', v!=='ship_ngoai');
 }
 async function submitBulkEdit(){
@@ -2648,6 +2694,7 @@ async function submitBulkEdit(){
     body.dvvc_chon=dv; moTa.push('Đơn vị giao → '+document.getElementById('beDvvc').selectedOptions[0].text);
     if (dv==='ghtk' && g('bePt')) { body.pt_giao=g('bePt'); moTa.push('Phương thức → '+document.getElementById('bePt').selectedOptions[0].text); }
     if (dv==='ghtk' && g('beCa')!=='') { body.ca_lay_hang=Number(g('beCa')); moTa.push('Lấy hàng → '+document.getElementById('beCa').selectedOptions[0].text); }
+    if (dv==='vtp' && g('beVtpDv')) { body.vtp_dich_vu = g('beVtpDv')==='__kho' ? '' : g('beVtpDv'); moTa.push('Phương thức VTP → '+document.getElementById('beVtpDv').selectedOptions[0].text); }
     if (['ghtk','vtp'].includes(dv) && g('beBh')!=='') { body.bao_hiem=g('beBh')==='1'; moTa.push('Bảo hiểm → '+document.getElementById('beBh').selectedOptions[0].text); }
     if (dv==='ship_ngoai' && g('beNguoi').trim()) { body.nguoi_giao=g('beNguoi').trim(); moTa.push('Người giao → '+body.nguoi_giao); }
   }
@@ -3149,11 +3196,13 @@ async function loadConfig(){
   const r=await fetch(API+'/config'); if(!r.ok)return; const cfg=await r.json();
   ['ghtk_token','ghtk_shop_name','ghtk_pick_tel','ghtk_pick_address','ghtk_pick_province','ghtk_pick_district',
    'vtp_username','vtp_password','vtp_sender_name','vtp_sender_address','vtp_sender_phone','thu_hoi_phut','han_gui_gio'].forEach(f=>{const el=document.getElementById('cfg_'+f);if(el&&cfg[f])el.value=cfg[f];});
+  vtpCfgDefault = cfg.vtp_service||'';
+  vtpFillSelect(document.getElementById('cfg_vtp_service'), 0, cfg.vtp_service||'', 'Chưa chọn');
 }
 async function saveConfig(){
   const body={};
   ['ghtk_token','ghtk_shop_name','ghtk_pick_tel','ghtk_pick_address','ghtk_pick_province','ghtk_pick_district',
-   'vtp_username','vtp_password','vtp_sender_name','vtp_sender_address','vtp_sender_phone','thu_hoi_phut','han_gui_gio'].forEach(f=>{const el=document.getElementById('cfg_'+f);if(el)body[f]=el.value;});
+   'vtp_username','vtp_password','vtp_sender_name','vtp_sender_address','vtp_sender_phone','vtp_service','thu_hoi_phut','han_gui_gio'].forEach(f=>{const el=document.getElementById('cfg_'+f);if(el)body[f]=el.value;});
   const r=await fetch(API+'/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if((await r.json()).ok) alert('✅ Đã lưu');
 }
@@ -3529,6 +3578,7 @@ function openAddWarehouse(){
   document.getElementById('whModalTitle').textContent='Thêm kho mới';
   document.getElementById('whEditId').value='';
   ['whTenKho','whDiaChi','whSdt','whTinh','whQuan','whGhtkToken','whGhtkPickName','whGhtkPickTel','whGhtkPickAddress','whGhtkPickProvince','whGhtkPickDistrict','whVtpUsername','whVtpPassword','whVtpSenderName','whVtpSenderAddress','whVtpSenderPhone'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  vtpFillSelect(document.getElementById('whVtpService'), 0, '', 'Chưa chọn');
   document.getElementById('whCN').value='0';
   document.getElementById('warehouseModal').classList.remove('hidden');
 }
@@ -3554,6 +3604,7 @@ function editWarehouse(id){
   document.getElementById('whVtpSenderName').value=w.vtp_sender_name||'';
   document.getElementById('whVtpSenderAddress').value=w.vtp_sender_address||'';
   document.getElementById('whVtpSenderPhone').value=w.vtp_sender_phone||'';
+  vtpFillSelect(document.getElementById('whVtpService'), w.vtp_username ? w.id : 0, w.vtp_service||'', 'Chưa chọn');
   document.getElementById('warehouseModal').classList.remove('hidden');
 }
 
@@ -3577,6 +3628,7 @@ async function submitWarehouse(){
     vtp_sender_name:document.getElementById('whVtpSenderName').value,
     vtp_sender_address:document.getElementById('whVtpSenderAddress').value,
     vtp_sender_phone:document.getElementById('whVtpSenderPhone').value,
+    vtp_service:document.getElementById('whVtpService').value,
   };
   const url = editId ? API+'/warehouses/'+editId : API+'/warehouses';
   const method = editId ? 'PUT' : 'POST';

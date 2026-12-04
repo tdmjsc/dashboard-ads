@@ -281,6 +281,7 @@ async function ensureTablesNow(pool) {
     "bao_hiem TINYINT DEFAULT 1",            // 1 = gửi value = tổng tiền (khai giá như trước), 0 = value 0
     "ca_lay_hang TINYINT DEFAULT 0",         // GHTK pick_work_shift: 0 mặc định, 1 sáng, 2 chiều, 3 tối
     "nhan_dh VARCHAR(120) DEFAULT ''",
+    "vtp_dich_vu VARCHAR(20) DEFAULT ''",    // ViettelPost ORDER_SERVICE của đơn ('' = theo mặc định của kho / cấu hình chung)
     // ---- Webhook ViettelPost (/oms/vtp/webhook): mã ORDER_STATUS + thời điểm của bản tin mới nhất đã áp dụng ----
     "vtp_status INT DEFAULT 0",
     "vtp_status_at DATETIME NULL",       // nhãn đơn hàng (nội bộ, hiện trên thẻ kho)         // 3 = Tỉnh/Quận/Phường (cũ), 2 = Tỉnh/Phường (sau sáp nhập 7/2025, quan trống)
@@ -423,6 +424,8 @@ async function ensureTablesNow(pool) {
     try { await pool.query(`ALTER TABLE ${t} ADD COLUMN chi_nhanh_id INT NOT NULL DEFAULT 1`); } catch(e) {}
   }
   try { await pool.query('ALTER TABLE oms_warehouses ADD COLUMN chi_nhanh_id INT NOT NULL DEFAULT 0'); } catch(e) {}
+  // Phương thức giao hàng ViettelPost mặc định của kho (ORDER_SERVICE: VCN, VTBK, VSL7…), như "Cập nhật tài khoản" của Sandbox
+  try { await pool.query("ALTER TABLE oms_warehouses ADD COLUMN vtp_service VARCHAR(20) NOT NULL DEFAULT ''"); } catch(e) {}
   // Quyền xem đơn của sale / kho: '' = chỉ chi nhánh chính (chi_nhanh_id), '*' = mọi chi nhánh, '2,3' = thêm các chi nhánh này
   try { await pool.query("ALTER TABLE oms_users ADD COLUMN xem_chi_nhanh VARCHAR(100) NOT NULL DEFAULT ''"); } catch(e) {}
   // Hoá đơn MISA theo chi nhánh: tài khoản meInvoice của hộ, ký hiệu, thuế suất, tự xuất khi giao thành công
@@ -1476,9 +1479,9 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   }));
 
   // ===================== CẬP NHẬT ĐƠN =====================
-  const SHIP_PLAN = ['dvvc_chon', 'pt_giao', 'bao_hiem', 'ca_lay_hang', 'nhan_dh', 'nguoi_giao'];
+  const SHIP_PLAN = ['dvvc_chon', 'pt_giao', 'bao_hiem', 'ca_lay_hang', 'nhan_dh', 'nguoi_giao', 'vtp_dich_vu'];
   const DVVC_TEN = { ghtk: 'GHTK', vtp: 'ViettelPost', ship_ngoai: 'Ship ngoài', khach_lay: 'Khách đến lấy' };
-  const INFO_FIELDS = { dvvc_chon: 'ĐVVC dự kiến', pt_giao: 'phương thức giao', bao_hiem: 'bảo hiểm', ca_lay_hang: 'ca lấy hàng', nhan_dh: 'nhãn đơn', nguoi_giao: 'người giao', ten_kh: 'tên KH', sdt: 'SĐT', dia_chi_full: 'địa chỉ', san_pham: 'SP', so_luong: 'SL', gia_ban: 'giá',
+  const INFO_FIELDS = { dvvc_chon: 'ĐVVC dự kiến', pt_giao: 'phương thức giao', vtp_dich_vu: 'dịch vụ VTP', bao_hiem: 'bảo hiểm', ca_lay_hang: 'ca lấy hàng', nhan_dh: 'nhãn đơn', nguoi_giao: 'người giao', ten_kh: 'tên KH', sdt: 'SĐT', dia_chi_full: 'địa chỉ', san_pham: 'SP', so_luong: 'SL', gia_ban: 'giá',
     tong_tien: 'tổng tiền', giam_gia: 'giảm giá', phi_ship: 'phí ship', dat_coc: 'đặt cọc', kho_id: 'kho', nv_marketing: 'NV MKT',
     don_vi_vc: 'ĐVVC', ma_van_don: 'mã vận đơn', trang_thai_vc: 'TT vận chuyển', da_thanh_toan: 'đã thanh toán' };
   const same = (a, b) => String(a ?? '') === String(b ?? '');
@@ -1515,6 +1518,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (d.ca_lay_hang !== undefined) d.ca_lay_hang = [0, 1, 2, 3].includes(Number(d.ca_lay_hang)) ? Number(d.ca_lay_hang) : 0;
     if (d.nhan_dh !== undefined) d.nhan_dh = String(d.nhan_dh || '').trim().slice(0, 120);
     if (d.nguoi_giao !== undefined) d.nguoi_giao = String(d.nguoi_giao || '').trim().slice(0, 120);
+    if (d.vtp_dich_vu !== undefined) d.vtp_dich_vu = vtpCode(d.vtp_dich_vu);
 
     const sets = []; const vals = [];
     const set = (f, v) => { sets.push(`${f}=?`); vals.push(v); };
@@ -1868,6 +1872,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
         vtp_sender_name: wh.vtp_sender_name || wh.ten_kho,
         vtp_sender_address: wh.vtp_sender_address || wh.dia_chi,
         vtp_sender_phone: wh.vtp_sender_phone || wh.sdt,
+        vtp_service: wh.vtp_service || '',
         ten_kho: wh.ten_kho,
       };
     }
@@ -1887,6 +1892,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       vtp_sender_name: cfg.vtp_sender_name || process.env.VTP_SENDER_NAME || 'Shop',
       vtp_sender_address: cfg.vtp_sender_address || process.env.VTP_SENDER_ADDRESS || '',
       vtp_sender_phone: cfg.vtp_sender_phone || process.env.VTP_SENDER_PHONE || '',
+      vtp_service: cfg.vtp_service || '',
       ten_kho: 'Kho mặc định',
     };
   }
@@ -1996,45 +2002,96 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   }));
 
   // ===================== ĐẨY ĐƠN VIETTEL POST =====================
+  // ===================== VIETTELPOST: tài khoản theo kho + phương thức giao hàng (ORDER_SERVICE) =====================
+  // Như Sandbox "Cập nhật tài khoản": mỗi kho 1 tài khoản VTP + phương thức giao hàng mặc định; đơn chọn riêng được (vtp_dich_vu).
+  // Kho không có tài khoản VTP → dùng tài khoản trong Cấu hình OMS (vtp_username / vtp_token / .env).
+  const vtpCode = v => String(v || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '').slice(0, 20);
+  // Danh sách dự phòng khi không đọc được từ ViettelPost (lấy từ màn hình cấu hình VTP của Sandbox 4/12/2026)
+  const VTP_SERVICES = [
+    ['VCN', 'Chuyển phát nhanh'], ['VTBK', 'Chuyển phát tiết kiệm'], ['VCBO', 'Chuyển phát đường bộ'], ['VHT', 'Phát hoả tốc'],
+    ['LCOD', 'TMĐT Bộ'], ['PHS', 'TMĐT Phát hôm sau'], ['COD', 'Liên tỉnh nhanh'], ['V25', 'Đồng giá 25k'],
+    ['VSL7', 'Cam kết sản lượng 07'], ['VSL2', 'Flashsale Hàng Nặng'], ['BTK', 'Hàng nặng tiết kiệm'],
+  ].map(([code, name]) => ({ code, name }));
+  async function vtpLogin(user, pass) {
+    if (!user) return '';
+    try {
+      const r = await fetch('https://partner.viettelpost.vn/v2/user/Login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ USERNAME: user, PASSWORD: pass || '' }) });
+      return (await r.json()).data?.token || '';
+    } catch (e) { return ''; }
+  }
+  // Token VTP cho kho: { token, src, ten, renew() } — renew() đăng nhập lại khi token cũ hết hạn
+  async function vtpAccount(khoId) {
+    const [wh] = khoId ? await db('SELECT id, ten_kho, vtp_username, vtp_password, vtp_token FROM oms_warehouses WHERE id=?', [khoId]) : [];
+    if (wh && (wh.vtp_username || wh.vtp_token)) {
+      const renew = async () => {
+        const t = await vtpLogin(wh.vtp_username, wh.vtp_password);
+        if (t) await db('UPDATE oms_warehouses SET vtp_token=? WHERE id=?', [t, wh.id]);
+        return t;
+      };
+      return { token: wh.vtp_token || await renew(), src: 'kho', ten: `VTP ${wh.vtp_username || ''} (kho ${wh.ten_kho})`, renew: wh.vtp_username ? renew : null };
+    }
+    const rows = await db("SELECT config_key, config_value FROM oms_config WHERE config_key IN ('vtp_token','vtp_username','vtp_password')");
+    const cfg = {}; rows.forEach(r => cfg[r.config_key] = r.config_value);
+    const user = cfg.vtp_username || process.env.VTP_USERNAME, pass = cfg.vtp_password || process.env.VTP_PASSWORD;
+    const renew = async () => {
+      const t = await vtpLogin(user, pass);
+      if (t) await db(`INSERT INTO oms_config (config_key, config_value) VALUES ('vtp_token',?) ON DUPLICATE KEY UPDATE config_value=?`, [t, t]);
+      return t;
+    };
+    return { token: cfg.vtp_token || process.env.VTP_TOKEN || await renew(), src: 'chung', ten: `VTP ${user || ''} (cấu hình chung)`, renew: user ? renew : null };
+  }
+  async function vtpTokenGet() { return (await vtpAccount(0)).token; }
+  // Gọi API VTP; token hết hạn (401 / lỗi token) → đăng nhập lại 1 lần
+  async function vtpCall(acc, path, body) {
+    const go = async () => {
+      const r = await fetch('https://partner.viettelpost.vn' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Token': acc.token }, body: JSON.stringify(body) });
+      const data = await r.json().catch(() => ({ status: r.status, error: true, message: 'HTTP ' + r.status }));
+      return { http: r.status, data };
+    };
+    let x = await go();
+    const het = x.http === 401 || Number(x.data?.status) === 401 || /token/i.test(String(x.data?.message || ''));
+    if (het && acc.renew) { const t = await acc.renew(); if (t) { acc.token = t; x = await go(); } }
+    return x.data;
+  }
+
+  // Danh sách phương thức giao hàng của tài khoản VTP (kho_id = 0 → cấu hình chung). Đọc lỗi → danh sách dự phòng.
+  app.get('/oms/api/vtp/services', requireRole('admin', 'warehouse', 'sale'), wrap(async (req, res) => {
+    const acc = await vtpAccount(Number(req.query.kho_id) || 0);
+    let list = [], loi = '';
+    if (!acc.token) loi = 'Chưa có tài khoản / token ViettelPost';
+    else {
+      for (const TYPE of [2, 1]) {
+        try {
+          const d = await vtpCall(acc, '/v2/categories/listService', { TYPE });
+          const arr = Array.isArray(d?.data) ? d.data : [];
+          list = arr.map(x => ({ code: vtpCode(x.SERVICE_CODE), name: String(x.SERVICE_NAME || '').trim() })).filter(x => x.code);
+          if (list.length) break;
+          loi = d?.message || 'ViettelPost không trả danh sách';
+        } catch (e) { loi = e.message; }
+      }
+    }
+    res.json({ tu_vtp: list.length > 0, services: list.length ? list : VTP_SERVICES, tai_khoan: acc.ten, loi: list.length ? '' : loi });
+  }));
+
   app.post('/oms/api/push-vtp', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
     const { ids } = req.body;
     if (!ids?.length) return res.status(400).json({ error: 'Chưa chọn đơn' });
-
-    const cfgRows = await db("SELECT config_key, config_value FROM oms_config WHERE config_key IN ('vtp_token','vtp_username','vtp_password')");
-    const cfg = {};
-    cfgRows.forEach(r => cfg[r.config_key] = r.config_value);
-
-    let token = cfg.vtp_token || process.env.VTP_TOKEN || '';
-    const apiUrl = 'https://partner.viettelpost.vn/v2/order/createOrder';
-
-    // Nếu chưa có token → login lấy
-    if (!token && (cfg.vtp_username || process.env.VTP_USERNAME)) {
-      try {
-        const loginResp = await fetch('https://partner.viettelpost.vn/v2/user/Login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            USERNAME: cfg.vtp_username || process.env.VTP_USERNAME,
-            PASSWORD: cfg.vtp_password || process.env.VTP_PASSWORD
-          })
-        });
-        const loginData = await loginResp.json();
-        token = loginData.data?.token || '';
-        if (token) {
-          await db(`INSERT INTO oms_config (config_key, config_value) VALUES ('vtp_token',?)
-            ON DUPLICATE KEY UPDATE config_value=?`, [token, token]);
-        }
-      } catch(e) {}
-    }
-
-    if (!token) return res.status(400).json({ error: 'Chưa cấu hình Viettel Post' });
-
+    const apiUrl = '/v2/order/createOrder';
     const lk = lockSql(req);
     const orders = await db(`SELECT * FROM oms_orders WHERE id IN (${ids.map(()=>'?').join(',')})${lk.sql}`, [...ids, ...lk.params]);
     const results = [];
+    const accs = new Map(); // kho_id → tài khoản VTP (đăng nhập 1 lần / lượt)
 
     for (const o of orders) {
       try {
+        const khoId = Number(o.kho_id) || 0;
+        if (!accs.has(khoId)) accs.set(khoId, await vtpAccount(khoId));
+        const acc = accs.get(khoId);
+        if (!acc.token) { results.push({ id: o.id, ok: false, error: 'Chưa cấu hình tài khoản Viettel Post (kho hoặc Cấu hình OMS)' }); continue; }
+        const wCfg = await getWarehouseConfig(khoId);
+        const dichVu = vtpCode(o.vtp_dich_vu) || vtpCode(wCfg.vtp_service);
+        if (!dichVu) { results.push({ id: o.id, ok: false, error: `Chưa chọn phương thức giao hàng ViettelPost (cấu hình kho "${wCfg.ten_kho}" hoặc ✏️ Sửa đơn)` }); continue; }
         // Sinh mã đơn hàng nếu chưa có
         let maDonHang = o.ma_don_hang;
         if (!maDonHang) {
@@ -2043,37 +2100,36 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
         }
         const body = {
           ORDER_NUMBER: maDonHang,
-          SENDER_FULLNAME: process.env.VTP_SENDER_NAME || 'Shop',
-          SENDER_ADDRESS: process.env.VTP_SENDER_ADDRESS || '',
-          SENDER_PHONE: process.env.VTP_SENDER_PHONE || '',
+          SENDER_FULLNAME: wCfg.vtp_sender_name || process.env.VTP_SENDER_NAME || 'Shop',
+          SENDER_ADDRESS: wCfg.vtp_sender_address || process.env.VTP_SENDER_ADDRESS || '',
+          SENDER_PHONE: wCfg.vtp_sender_phone || process.env.VTP_SENDER_PHONE || '',
           RECEIVER_FULLNAME: o.ten_kh,
           RECEIVER_ADDRESS: o.dia_chi_full || [o.dia_chi, o.phuong, o.quan, o.tinh].filter(Boolean).join(', '),
           RECEIVER_PHONE: o.sdt,
           PRODUCT_NAME: o.san_pham || 'Sản phẩm',
           PRODUCT_QUANTITY: o.so_luong || 1,
+          PRODUCT_PRICE: Number(o.bao_hiem) === 0 ? 0 : (Number(o.tong_tien) || 0),
           PRODUCT_WEIGHT: 500,
           MONEY_COLLECTION: codOf(o),
           ORDER_PAYMENT: 3, // Người nhận trả phí
+          ORDER_SERVICE: dichVu,
+          ORDER_SERVICE_ADD: '',
           PRODUCT_TYPE: 'HH', // Hàng hóa
+          ORDER_NOTE: o.nhan_dh || '',
           NOTE: o.ghi_chu || '',
         };
 
-        const resp = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Token': token },
-          body: JSON.stringify(body)
-        });
-        const data = await resp.json();
+        const data = await vtpCall(acc, apiUrl, body);
 
         if (data.status === 200 && data.data) {
           // Phí VC dịch vụ: MONEY_TOTAL của VTP (chưa đối chiếu với đơn thật)
           const fee = Math.round(Number(data.data.MONEY_TOTAL) || 0);
-          logOrder(o.id, req.session.omsUser, 'Đăng vận đơn', 'VTP ' + (data.data.ORDER_NUMBER || '') + (fee ? ` · phí ${fee}` : ''));
+          logOrder(o.id, req.session.omsUser, 'Đăng vận đơn', 'VTP ' + (data.data.ORDER_NUMBER || '') + ` · ${dichVu}` + (fee ? ` · phí ${fee}` : ''));
           await db(`UPDATE oms_orders SET don_vi_vc='VTP', ma_van_don=?, trang_thai='Đang ship', dang_vc_at=?, phi_vc_dv=IF(?>0, ?, phi_vc_dv) WHERE id=?`,
             [data.data.ORDER_NUMBER || '', utcStr(), fee, fee, o.id]);
           results.push({ id: o.id, ok: true, label: data.data.ORDER_NUMBER });
         } else {
-          results.push({ id: o.id, ok: false, error: data.message });
+          results.push({ id: o.id, ok: false, error: data.message || 'ViettelPost từ chối' });
         }
       } catch(e) {
         results.push({ id: o.id, ok: false, error: e.message });
@@ -2521,6 +2577,8 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const rows = allow
       ? await db(`SELECT * FROM oms_warehouses WHERE active=1 AND chi_nhanh_id IN (0, ${allow.map(() => '?').join(',')}) ORDER BY ten_kho`, allow)
       : await db('SELECT * FROM oms_warehouses WHERE active=1 ORDER BY ten_kho');
+    // Không trả mật khẩu / token cho người không phải admin (trang chỉ cần biết đã cấu hình hay chưa)
+    if (req.session.omsUser?.role !== 'admin') rows.forEach(w => { w.ghtk_token = w.ghtk_token ? '***' : ''; w.vtp_password = ''; w.vtp_token = w.vtp_token ? '***' : ''; });
     res.json(rows);
   }));
 
@@ -2535,12 +2593,12 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const result = await db(`INSERT INTO oms_warehouses
       (ten_kho, dia_chi, tinh, quan, sdt,
        ghtk_token, ghtk_pick_name, ghtk_pick_address, ghtk_pick_province, ghtk_pick_district, ghtk_pick_tel,
-       vtp_username, vtp_password, vtp_sender_name, vtp_sender_address, vtp_sender_phone, chi_nhanh_id)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       vtp_username, vtp_password, vtp_sender_name, vtp_sender_address, vtp_sender_phone, chi_nhanh_id, vtp_service)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [d.ten_kho, d.dia_chi||'', d.tinh||'', d.quan||'', d.sdt||'',
        d.ghtk_token||'', d.ghtk_pick_name||'', d.ghtk_pick_address||'', d.ghtk_pick_province||'', d.ghtk_pick_district||'', d.ghtk_pick_tel||'',
        d.vtp_username||'', d.vtp_password||'', d.vtp_sender_name||'', d.vtp_sender_address||'', d.vtp_sender_phone||'',
-       Number(d.chi_nhanh_id) || 0]);
+       Number(d.chi_nhanh_id) || 0, vtpCode(d.vtp_service)]);
     res.json({ ok: true, id: result.insertId });
   }));
 
@@ -2548,7 +2606,13 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const d = req.body;
     const fields = ['ten_kho','dia_chi','tinh','quan','sdt','active',
       'ghtk_token','ghtk_pick_name','ghtk_pick_address','ghtk_pick_province','ghtk_pick_district','ghtk_pick_tel',
-      'vtp_username','vtp_password','vtp_token','vtp_sender_name','vtp_sender_address','vtp_sender_phone','chi_nhanh_id'];
+      'vtp_username','vtp_password','vtp_token','vtp_sender_name','vtp_sender_address','vtp_sender_phone','chi_nhanh_id','vtp_service'];
+    if (d.vtp_service !== undefined) d.vtp_service = vtpCode(d.vtp_service);
+    // Đổi tài khoản VTP của kho → bỏ token cũ để lần đăng sau đăng nhập lại
+    if ((d.vtp_username !== undefined || d.vtp_password !== undefined) && d.vtp_token === undefined) {
+      const [old] = await db('SELECT vtp_username, vtp_password FROM oms_warehouses WHERE id=?', [req.params.id]);
+      if (old && ((d.vtp_username !== undefined && d.vtp_username !== old.vtp_username) || (d.vtp_password !== undefined && d.vtp_password !== old.vtp_password))) d.vtp_token = '';
+    }
     const sets = []; const vals = [];
     for (const f of fields) { if (d[f] !== undefined) { sets.push(`${f}=?`); vals.push(d[f]); } }
     if (!sets.length) return res.status(400).json({ error: 'Không có gì' });
@@ -2694,20 +2758,6 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   // Body: { ids, bo_qua_api }. Chỉ đơn Đang ship có mã vận đơn, chưa đối soát.
   // Thường: GHTK gọi API huỷ GHTK, VTP gọi UpdateOrder TYPE 4 (= lệnh huỷ đơn của ViettelPost), giao thủ công thì huỷ giao.
   // bo_qua_api: không gọi hãng, chỉ đưa đơn về Đã chốt (đơn đã huỷ bên hãng rồi). Huỷ xong sinh mã đơn hàng mới để đăng lại không trùng.
-  async function vtpTokenGet() {
-    const rows = await db("SELECT config_key, config_value FROM oms_config WHERE config_key IN ('vtp_token','vtp_username','vtp_password')");
-    const cfg = {}; rows.forEach(r => cfg[r.config_key] = r.config_value);
-    let token = cfg.vtp_token || process.env.VTP_TOKEN || '';
-    if (!token && (cfg.vtp_username || process.env.VTP_USERNAME)) {
-      try {
-        const r = await fetch('https://partner.viettelpost.vn/v2/user/Login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ USERNAME: cfg.vtp_username || process.env.VTP_USERNAME, PASSWORD: cfg.vtp_password || process.env.VTP_PASSWORD }) });
-        token = (await r.json()).data?.token || '';
-        if (token) await db(`INSERT INTO oms_config (config_key, config_value) VALUES ('vtp_token',?) ON DUPLICATE KEY UPDATE config_value=?`, [token, token]);
-      } catch (e) {}
-    }
-    return token;
-  }
   app.post('/oms/api/kho/huy-dang', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
     const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))];
     const boQua = !!req.body?.bo_qua_api;
@@ -2716,7 +2766,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const lk = lockSql(req);
     const rows = await db(`SELECT * FROM oms_orders WHERE id IN (${ids.map(() => '?').join(',')})${lk.sql}`, [...ids, ...lk.params]);
     const byId = new Map(rows.map(o => [Number(o.id), o]));
-    let vtpToken = null;
+    const vtpAccs = new Map();
     const results = [];
     for (const id of ids) {
       const o = byId.get(id);
@@ -2734,12 +2784,11 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
           const data = await r.json().catch(() => ({}));
           if (!data.success) { results.push({ id, ok: false, error: 'GHTK: ' + (data.message || 'từ chối huỷ') }); continue; }
         } else if (!boQua && vc === 'VTP') {
-          if (vtpToken === null) vtpToken = await vtpTokenGet();
-          if (!vtpToken) { results.push({ id, ok: false, error: 'Chưa cấu hình Viettel Post' }); continue; }
-          const r = await fetch('https://partner.viettelpost.vn/v2/order/UpdateOrder', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'Token': vtpToken },
-            body: JSON.stringify({ TYPE: 4, ORDER_NUMBER: o.ma_van_don, NOTE: 'Huỷ đơn từ OMS' }) });
-          const data = await r.json().catch(() => ({}));
+          const khoId = Number(o.kho_id) || 0;
+          if (!vtpAccs.has(khoId)) vtpAccs.set(khoId, await vtpAccount(khoId));
+          const acc = vtpAccs.get(khoId);
+          if (!acc.token) { results.push({ id, ok: false, error: 'Chưa cấu hình Viettel Post' }); continue; }
+          const data = await vtpCall(acc, '/v2/order/UpdateOrder', { TYPE: 4, ORDER_NUMBER: o.ma_van_don, NOTE: 'Huỷ đơn từ OMS' });
           if (data.error || Number(data.status) !== 200) { results.push({ id, ok: false, error: 'ViettelPost: ' + (data.message || 'từ chối huỷ') }); continue; }
         } else if (!boQua && !isThuCong(vc)) {
           results.push({ id, ok: false, error: `Không huỷ tự động được đơn vị "${vc}", dùng Huỷ đăng (bỏ qua API)` }); continue;
