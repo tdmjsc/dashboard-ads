@@ -414,7 +414,7 @@ async function submitScan(raw) {
     const t = j.thung, d = j.dong;
     if (j.canGan || (j.trung && j.ganPhienNay)) {
       el.className = 'rounded-lg p-3 text-sm bg-blue-50 flash-ok';
-      el.innerHTML = `<span class="font-mono font-bold">${t.ma}</span> — ${j.canGan ? 'tem trắng, chọn sản phẩm + số lượng' : 'sửa thùng vừa gán'}`;
+      el.innerHTML = `<span class="font-mono font-bold">${t.ma}</span> — ${j.canGan ? (t.product_id ? esc(t.ten_sp || '') + ' — nhập số lượng' : 'tem trắng, chọn sản phẩm + số lượng') : 'sửa thùng vừa gán'}`;
       beep(true);
       openGan(t, j.trung ? d : null);
       return;
