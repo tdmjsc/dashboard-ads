@@ -611,10 +611,7 @@
   </div>
   <div class="flex gap-2 mb-4 flex-wrap">
     <button onclick="whSelectAll()" class="bg-gray-200 px-3 py-1.5 rounded text-sm font-medium">☑️ Chọn tất cả</button>
-    <button onclick="whBulkPush('ghtk')" class="bg-green-600 text-white px-4 py-1.5 rounded text-sm font-medium">🚚 Đẩy GHTK</button>
-    <button onclick="whBulkPush('vtp')" class="bg-red-500 text-white px-4 py-1.5 rounded text-sm font-medium">🚚 Đẩy VTP</button>
-    <button onclick="openGiaoTC(getWhSelectedIds())" class="bg-indigo-600 text-white px-4 py-1.5 rounded text-sm font-medium">🛵 Giao thủ công</button>
-    <button onclick="whBulkDangDon()" class="bg-indigo-700 text-white px-4 py-1.5 rounded text-sm font-medium">🚚 Đăng theo phương án đã chọn</button>
+    <button onclick="whBulkDangDon()" class="bg-indigo-700 text-white px-4 py-1.5 rounded text-sm font-medium" title="Đăng các đơn đã tick theo đơn vị giao hàng chọn lúc chốt đơn. Muốn đổi đơn vị: bấm ✏️ Sửa ở đơn đó.">🚚 Đăng đơn</button>
     <button onclick="whBulkCancel()" class="bg-red-100 text-red-700 px-4 py-1.5 rounded text-sm font-medium">❌ Huỷ đăng</button>
     <button onclick="whPrintSelected()" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium">🖨️ In phiếu giao</button>
     <button onclick="whBulkDoiSoat()" class="bg-emerald-600 text-white px-4 py-1.5 rounded text-sm font-medium">💰 Đối soát đã chọn</button>
@@ -2564,8 +2561,8 @@ async function whBulkDangDon(){
   const sel = getWhSelectedIds().map(id=>whOrders.find(x=>x.id===id)).filter(o=>o && o.trang_thai==='Đã chốt' && !o.ma_van_don);
   const groups = {}; sel.forEach(o => { if (o.dvvc_chon) (groups[o.dvvc_chon] ||= []).push(o.id); });
   const n = Object.values(groups).flat().length;
-  if (!n) return alert('Chọn đơn đã chốt chưa có vận đơn và đã chọn đơn vị giao hàng lúc chốt');
-  if (!confirm('Đăng ' + n + ' đơn theo phương án đã chọn:\n' + Object.entries(groups).map(([k,v])=>`• ${DVVC_TEN[k]}: ${v.length} đơn`).join('\n') + (sel.length>n?`\n(${sel.length-n} đơn chưa chọn đơn vị giao hàng → bỏ qua)`:''))) return;
+  if (!n) return alert('Tick chọn đơn đã chốt chưa có vận đơn và đã chọn đơn vị giao hàng lúc chốt (đơn chưa chọn: bấm ✏️ Sửa để chọn)');
+  if (!confirm('Đăng ' + n + ' đơn theo phương án đã chọn:\n' + Object.entries(groups).map(([k,v])=>`• ${DVVC_TEN[k]}: ${v.length} đơn`).join('\n') + (sel.length>n?`\n(${sel.length-n} đơn chưa chọn đơn vị giao hàng → bỏ qua, bấm ✏️ Sửa để chọn)`:''))) return;
   const out = [];
   for (const [k, ids] of Object.entries(groups)) {
     if (k==='ghtk' || k==='vtp') {
@@ -2746,7 +2743,7 @@ function renderWhOrders(page) {
         ${o.trang_thai_vc?`<div class="text-xs text-gray-500 mt-0.5">📋 ${esc(o.trang_thai_vc)}</div>`:''}
         ${o.nguoi_giao?`<div class="text-xs text-gray-500">🛵 ${esc(o.nguoi_giao)}</div>`:''}
         <div class="text-[10px] text-gray-400">MĐH: <code class="font-mono">${esc(o.ma_don_hang||'')}</code></div>`
-      : `${planLine(o)}
+      : `${planLine(o) || (o.trang_thai==='Đã chốt' ? '<div class="text-xs text-amber-700 bg-amber-50 rounded-lg px-2 py-1 mb-2">⚠ Chưa chọn đơn vị giao — bấm ✏️ Sửa</div>' : '')}
         <div class="text-[10px] text-gray-400">MĐH: <code class="font-mono">${esc(o.ma_don_hang||'(tự sinh)')}</code>
           <button onclick="whChangeOrderCode(${o.id})" class="text-blue-600 hover:underline">✏️ Đổi mã</button></div>`;
     const act = o.ma_van_don ? `
@@ -2758,10 +2755,6 @@ function renderWhOrders(page) {
         ${isTC(o)?'':`<button onclick="whSyncSingle(${o.id},this)" class="${btn} bg-yellow-100 text-yellow-700 hover:bg-yellow-200">🔄 TT</button>`}
         <button onclick="whPrintOne(${o.id})" class="${btn} bg-gray-100 text-gray-700 hover:bg-gray-200">🖨️</button>`
       : `
-        ${o.dvvc_chon?`<button onclick="whDangDon(${o.id},this)" class="${btn} bg-indigo-600 text-white font-semibold">🚚 Đăng đơn (${esc(DVVC_TEN[o.dvvc_chon]||o.dvvc_chon)})</button>`:''}
-        <button onclick="whPushSingle(${o.id},'ghtk',this)" class="${btn} bg-green-100 text-green-700 hover:bg-green-200">🚚 GHTK</button>
-        <button onclick="whPushSingle(${o.id},'vtp',this)" class="${btn} bg-red-100 text-red-700 hover:bg-red-200">🚚 VTP</button>
-        <button onclick="openGiaoTC([${o.id}])" class="${btn} bg-indigo-100 text-indigo-700 hover:bg-indigo-200">🛵 Thủ công</button>
         <button onclick="whPrintOne(${o.id})" class="${btn} bg-gray-100 text-gray-700 hover:bg-gray-200">🖨️ In</button>
         <button onclick="openChotDon(${o.id})" class="${btn} bg-blue-100 text-blue-700 hover:bg-blue-200">✏️ Sửa</button>`;
     return `
