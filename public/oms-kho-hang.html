@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="vi" data-ui="tw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>OMS — Tồn kho & kiểm kê</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{colors:{blue:{50:"#eef7f7",100:"#d5ecec",200:"#a8dadc",300:"#7cc4c5",400:"#4fa9aa",500:"#2d8b8b",600:"#277a7a",700:"#206566",800:"#1a5152",900:"#1a2332"},gray:{50:"#f1faee",100:"#e6efec",200:"#d6e1de",300:"#bccbc8",400:"#8fa3a1",500:"#66807f",600:"#4d6463",700:"#384b4c",800:"#243334",900:"#1a2332"}}}}}</script>
+<!-- QR: tạo tem (qrcode-generator) + đọc QR trên máy không có BarcodeDetector, vd iPhone (jsQR); để sẵn trong
+     public/vendor (không phụ thuộc CDN: CDN lỗi thì kho vẫn quét được) -->
+<script src="/vendor/qrcode-generator.js"></script>
+<style>
+  body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #eef5f2; }
+  input, select, textarea { border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 10px; font-size: 16px; outline: none; background: #fff; }
+  input:focus, select:focus { border-color: #2d8b8b; box-shadow: 0 0 0 3px rgba(45,139,139,.15); }
+  .tab { padding: 10px 6px; font-weight: 600; color: #66807f; border-bottom: 3px solid transparent; flex: 1; text-align: center; }
+  .tab.on { color: #206566; border-color: #2d8b8b; }
+  .btn { border-radius: 8px; padding: 9px 14px; font-weight: 600; font-size: 15px; }
+  .card { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); padding: 14px; }
+  td, th { padding: 6px 8px; text-align: left; vertical-align: top; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  #video { width: 100%; max-height: 52vh; object-fit: cover; border-radius: 12px; background: #000; }
+  .scanbox { position: relative; }
+  .scanbox::after { content: ''; position: absolute; inset: 18% 18%; border: 3px solid rgba(255,255,255,.85); border-radius: 14px; pointer-events: none; }
+  .flash-ok { animation: fok .6s; } .flash-dup { animation: fdup .6s; } .flash-err { animation: ferr .6s; }
+  @keyframes fok { from { background: #bbf7d0; } } @keyframes fdup { from { background: #fde68a; } } @keyframes ferr { from { background: #fecaca; } }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 50; }
+  @media (min-width: 640px) { .modal { align-items: center; } }
+  .hidden, .modal.hidden { display: none !important; }
+  .modal > div { background: #fff; width: 100%; max-width: 440px; border-radius: 16px 16px 0 0; padding: 18px; }
+  @media (min-width: 640px) { .modal > div { border-radius: 16px; } }
+  #printArea { display: none; }
+  @media print {
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block; }
+    html, body { background: #fff !important; }
+  }
+  .tem { background: #fff; box-sizing: border-box; overflow: hidden; page-break-after: always; break-after: page; color: #000; font-family: Arial, sans-serif; }
+  .tem:last-child { page-break-after: auto; break-after: auto; }
+  .tem svg { display: block; }
+</style>
+<style id="pageSize"></style>
+<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script>
+</head>
+<body class="text-gray-800">
+<header class="bg-white border-b sticky top-0 z-30">
+  <div class="max-w-5xl mx-auto px-3 py-2 flex items-center gap-2">
+    <a href="/oms-admin.html" class="text-sm text-blue-600 whitespace-nowrap">← OMS</a>
+    <h1 class="font-bold flex-1 truncate">Tồn kho & kiểm kê</h1>
+    <select id="khoSel" class="text-sm py-1.5 max-w-[45%]"></select>
+  </div>
+  <nav class="max-w-5xl mx-auto flex">
+    <button class="tab on" data-tab="kk">📷 Kiểm kê</button>
+    <button class="tab" data-tab="tem">🏷️ Tem thùng</button>
+    <button class="tab" data-tab="ton">📦 Tồn kho</button>
+  </nav>
+</header>
+
+<main class="max-w-5xl mx-auto p-3 space-y-3">
+  <div id="loginBox" class="card hidden max-w-sm mx-auto space-y-2">
+    <h2 class="font-bold">Đăng nhập OMS</h2>
+    <input id="lgUser" placeholder="Tài khoản" class="w-full" autocomplete="username">
+    <input id="lgPass" type="password" placeholder="Mật khẩu" class="w-full" autocomplete="current-password">
+    <button id="lgBtn" class="btn bg-blue-600 text-white w-full">Đăng nhập</button>
+    <div id="lgMsg" class="text-sm text-red-600"></div>
+  </div>
+
+  <!-- Thùng mở từ link QR bằng camera thường -->
+  <div id="traBox" class="card hidden border-2 border-blue-300"></div>
+
+  <!-- ============ KIỂM KÊ ============ -->
+  <section id="tab-kk" class="space-y-3 hidden">
+    <div id="kkNone" class="card space-y-2 hidden">
+      <p class="text-sm">Kho này chưa có phiên kiểm kê đang mở.</p>
+      <input id="kkGhiChu" class="w-full" placeholder="Ghi chú (vd: Kiểm kê lần đầu)">
+      <button id="kkStart" class="btn bg-blue-600 text-white w-full">▶ Bắt đầu phiên kiểm kê</button>
+      <p class="text-xs text-gray-500">Chưa có tem? Sang tab 🏷️ Tem thùng in tem trắng, dán lên thùng. Quét tem trắng → chọn sản phẩm + số lượng → Lưu.
+        Nhiều điện thoại quét cùng lúc được (cùng 1 phiên). Mỗi thùng chỉ đếm 1 lần dù quét lại.</p>
+    </div>
+
+    <div id="kkOpen" class="space-y-3 hidden">
+      <div class="card space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-sm"><b id="kkTitle"></b><div class="text-xs text-gray-500" id="kkSub"></div></div>
+          <button id="camBtn" class="btn bg-blue-600 text-white whitespace-nowrap">📷 Bật camera</button>
+        </div>
+        <div id="camWrap" class="scanbox hidden"><video id="video" playsinline muted></video></div>
+        <div class="flex gap-2">
+          <input id="scanInput" class="flex-1 min-w-0" placeholder="Hoặc gõ / máy quét: T000123" autocomplete="off" enterkeyhint="go">
+          <button id="scanGo" class="btn bg-gray-200">OK</button>
+        </div>
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="askQty"> Hỏi số lượng sau mỗi lần quét (thùng đã mở luôn hỏi)</label>
+        <div id="lastScan" class="rounded-lg p-3 text-sm bg-gray-50 min-h-[52px]">Quét mã QR trên tem thùng.</div>
+        <button id="leBtn" class="btn bg-amber-100 text-amber-800 w-full">+ Hàng lẻ / chưa dán tem</button>
+      </div>
+
+      <div class="card">
+        <div class="flex items-center justify-between mb-2 gap-2 flex-wrap">
+          <h3 class="font-semibold">So với sổ sách</h3>
+          <label class="text-xs flex items-center gap-1">Phạm vi
+            <select id="phamVi" class="text-xs py-1">
+              <option value="da_dem">Chỉ SP đã đếm</option>
+              <option value="toan_kho">Toàn kho (SP không đếm → 0)</option>
+            </select></label>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500"><tr>
+          <th>Sản phẩm</th><th class="num">Sổ</th><th class="num">Đếm</th><th class="num">Chênh</th><th class="num">Thùng</th></tr></thead>
+          <tbody id="kkSum"></tbody></table></div>
+        <div id="kkMissing" class="mt-2 text-sm"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="font-semibold mb-2">Đã quét <span id="kkCount" class="text-gray-400 font-normal"></span></h3>
+        <div class="overflow-x-auto max-h-[50vh]"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500 sticky top-0"><tr>
+          <th>Mã</th><th>Sản phẩm</th><th class="num">SL</th><th>Người</th><th></th></tr></thead>
+          <tbody id="kkLines"></tbody></table></div>
+      </div>
+
+      <div class="card space-y-2">
+        <button id="kkChot" class="btn bg-emerald-600 text-white w-full">✅ Chốt kiểm kê → cập nhật tồn</button>
+        <button id="kkHuy" class="btn bg-red-50 text-red-600 w-full text-sm">Huỷ phiên (không đổi tồn)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="font-semibold mb-2">Các phiên kiểm kê</h3>
+      <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500"><tr>
+        <th>#</th><th>Kho</th><th>Trạng thái</th><th class="num">Dòng</th><th class="num">Tổng đếm</th><th>Bắt đầu</th><th>Chốt</th></tr></thead>
+        <tbody id="kkHist"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- ============ TEM THÙNG ============ -->
+  <section id="tab-tem" class="space-y-3 hidden">
+    <div class="card space-y-2">
+      <div class="flex gap-2 items-center flex-wrap">
+        <label class="text-sm">Khổ tem <select id="temKho" class="text-sm py-1">
+          <option value="100x150">A6 (100 × 150 mm)</option>
+          <option value="105x148">A6 chuẩn (105 × 148 mm)</option>
+          <option value="75x100">75 × 100 mm</option>
+          <option value="50x30">50 × 30 mm</option>
+        </select></label>
+        <button id="temTest" class="text-sm text-blue-600 underline">In thử 1 tem mẫu</button>
+      </div>
+      <p class="text-xs text-gray-500">In: máy tính cắm máy in tem nhiệt → hộp in chọn máy in, khổ giấy đúng khổ tem, lề "Không", tỉ lệ 100%.</p>
+    </div>
+
+    <div class="card space-y-2 border-2 border-blue-200">
+      <h3 class="font-semibold">① In tem trắng (dán trước, gán sản phẩm khi quét)</h3>
+      <p class="text-sm text-gray-600">In một xấp mã QR chưa gắn sản phẩm → dán lên các thùng → sang tab <b>📷 Kiểm kê</b>, đếm thùng nào
+        quét thùng đó, chọn sản phẩm + số lượng rồi Lưu.</p>
+      <div class="flex gap-2 items-end">
+        <label class="text-xs text-gray-500 flex-1">Số tem<input id="trangN" type="number" inputmode="numeric" min="1" max="1000" value="50" class="w-full mt-1"></label>
+        <button id="trangIn" class="btn bg-blue-600 text-white">🖨️ In tem trắng</button>
+      </div>
+      <div id="trangMsg" class="text-sm"></div>
+    </div>
+
+    <div class="card space-y-2">
+      <h3 class="font-semibold">② Tem kèm sản phẩm (hàng mới nhập đã biết số)</h3>
+      <input id="spFind" class="w-full" placeholder="Tìm sản phẩm…">
+      <select id="spSel" class="w-full" size="1"></select>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="text-xs text-gray-500">Số lượng / thùng<input id="temSl" type="number" inputmode="numeric" min="1" class="w-full mt-1"></label>
+        <label class="text-xs text-gray-500">Số thùng<input id="temN" type="number" inputmode="numeric" min="1" value="1" class="w-full mt-1"></label>
+        <label class="text-xs text-gray-500">Lô / hạn dùng<input id="temLo" class="w-full mt-1" placeholder="tuỳ chọn"></label>
+        <label class="text-xs text-gray-500">Ghi chú<input id="temGc" class="w-full mt-1" placeholder="tuỳ chọn"></label>
+      </div>
+      <label class="flex items-start gap-2 text-sm"><input type="checkbox" id="temNhap" class="mt-1">
+        <span><b>Hàng mới nhập</b> — cộng vào tồn kho ngay.<br><span class="text-xs text-gray-500">Không tick: dán tem cho hàng đang có sẵn trong kho
+          (kiểm kê lần đầu). Số tồn sẽ được đặt khi chốt kiểm kê.</span></span></label>
+      <button id="temTao" class="btn bg-blue-600 text-white w-full">🖨️ Tạo & in tem</button>
+      <div id="temMsg" class="text-sm"></div>
+    </div>
+
+    <div class="card">
+      <div class="flex gap-2 flex-wrap items-center mb-2">
+        <h3 class="font-semibold flex-1">Thùng đã tạo</h3>
+        <input id="thQ" class="text-sm py-1 w-40" placeholder="Mã / SP / lô">
+        <select id="thTT" class="text-sm py-1">
+          <option value="">Còn hiệu lực</option>
+          <option value="trong">Tem trắng chưa gán</option>
+          <option value="nguyen,mo">Nguyên + đã mở</option>
+          <option value="nguyen">Nguyên thùng</option><option value="mo">Đã mở</option>
+          <option value="het,khong_thay">Hết / không thấy</option><option value="huy">Đã huỷ tem</option>
+        </select>
+      </div>
+      <div class="flex gap-2 mb-2 flex-wrap">
+        <button id="thIn" class="btn bg-blue-50 text-blue-700 text-sm py-1.5">🖨️ In lại đã chọn</button>
+        <button id="thHuy" class="btn bg-red-50 text-red-600 text-sm py-1.5">Huỷ tem đã chọn</button>
+      </div>
+      <div class="overflow-x-auto max-h-[60vh]"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500 sticky top-0"><tr>
+        <th><input type="checkbox" id="thAll"></th><th>Mã</th><th>Sản phẩm</th><th class="num">Tem</th><th class="num">Còn</th><th>Trạng thái</th><th>Kho</th><th>Lô</th><th>Tạo</th><th class="num">In</th></tr></thead>
+        <tbody id="thBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- ============ TỒN KHO ============ -->
+  <section id="tab-ton" class="space-y-3 hidden">
+    <div class="card">
+      <h3 class="font-semibold mb-1">Tồn kho OMS</h3>
+      <p class="text-xs text-gray-500 mb-2">Hiện tồn đổi khi: tạo tem "hàng mới nhập", huỷ tem đó, chốt kiểm kê. Chưa tự trừ theo đơn (đợt sau).</p>
+      <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500"><tr>
+        <th>Sản phẩm</th><th>Kho</th><th class="num">Tồn</th><th class="num">Thùng nguyên</th><th class="num">Thùng mở</th><th>Cập nhật</th><th></th></tr></thead>
+        <tbody id="tonBody"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h3 class="font-semibold mb-2">Lịch sử thay đổi tồn <span id="logTitle" class="text-gray-400 font-normal"></span></h3>
+      <div class="overflow-x-auto max-h-[60vh]"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500 sticky top-0"><tr>
+        <th>Lúc</th><th>Sản phẩm</th><th>Kho</th><th class="num">Thay đổi</th><th class="num">Tồn sau</th><th>Loại</th><th>Người</th><th>Ghi chú</th></tr></thead>
+        <tbody id="logBody"></tbody></table></div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden"><div id="modalBody"></div></div>
+<div id="printArea"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = n => Number(n || 0).toLocaleString('vi-VN');
+// Giờ DB = UTC 'YYYY-MM-DD HH:MM:SS'
+const fmt = v => v ? new Date(String(v).replace(' ', 'T') + 'Z').toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+const fmtDay = v => v ? new Date(String(v).replace(' ', 'T') + 'Z').toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '';
+const TT_CLS = { nguyen: 'bg-green-100 text-green-700', mo: 'bg-amber-100 text-amber-700', het: 'bg-gray-100 text-gray-500', khong_thay: 'bg-red-100 text-red-700', huy: 'bg-gray-200 text-gray-500 line-through' };
+const LOAI = { kiem_ke: 'Kiểm kê', nhap: 'Nhập hàng', huy_tem: 'Huỷ tem' };
+
+let INIT = null, KHO = 0, PHIEN = null, TAB = 'kk';
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: opt.body ? { 'Content-Type': 'application/json' } : undefined,
+    body: opt.body ? JSON.stringify(opt.body) : undefined });
+  let j = null; try { j = await r.json(); } catch {}
+  if (r.status === 401) { showLogin(); throw new Error('Chưa đăng nhập'); }
+  if (!r.ok) throw new Error(j?.error || ('Lỗi ' + r.status));
+  return j;
+}
+function showLogin() { $('loginBox').classList.remove('hidden'); document.querySelectorAll('section').forEach(s => s.classList.add('hidden')); }
+$('lgBtn').onclick = async () => {
+  try {
+    const r = await fetch('/oms/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('lgUser').value.trim(), password: $('lgPass').value }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    location.reload();
+  } catch (e) { $('lgMsg').textContent = e.message; }
+};
+
+function modal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); $('modalBody').innerHTML = ''; setTimeout(() => { if (!camOn) $('scanInput').focus(); }, 50); }
+$('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+
+// ---------------- Âm báo ----------------
+let actx = null;
+function beep(ok = true) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = ok === true ? 1250 : ok === 'dup' ? 700 : 300; o.type = 'square';
+    g.gain.value = 0.08; o.connect(g); g.connect(actx.destination); o.start();
+    o.stop(actx.currentTime + (ok === true ? 0.09 : 0.3));
+  } catch {}
+  try { navigator.vibrate?.(ok === true ? 60 : [80, 60, 80]); } catch {}
+}
+
+// ---------------- Khởi động ----------------
+async function init() {
+  try { INIT = await api('/oms/api/kho-hang/init'); }
+  catch (e) { if (e.message !== 'Chưa đăng nhập') alert(e.message); return; }
+  if (!INIT.kho.length) { $('khoSel').innerHTML = '<option>Chưa có kho</option>'; alert('Chưa có kho nào. Admin tạo kho ở OMS → Cấu hình.'); }
+  $('khoSel').innerHTML = INIT.kho.map(k => `<option value="${k.id}">${esc(k.ten_kho)}</option>`).join('');
+  const saved = Number(localStorage.omsKhoHang);
+  KHO = INIT.kho.some(k => k.id === saved) ? saved : (INIT.kho[0]?.id || 0);
+  $('khoSel').value = KHO;
+  $('khoSel').onchange = () => { KHO = Number($('khoSel').value); localStorage.omsKhoHang = KHO; refreshTab(); };
+  fillSp('');
+  $('temKho').value = localStorage.omsTemKho || '100x150';
+  const ma = new URLSearchParams(location.search).get('thung');
+  if (ma) showTra(ma);
+  setTab(localStorage.omsKhoTab || 'kk');
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+function setTab(t) {
+  TAB = t; localStorage.omsKhoTab = t;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + t));
+  if (t !== 'kk') stopCam();
+  refreshTab();
+}
+function refreshTab() { if (TAB === 'kk') loadKK(); else if (TAB === 'tem') loadThung(); else loadTon(); }
+const spName = id => INIT?.sp.find(s => s.id === Number(id))?.ten_sp || `SP #${id}`;
+
+// ---------------- Thùng mở từ link QR ----------------
+async function showTra(ma) {
+  const box = $('traBox');
+  try {
+    const t = await api('/oms/api/kho-hang/thung/tra?ma=' + encodeURIComponent(ma));
+    box.innerHTML = `<div class="flex justify-between gap-2"><div>
+        <div class="text-xs text-gray-500">Thùng</div><div class="font-mono text-xl font-bold">${t.ma}</div>
+        <div class="font-semibold">${esc(t.ten_sp)}</div>
+        <div class="text-sm">Còn <b>${nf(t.con_lai)}</b> / tem ${nf(t.so_luong)} · <span class="px-2 rounded ${TT_CLS[t.trang_thai] || ''}">${esc(t.tt_ten)}</span></div>
+        <div class="text-xs text-gray-500">${esc(t.ten_kho || '')}${t.lo ? ' · lô ' + esc(t.lo) : ''} · tạo ${fmtDay(t.tao_at)}</div></div>
+      <button onclick="this.closest('#traBox').classList.add('hidden')" class="text-gray-400 text-xl leading-none">×</button></div>
+      <div id="traAdd" class="mt-2"></div>`;
+    box.classList.remove('hidden');
+    const ph = (await api('/oms/api/kho-hang/kiem-ke')).find(p => p.trang_thai === 'dang' && p.kho_id === t.kho_id);
+    if (ph) $('traAdd').innerHTML = `<button class="btn bg-blue-600 text-white w-full" onclick="traAdd(${ph.id},'${t.ma}')">+ Thêm vào phiên kiểm kê #${ph.id}</button>`;
+  } catch (e) { box.innerHTML = `<div class="text-red-600 text-sm">${esc(e.message)}</div>`; box.classList.remove('hidden'); }
+}
+async function traAdd(phId, ma) {
+  KHO = (await api('/oms/api/kho-hang/kiem-ke/' + phId)).phien.kho_id; $('khoSel').value = KHO;
+  $('traBox').classList.add('hidden'); history.replaceState(null, '', location.pathname);
+  setTab('kk'); setTimeout(() => submitScan(ma), 300);
+}
+
+// ================= KIỂM KÊ =================
+let kkTimer = null;
+async function loadKK() {
+  clearTimeout(kkTimer);
+  if (!KHO) return;
+  const list = await api('/oms/api/kho-hang/kiem-ke').catch(e => { alert(e.message); return []; });
+  $('kkHist').innerHTML = list.map(p => `<tr class="border-t cursor-pointer hover:bg-gray-50" onclick="viewPhien(${p.id})">
+    <td>${p.id}</td><td>${esc(p.ten_kho)}</td>
+    <td>${p.trang_thai === 'dang' ? '<span class="text-blue-700 font-medium">Đang đếm</span>' : p.trang_thai === 'chot' ? '<span class="text-green-700">Đã chốt</span>' : '<span class="text-gray-400">Huỷ</span>'}</td>
+    <td class="num">${p.so_dong}</td><td class="num">${nf(p.tong_dem)}</td><td class="text-xs">${fmt(p.tao_at)}<br>${esc(p.nguoi_tao)}</td>
+    <td class="text-xs">${fmt(p.chot_at)}<br>${esc(p.nguoi_chot)}</td></tr>`).join('') || '<tr><td colspan="7" class="text-gray-400">Chưa có</td></tr>';
+  const open = list.find(p => p.trang_thai === 'dang' && p.kho_id === KHO);
+  if (!open) { PHIEN = null; $('kkNone').classList.remove('hidden'); $('kkOpen').classList.add('hidden'); stopCam(); return; }
+  $('kkNone').classList.add('hidden'); $('kkOpen').classList.remove('hidden');
+  await loadPhien(open.id);
+}
+async function loadPhien(id) {
+  clearTimeout(kkTimer);
+  const j = await api(`/oms/api/kho-hang/kiem-ke/${id}?pham_vi=${$('phamVi').value}`).catch(e => { alert(e.message); return null; });
+  if (!j) return;
+  PHIEN = j.phien;
+  j.dong.forEach(d => { LINES[d.id] = { so: d.so_luong, ma: d.ma || 'Hàng lẻ', ten: d.ten_sp || '' }; });
+  $('kkTitle').textContent = `Phiên #${PHIEN.id} · ${PHIEN.ten_kho || ''}`;
+  $('kkSub').textContent = `Bắt đầu ${fmt(PHIEN.tao_at)} bởi ${PHIEN.nguoi_tao}${PHIEN.ghi_chu ? ' · ' + PHIEN.ghi_chu : ''}`;
+  renderSum(j.tongHop, $('kkSum'), $('kkMissing'));
+  $('kkCount').textContent = `(${j.dong.length} dòng · ${nf(j.dong.reduce((a, d) => a + d.so_luong, 0))} SP)`;
+  $('kkLines').innerHTML = j.dong.map(d => `<tr class="border-t">
+    <td class="font-mono text-xs">${d.ma || '<span class="text-amber-700">lẻ</span>'}</td>
+    <td>${esc(d.ten_sp)}${d.thung_id && d.thung_kho !== PHIEN.kho_id ? ' <span class="text-xs text-red-600">(thùng kho khác)</span>' : ''}${d.thung_id && d.so_luong !== d.tem_so ? ` <span class="text-xs text-amber-700">(tem ${d.tem_so})</span>` : ''}</td>
+    <td class="num font-semibold">${nf(d.so_luong)}</td><td class="text-xs">${esc(d.nguoi)}<br>${fmt(d.at)}</td>
+    <td class="whitespace-nowrap"><button class="text-blue-600 text-xs" onclick="editLine(${d.id})">Sửa</button>
+      <button class="text-red-500 text-xs ml-1" onclick="delLine(${d.id})">Xoá</button></td></tr>`).join('') || '<tr><td colspan="5" class="text-gray-400">Chưa quét thùng nào</td></tr>';
+  // Nhiều điện thoại cùng đếm → tự tải lại
+  const tick = () => {
+    if (TAB !== 'kk' || !PHIEN || PHIEN.id !== id) return;
+    if (!document.hidden && $('modal').classList.contains('hidden') && !busy) loadPhien(id); else kkTimer = setTimeout(tick, 15000);
+  };
+  kkTimer = setTimeout(tick, 15000);
+}
+function renderSum(th, tbody, missEl) {
+  tbody.innerHTML = th.sp.map(s => `<tr class="border-t"><td>${esc(s.ten_sp)}</td><td class="num">${nf(s.so_sach)}</td>
+    <td class="num font-semibold">${nf(s.dem)}</td>
+    <td class="num font-semibold ${s.chenh > 0 ? 'text-green-700' : s.chenh < 0 ? 'text-red-600' : 'text-gray-400'}">${s.chenh > 0 ? '+' : ''}${nf(s.chenh)}</td>
+    <td class="num">${s.so_thung}</td></tr>`).join('') || '<tr><td colspan="5" class="text-gray-400">Chưa có</td></tr>';
+  missEl.innerHTML = th.thungThieu.length ? `<details><summary class="text-red-600 cursor-pointer">⚠️ ${th.thungThieu.length} thùng còn trên sổ mà chưa quét</summary>
+    <div class="text-xs mt-1 space-y-0.5">${th.thungThieu.map(t => `<div><span class="font-mono">${t.ma}</span> · ${esc(t.ten_sp)} · còn ${nf(t.con_lai)}</div>`).join('')}</div>
+    <div class="text-xs text-gray-500 mt-1">Chốt mà vẫn không thấy thì các thùng này ghi "Không thấy", còn lại 0.</div></details>` : '';
+}
+$('phamVi').onchange = () => PHIEN && loadPhien(PHIEN.id);
+$('kkStart').onclick = async () => {
+  try { await api('/oms/api/kho-hang/kiem-ke', { method: 'POST', body: { kho_id: KHO, ghi_chu: $('kkGhiChu').value } }); loadKK(); }
+  catch (e) { alert(e.message); }
+};
+$('kkHuy').onclick = async () => {
+  if (!confirm('Huỷ phiên kiểm kê này? Số đã quét bị bỏ, tồn kho không đổi.')) return;
+  await api(`/oms/api/kho-hang/kiem-ke/${PHIEN.id}/huy`, { method: 'POST' }).catch(e => alert(e.message)); loadKK();
+};
+$('kkChot').onclick = async () => {
+  const j = await api(`/oms/api/kho-hang/kiem-ke/${PHIEN.id}?pham_vi=${$('phamVi').value}`);
+  const th = j.tongHop, toan = $('phamVi').value === 'toan_kho';
+  const lech = th.sp.filter(s => s.chenh);
+  modal(`<h3 class="font-bold text-lg mb-2">Chốt kiểm kê #${PHIEN.id}</h3>
+    <p class="text-sm mb-2">Tồn OMS của <b>${th.sp.length}</b> sản phẩm sẽ đặt bằng số đếm${toan ? ' (<b>toàn kho</b>: SP có tồn mà không đếm → 0)' : ' (chỉ SP đã đếm)'}.</p>
+    ${lech.length ? `<div class="text-sm mb-2 max-h-48 overflow-auto">${lech.map(s => `<div>${esc(s.ten_sp)}: ${nf(s.so_sach)} → <b>${nf(s.dem)}</b> (<span class="${s.chenh > 0 ? 'text-green-700' : 'text-red-600'}">${s.chenh > 0 ? '+' : ''}${nf(s.chenh)}</span>)</div>`).join('')}</div>` : '<p class="text-sm text-gray-500 mb-2">Không có chênh lệch.</p>'}
+    ${th.thungThieu.length ? `<p class="text-sm text-red-600 mb-2">${th.thungThieu.length} thùng không quét thấy → ghi "Không thấy".</p>` : ''}
+    <div class="flex gap-2 mt-3"><button class="btn bg-gray-200 flex-1" onclick="closeModal()">Để sau</button>
+    <button class="btn bg-emerald-600 text-white flex-1" id="chotOk">Chốt</button></div>`);
+  $('chotOk').onclick = async () => {
+    $('chotOk').disabled = true;
+    try { await api(`/oms/api/kho-hang/kiem-ke/${PHIEN.id}/chot`, { method: 'POST', body: { pham_vi: $('phamVi').value } }); closeModal(); stopCam(); alert('Đã chốt. Tồn kho đã cập nhật.'); loadKK(); }
+    catch (e) { alert(e.message); $('chotOk').disabled = false; }
+  };
+};
+async function viewPhien(id) {
+  const j = await api('/oms/api/kho-hang/kiem-ke/' + id).catch(e => alert(e.message));
+  if (!j) return;
+  modal(`<div class="flex justify-between"><h3 class="font-bold text-lg mb-1">Phiên #${id} · ${esc(j.phien.ten_kho || '')}</h3><button onclick="closeModal()" class="text-2xl leading-none text-gray-400">×</button></div>
+    <p class="text-xs text-gray-500 mb-2">${j.phien.trang_thai === 'chot' ? `Đã chốt ${fmt(j.phien.chot_at)} bởi ${esc(j.phien.nguoi_chot)} (${j.phien.pham_vi === 'toan_kho' ? 'toàn kho' : 'SP đã đếm'})` : j.phien.trang_thai === 'huy' ? 'Đã huỷ' : 'Đang đếm'}</p>
+    <div class="max-h-[60vh] overflow-auto"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500"><tr><th>Sản phẩm</th><th class="num">Sổ</th><th class="num">Đếm</th><th class="num">Chênh</th><th class="num">Thùng</th></tr></thead>
+    <tbody id="vpSum"></tbody></table><div id="vpMiss" class="text-sm mt-2"></div></div>`);
+  renderSum(j.tongHop, $('vpSum'), $('vpMiss'));
+}
+
+// ---- Quét ----
+let busy = false, lastCode = '', lastAt = 0;
+async function submitScan(raw) {
+  const code = String(raw || '').trim();
+  if (!code || !PHIEN) return;
+  if (code === lastCode && Date.now() - lastAt < 2500) return; // camera đọc lại cùng mã liên tục
+  if (busy) return;
+  busy = true; lastCode = code; lastAt = Date.now();
+  const el = $('lastScan');
+  try {
+    const j = await api(`/oms/api/kho-hang/kiem-ke/${PHIEN.id}/quet`, { method: 'POST', body: { ma: code } });
+    const t = j.thung, d = j.dong;
+    if (j.canGan || (j.trung && j.ganPhienNay)) {
+      el.className = 'rounded-lg p-3 text-sm bg-blue-50 flash-ok';
+      el.innerHTML = `<span class="font-mono font-bold">${t.ma}</span> — ${j.canGan ? 'tem trắng, chọn sản phẩm + số lượng' : 'sửa thùng vừa gán'}`;
+      beep(true);
+      openGan(t, j.trung ? d : null);
+      return;
+    }
+    el.className = 'rounded-lg p-3 text-sm ' + (j.trung ? 'bg-amber-50 flash-dup' : 'bg-green-50 flash-ok');
+    el.innerHTML = `<div class="flex justify-between gap-2"><div><span class="font-mono font-bold">${t.ma}</span> ${j.trung ? '<b class="text-amber-700">ĐÃ QUÉT RỒI</b>' : '✔'}
+      <div class="font-semibold">${esc(t.ten_sp)}</div>
+      <div>Ghi nhận <b class="text-lg">${nf(d.so_luong)}</b>${t.trang_thai === 'mo' ? ' <span class="text-amber-700">(thùng đã mở — kiểm lại số)</span>' : ''}</div>
+      ${j.khacKho ? `<div class="text-red-600 text-xs">Thùng đang ghi ở ${esc(j.khacKho)} — chốt sẽ chuyển về kho này</div>` : ''}</div>
+      <button class="btn bg-white border text-sm h-fit" onclick="editLine(${d.id})">Sửa số</button></div>`;
+    LINES[d.id] = { so: d.so_luong, ma: t.ma, ten: t.ten_sp || '' };
+    beep(j.trung ? 'dup' : true);
+    if (!j.trung && ($('askQty').checked || t.trang_thai === 'mo' || t.trang_thai === 'het' || t.trang_thai === 'khong_thay')) editLine(d.id);
+    else loadPhien(PHIEN.id);
+  } catch (e) {
+    el.className = 'rounded-lg p-3 text-sm bg-red-50 text-red-700 flash-err';
+    el.textContent = '✖ ' + e.message; beep(false);
+  } finally { busy = false; }
+}
+$('scanGo').onclick = () => { submitScan($('scanInput').value); $('scanInput').value = ''; };
+$('scanInput').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('scanGo').click(); } };
+
+// ---- Gán tem trắng: SP + số lượng. Nhớ thùng trước để dãy thùng giống nhau chỉ cần bấm 1 nút ----
+let LAST_GAN = null;
+try { LAST_GAN = JSON.parse(localStorage.omsLastGan || 'null'); } catch {}
+function openGan(t, pre) {
+  const last = LAST_GAN && INIT.sp.some(s => s.id === LAST_GAN.product_id) ? LAST_GAN : null;
+  const spId = pre?.product_id || last?.product_id || '', so = pre?.so_luong || last?.so_luong || '';
+  modal(`<div class="flex justify-between items-start"><div><div class="text-xs text-gray-500">${pre ? 'Sửa thùng vừa gán' : 'Gán tem trắng'}</div>
+      <div class="font-mono text-2xl font-bold">${t.ma}</div></div>
+      <button onclick="closeModal();PHIEN&&loadPhien(PHIEN.id)" class="text-2xl leading-none text-gray-400">×</button></div>
+    ${last && !pre ? `<button id="ganSame" class="btn bg-emerald-600 text-white w-full mt-2 text-left">⚡ Giống thùng trước: ${esc(spName(last.product_id))} · <b>${nf(last.so_luong)}</b></button>
+      <div class="text-center text-xs text-gray-400 my-1">hoặc</div>` : ''}
+    <input id="ganFind" class="w-full mt-1" placeholder="Tìm sản phẩm…" autocomplete="off">
+    <select id="ganSp" class="w-full mt-1" size="5"></select>
+    <label class="text-sm block mt-2">Số lượng trong thùng</label>
+    <div class="flex gap-2 mt-1 items-center"><button class="btn bg-gray-200 text-xl w-14" onclick="gStep(-1)">−</button>
+      <input id="ganSo" type="number" inputmode="numeric" class="flex-1 text-center text-2xl font-bold" value="${so}">
+      <button class="btn bg-gray-200 text-xl w-14" onclick="gStep(1)">+</button></div>
+    <button id="ganSave" class="btn bg-blue-600 text-white w-full mt-3 text-lg">Lưu</button>
+    <div id="ganMsg" class="text-sm text-red-600 mt-1"></div>`);
+  const fill = q => {
+    const k = noDau(q), cur = $('ganSp').value || String(spId);
+    const list = INIT.sp.filter(s => !k || noDau(s.ten_sp + ' ' + s.ma_sp).includes(k));
+    $('ganSp').innerHTML = list.map(s => `<option value="${s.id}">${esc(s.ten_sp)}${s.ma_sp ? ' · ' + esc(s.ma_sp) : ''}</option>`).join('');
+    if (list.some(s => String(s.id) === cur)) $('ganSp').value = cur; else if (list.length === 1 || k) $('ganSp').selectedIndex = 0;
+  };
+  fill('');
+  $('ganFind').oninput = e => fill(e.target.value);
+  const save = async (pid, sl) => {
+    if (!pid) return $('ganMsg').textContent = 'Chưa chọn sản phẩm';
+    if (!(sl > 0)) return $('ganMsg').textContent = 'Nhập số lượng';
+    try {
+      await api(`/oms/api/kho-hang/kiem-ke/${PHIEN.id}/gan`, { method: 'POST', body: { ma: t.ma, product_id: pid, so_luong: sl } });
+      LAST_GAN = { product_id: pid, so_luong: sl }; localStorage.omsLastGan = JSON.stringify(LAST_GAN);
+      $('lastScan').className = 'rounded-lg p-3 text-sm bg-green-50 flash-ok';
+      $('lastScan').innerHTML = `<span class="font-mono font-bold">${t.ma}</span> ✔ ${esc(spName(pid))} · <b class="text-lg">${nf(sl)}</b>`;
+      beep(true); closeModal(); loadPhien(PHIEN.id);
+    } catch (e) { $('ganMsg').textContent = e.message; beep(false); }
+  };
+  $('ganSave').onclick = () => save(Number($('ganSp').value), Number($('ganSo').value));
+  $('ganSo').onkeydown = e => { if (e.key === 'Enter') $('ganSave').click(); };
+  if ($('ganSame')) $('ganSame').onclick = () => save(last.product_id, last.so_luong);
+  else { $('ganSo').focus(); $('ganSo').select(); }
+}
+function gStep(n) { const i = $('ganSo'); i.value = Math.max(0, (Number(i.value) || 0) + n); }
+
+const LINES = {};
+function editLine(id) {
+  const { so, ma, ten } = LINES[id] || {};
+  modal(`<h3 class="font-bold mb-1"><span class="font-mono">${esc(ma)}</span></h3><div class="text-sm mb-3">${esc(ten)}</div>
+    <label class="text-sm">Số lượng thực tế còn trong thùng</label>
+    <div class="flex gap-2 mt-1 items-center"><button class="btn bg-gray-200 text-xl w-14" onclick="qStep(-1)">−</button>
+      <input id="qVal" type="number" inputmode="numeric" class="flex-1 text-center text-2xl font-bold" value="${so}">
+      <button class="btn bg-gray-200 text-xl w-14" onclick="qStep(1)">+</button></div>
+    <div class="flex gap-2 mt-4"><button class="btn bg-gray-200 flex-1" onclick="closeModal();loadPhien(PHIEN.id)">Giữ ${nf(so)}</button>
+      <button class="btn bg-blue-600 text-white flex-1" id="qSave">Lưu</button></div>`);
+  const inp = $('qVal'); inp.focus(); inp.select();
+  inp.onkeydown = e => { if (e.key === 'Enter') $('qSave').click(); };
+  $('qSave').onclick = async () => {
+    try { await api(`/oms/api/kho-hang/kiem-ke/${PHIEN.id}/dong/${id}`, { method: 'PUT', body: { so_luong: Number(inp.value) } }); closeModal(); loadPhien(PHIEN.id); }
+    catch (e) { alert(e.message); }
+  };
+}
+function qStep(n) { const i = $('qVal'); i.value = Math.max(0, (Number(i.value) || 0) + n); }
+async function delLine(id) {
+  if (!confirm('Xoá dòng này khỏi phiên? (Thùng vừa gán trong phiên này sẽ về tem trắng, quét lại để gán.)')) return;
+  await api(`/oms/api/kho-hang/kiem-ke/${PHIEN.id}/dong/${id}`, { method: 'DELETE' }).catch(e => alert(e.message));
+  loadPhien(PHIEN.id);
+}
+$('leBtn').onclick = () => {
+  modal(`<h3 class="font-bold mb-2">Hàng lẻ / chưa dán tem</h3>
+    <input id="leFind" class="w-full mb-2" placeholder="Tìm sản phẩm…"><select id="leSp" class="w-full mb-2"></select>
+    <input id="leSo" type="number" inputmode="numeric" class="w-full text-center text-2xl font-bold" placeholder="Số lượng">
+    <div class="flex gap-2 mt-4"><button class="btn bg-gray-200 flex-1" onclick="closeModal()">Đóng</button>
+    <button class="btn bg-blue-600 text-white flex-1" id="leSave">Thêm</button></div>`);
+  const fill = q => { const k = noDau(q); $('leSp').innerHTML = INIT.sp.filter(s => !k || noDau(s.ten_sp + ' ' + s.ma_sp).includes(k)).map(s => `<option value="${s.id}">${esc(s.ten_sp)}</option>`).join(''); };
+  fill(''); $('leFind').oninput = e => fill(e.target.value);
+  $('leSave').onclick = async () => {
+    try { await api(`/oms/api/kho-hang/kiem-ke/${PHIEN.id}/le`, { method: 'POST', body: { product_id: Number($('leSp').value), so_luong: Number($('leSo').value) } }); closeModal(); loadPhien(PHIEN.id); }
+    catch (e) { alert(e.message); }
+  };
+};
+
+// ---- Camera: BarcodeDetector (Chrome Android) hoặc jsQR (iPhone / trình duyệt khác) ----
+let camOn = false, stream = null, detector = null, jsqrReady = null, canvas = null;
+function loadJsQR() {
+  if (!jsqrReady) jsqrReady = new Promise((ok, err) => {
+    const s = document.createElement('script'); s.src = '/vendor/jsQR.js';
+    s.onload = ok; s.onerror = () => { jsqrReady = null; err(new Error('Không tải được thư viện đọc QR')); }; document.head.appendChild(s);
+  });
+  return jsqrReady;
+}
+async function startCam() {
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Trình duyệt không cho dùng camera (cần mở bằng https)');
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    const v = $('video'); v.srcObject = stream; await v.play();
+    detector = null;
+    if ('BarcodeDetector' in window) { try { if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch {} }
+    if (!detector) await loadJsQR();
+    camOn = true; $('camWrap').classList.remove('hidden'); $('camBtn').textContent = '⏹ Tắt camera';
+    scanLoop();
+  } catch (e) { stopCam(); alert('Không bật được camera: ' + e.message); }
+}
+function stopCam() {
+  camOn = false;
+  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+  $('camWrap').classList.add('hidden'); $('camBtn').textContent = '📷 Bật camera';
+}
+async function scanLoop() {
+  if (!camOn) return;
+  const v = $('video');
+  try {
+    if (v.readyState >= 2 && !busy && $('modal').classList.contains('hidden')) {
+      let code = '';
+      if (detector) { const r = await detector.detect(v); code = r[0]?.rawValue || ''; }
+      else {
+        canvas = canvas || document.createElement('canvas');
+        const w = v.videoWidth, h = v.videoHeight, s = Math.min(1, 800 / Math.max(w, h));
+        canvas.width = Math.round(w * s); canvas.height = Math.round(h * s);
+        const c = canvas.getContext('2d', { willReadFrequently: true }); c.drawImage(v, 0, 0, canvas.width, canvas.height);
+        const r = window.jsQR(c.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' });
+        code = r?.data || '';
+      }
+      if (code) await submitScan(code);
+    }
+  } catch {}
+  setTimeout(scanLoop, detector ? 120 : 200);
+}
+$('camBtn').onclick = () => camOn ? stopCam() : startCam();
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCam(); });
+
+// ================= TEM THÙNG =================
+const noDau = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+function fillSp(q) {
+  const k = noDau(q), cur = $('spSel').value;
+  const list = INIT.sp.filter(s => !k || noDau(s.ten_sp + ' ' + s.ma_sp).includes(k));
+  $('spSel').innerHTML = (k ? '' : '<option value="">— Chọn sản phẩm —</option>') + list.map(s => `<option value="${s.id}">${esc(s.ten_sp)}${s.ma_sp ? ' · ' + esc(s.ma_sp) : ''}</option>`).join('');
+  if (list.some(s => String(s.id) === cur)) $('spSel').value = cur;
+}
+$('spFind').oninput = e => fillSp(e.target.value);
+$('temKho').onchange = () => { localStorage.omsTemKho = $('temKho').value; };
+$('temTao').onclick = async () => {
+  const body = { kho_id: KHO, product_id: Number($('spSel').value), so_luong: Number($('temSl').value), so_thung: Number($('temN').value),
+    lo: $('temLo').value, ghi_chu: $('temGc').value, nhap_ton: $('temNhap').checked };
+  if (!body.product_id) return alert('Chưa chọn sản phẩm');
+  if (!(body.so_luong > 0)) return alert('Nhập số lượng mỗi thùng');
+  if (body.nhap_ton && !confirm(`Cộng ${nf(body.so_luong * body.so_thung)} ${spName(body.product_id)} vào tồn kho?`)) return;
+  $('temTao').disabled = true;
+  try {
+    const j = await api('/oms/api/kho-hang/thung', { method: 'POST', body });
+    $('temMsg').innerHTML = `<span class="text-green-700">Đã tạo ${j.thung.length} thùng: ${j.thung[0].ma}${j.thung.length > 1 ? '–' + j.thung.at(-1).ma : ''}</span>`;
+    printTem(j.thung);
+    loadThung();
+  } catch (e) { $('temMsg').innerHTML = `<span class="text-red-600">${esc(e.message)}</span>`; }
+  finally { $('temTao').disabled = false; }
+};
+$('trangIn').onclick = async () => {
+  const n = Number($('trangN').value);
+  if (!(n > 0)) return alert('Nhập số tem');
+  if (!confirm(`In ${n} tem trắng cho ${INIT.kho.find(k => k.id === KHO)?.ten_kho || 'kho này'}?`)) return;
+  $('trangIn').disabled = true;
+  try {
+    const j = await api('/oms/api/kho-hang/thung/trang', { method: 'POST', body: { kho_id: KHO, so_tem: n } });
+    $('trangMsg').innerHTML = `<span class="text-green-700">Đã tạo ${j.thung.length} tem: ${j.thung[0].ma}${j.thung.length > 1 ? '–' + j.thung.at(-1).ma : ''}</span>`;
+    printTem(j.thung);
+    loadThung();
+  } catch (e) { $('trangMsg').innerHTML = `<span class="text-red-600">${esc(e.message)}</span>`; }
+  finally { $('trangIn').disabled = false; }
+};
+$('temTest').onclick = () => printTem([{ id: 0, ma: 'T000000', ten_sp: 'TEM MẪU — Tên sản phẩm dài để thử xuống dòng', ma_sp: 'MA-SP', so_luong: 24, ten_kho: INIT.kho.find(k => k.id === KHO)?.ten_kho || 'Kho', lo: 'L01', tao_at: new Date().toISOString().slice(0, 19).replace('T', ' ') }], true);
+
+// QR dạng SVG tự vẽ (không phụ thuộc tuỳ chọn của thư viện)
+function qrSvg(text, sizeMm) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(); let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${n + 4} ${n + 4}" width="${sizeMm}mm" height="${sizeMm}mm" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+const qrText = ma => `${location.origin}/oms-kho-hang.html?thung=${ma}`;
+function temHtml(t, i, n, W, H) {
+  if (t.trang_thai === 'trong') { // tem trắng: QR + mã + dòng kẻ để ghi tay
+    if (H <= 40) return `<div class="tem" style="width:${W}mm;height:${H}mm;padding:2mm;display:flex;gap:2mm;align-items:center">
+      ${qrSvg(qrText(t.ma), H - 4)}<div style="font-family:monospace;font-weight:800;font-size:4.5mm">${t.ma}</div></div>`;
+    const qs = Math.min(W - 14, H * 0.6), big = W >= 90 ? 1 : 0.75;
+    return `<div class="tem" style="width:${W}mm;height:${H}mm;padding:6mm;display:flex;flex-direction:column;align-items:center">
+      <div style="margin-top:2mm">${qrSvg(qrText(t.ma), qs)}</div>
+      <div style="font-family:monospace;font-size:${10 * big}mm;font-weight:800;letter-spacing:1mm;margin-top:2mm">${t.ma}</div>
+      <div style="width:100%;font-size:${4.5 * big}mm;margin-top:auto;line-height:2.2">
+        <div style="border-bottom:.3mm solid #000">SP:</div><div style="border-bottom:.3mm solid #000">SL:</div></div></div>`;
+  }
+  const lot = [t.lo && 'Lô: ' + esc(t.lo), 'Nhập: ' + fmtDay(t.tao_at)].filter(Boolean).join(' · ');
+  const thu = n > 1 ? `Thùng ${i + 1}/${n}` : '';
+  if (H <= 40) { // tem nhỏ 50×30: QR trái, chữ phải
+    const qs = H - 4;
+    return `<div class="tem" style="width:${W}mm;height:${H}mm;padding:2mm;display:flex;gap:1.5mm">
+      ${qrSvg(qrText(t.ma), qs)}<div style="flex:1;min-width:0;font-size:2.4mm;line-height:1.15">
+      <div style="font-weight:700;max-height:8.4mm;overflow:hidden">${esc(t.ten_sp)}</div>
+      <div style="font-size:4.2mm;font-weight:800;margin-top:.5mm">SL ${nf(t.so_luong)}</div>
+      <div style="font-family:monospace;font-weight:700;font-size:3mm">${t.ma}</div>
+      <div style="font-size:2mm">${lot}${thu ? ' · ' + thu : ''}</div></div></div>`;
+  }
+  const qs = Math.min(W - 16, H * 0.55);
+  const big = W >= 90 ? 1 : 0.75;
+  return `<div class="tem" style="width:${W}mm;height:${H}mm;padding:5mm;display:flex;flex-direction:column;align-items:center;text-align:center">
+    <div style="font-size:${6 * big}mm;font-weight:800;line-height:1.15;max-height:${21 * big}mm;overflow:hidden;width:100%">${esc(t.ten_sp)}</div>
+    ${t.ma_sp ? `<div style="font-size:${3.6 * big}mm;margin-top:1mm">Mã SP: ${esc(t.ma_sp)}</div>` : ''}
+    <div style="margin:${3 * big}mm 0">${qrSvg(qrText(t.ma), qs)}</div>
+    <div style="font-family:monospace;font-size:${8 * big}mm;font-weight:800;letter-spacing:1mm">${t.ma}</div>
+    <div style="font-size:${11 * big}mm;font-weight:900;line-height:1.1;margin-top:1mm">SL: ${nf(t.so_luong)}</div>
+    <div style="font-size:${3.6 * big}mm;margin-top:auto">${esc(t.ten_kho || '')}${thu ? ' · ' + thu : ''}<br>${lot}</div></div>`;
+}
+function printTem(list, test = false) {
+  const [W, H] = $('temKho').value.split('x').map(Number);
+  $('pageSize').textContent = `@page { size: ${W}mm ${H}mm; margin: 0 } @media print { html, body { margin: 0; padding: 0; } }`;
+  $('printArea').innerHTML = list.map((t, i) => temHtml(t, i, list.length, W, H)).join('');
+  setTimeout(() => {
+    window.print();
+    if (!test) api('/oms/api/kho-hang/thung/da-in', { method: 'POST', body: { ids: list.map(t => t.id) } }).then(() => TAB === 'tem' && loadThung()).catch(() => {});
+  }, 150);
+}
+
+let THUNG = [];
+async function loadThung() {
+  if (!KHO) return;
+  const qs = new URLSearchParams({ kho_id: KHO, q: $('thQ').value.trim(), trang_thai: $('thTT').value });
+  THUNG = await api('/oms/api/kho-hang/thung?' + qs).catch(e => { alert(e.message); return []; });
+  $('thAll').checked = false;
+  $('thBody').innerHTML = THUNG.map(t => `<tr class="border-t"><td><input type="checkbox" class="thCk" value="${t.id}"></td>
+    <td class="font-mono text-xs"><a href="?thung=${t.ma}" class="text-blue-600">${t.ma}</a></td><td>${esc(t.ten_sp)}</td>
+    <td class="num">${nf(t.so_luong)}</td><td class="num font-semibold">${nf(t.con_lai)}</td>
+    <td><span class="text-xs px-2 rounded ${TT_CLS[t.trang_thai] || ''}">${esc(t.tt_ten)}</span>${t.nhap_ton ? '<div class="text-[10px] text-gray-500">nhập hàng</div>' : ''}</td>
+    <td class="text-xs">${esc(t.ten_kho)}</td><td class="text-xs">${esc(t.lo)}</td><td class="text-xs">${fmt(t.tao_at)}<br>${esc(t.nguoi_tao)}</td>
+    <td class="num">${t.in_lan}</td></tr>`).join('') || '<tr><td colspan="10" class="text-gray-400">Chưa có thùng</td></tr>';
+}
+let thT = null;
+$('thQ').oninput = () => { clearTimeout(thT); thT = setTimeout(loadThung, 300); };
+$('thTT').onchange = loadThung;
+$('thAll').onchange = e => document.querySelectorAll('.thCk').forEach(c => c.checked = e.target.checked);
+const thSel = () => [...document.querySelectorAll('.thCk:checked')].map(c => Number(c.value));
+$('thIn').onclick = () => { const ids = thSel(); if (!ids.length) return alert('Chưa chọn thùng'); printTem(THUNG.filter(t => ids.includes(t.id)).reverse()); };
+$('thHuy').onclick = async () => {
+  const ids = thSel(); if (!ids.length) return alert('Chưa chọn thùng');
+  if (!confirm(`Huỷ ${ids.length} tem? Tem huỷ không quét kiểm kê được nữa. Tem tạo kèm "hàng mới nhập" (chưa kiểm kê) sẽ trừ lại khỏi tồn.`)) return;
+  try { const j = await api('/oms/api/kho-hang/thung/huy', { method: 'POST', body: { ids } }); alert(`Đã huỷ ${j.huy} tem.` + (j.loi.length ? '\n\nKhông huỷ:\n' + j.loi.join('\n') : '')); loadThung(); }
+  catch (e) { alert(e.message); }
+};
+
+// ================= TỒN KHO =================
+async function loadTon() {
+  const rows = await api('/oms/api/kho-hang/ton?kho_id=' + KHO).catch(e => { alert(e.message); return []; });
+  $('tonBody').innerHTML = rows.map(r => `<tr class="border-t"><td>${esc(r.ten_sp)}${r.ma_sp ? `<div class="text-xs text-gray-500">${esc(r.ma_sp)}</div>` : ''}</td>
+    <td class="text-xs">${esc(r.ten_kho)}</td><td class="num font-bold">${nf(r.so_luong)}</td><td class="num">${r.thung_nguyen}</td><td class="num">${r.thung_mo}</td>
+    <td class="text-xs">${fmt(r.cap_nhat_at)}</td><td><button class="text-blue-600 text-xs" onclick="loadLog(${r.product_id})">Lịch sử</button></td></tr>`).join('')
+    || '<tr><td colspan="7" class="text-gray-400">Chưa có tồn. Chốt kiểm kê lần đầu để có số.</td></tr>';
+  loadLog(0);
+}
+async function loadLog(pid) {
+  $('logTitle').textContent = pid ? '· ' + spName(pid) : '';
+  const rows = await api(`/oms/api/kho-hang/ton/log?kho_id=${KHO}${pid ? '&product_id=' + pid : ''}`).catch(() => []);
+  $('logBody').innerHTML = rows.map(l => `<tr class="border-t"><td class="text-xs whitespace-nowrap">${fmt(l.at)}</td><td>${esc(l.ten_sp)}</td><td class="text-xs">${esc(l.ten_kho)}</td>
+    <td class="num font-semibold ${l.thay_doi > 0 ? 'text-green-700' : l.thay_doi < 0 ? 'text-red-600' : 'text-gray-400'}">${l.thay_doi > 0 ? '+' : ''}${nf(l.thay_doi)}</td>
+    <td class="num">${nf(l.ton_sau)}</td><td class="text-xs">${LOAI[l.loai] || esc(l.loai)}</td><td class="text-xs">${esc(l.nguoi)}</td><td class="text-xs">${esc(l.ghi_chu)}</td></tr>`).join('')
+    || '<tr><td colspan="8" class="text-gray-400">Chưa có</td></tr>';
+  if (pid) $('logTitle').scrollIntoView({ behavior: 'smooth' });
+}
+
+init();
+</script>
+</body>
+</html>

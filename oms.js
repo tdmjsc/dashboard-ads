@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { misaClient, buildInvoice, seriesInfo, isTokenError, isRetryError, MisaError } from './misa-invoice.js';
 import { omsDateBoundary } from './oms-date.js';
+import { mountKhoHang } from './oms-kho-hang.js';
 import { adRefFromUtm, hasUtm, findFbclid, adIdFromFbclid, utmFromUrl, landingKey, guessByLanding, landingCands, campLandings, addLandingHist, AD_REF_FROM } from './oms-ad-ref.js';
 
 // ---- Trạng thái đơn hàng hợp lệ ----
@@ -2648,6 +2649,9 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   }));
 
   // Quét mã khi đóng gói: mã vận đơn / mã đơn hàng / #id → đánh dấu đã đóng gói
+  // Tồn kho: tem thùng QR + kiểm kê bằng điện thoại (oms-kho-hang.js, trang /oms-kho-hang.html)
+  mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, viewCns, ensureBase: () => ensureTables(getPool()) });
+
   app.post('/oms/api/kho/quet', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
     const ma = String(req.body?.ma || '').trim();
     if (!ma) return res.status(400).json({ error: 'Chưa có mã' });

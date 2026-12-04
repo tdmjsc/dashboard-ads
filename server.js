@@ -984,9 +984,9 @@ app.use((req, res, next) => {
   if (req.path.startsWith('/tg-ads/')) return next();
   // BỎ QUA mọi đường dẫn /oms — module OMS TỰ LO auth riêng
   if (req.path === '/oms' || req.path.startsWith('/oms/') || req.path === '/go-oms'
-    || req.path === '/oms-admin.html' || req.path === '/oms-adid.html' || req.path === '/sw-push.js'
+    || req.path === '/oms-admin.html' || req.path === '/oms-adid.html' || req.path === '/oms-kho-hang.html' || req.path === '/sw-push.js'
     || req.path === '/oms-manifest.json' || req.path === '/api/oms-button'
-    || req.path === '/ui.css') return next();
+    || req.path === '/ui.css' || req.path.startsWith('/vendor/')) return next(); // vendor: thư viện JS công khai (QR) cho trang OMS
   if (req.session && req.session.user) return next();
   if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Chưa đăng nhập' });
   res.redirect('/login');
