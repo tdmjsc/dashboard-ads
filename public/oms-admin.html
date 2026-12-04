@@ -475,7 +475,7 @@
 <!-- ============================================================ -->
 <!-- TAB 4: MARKETING VIEW (Admin xem góc nhìn MKT) -->
 <!-- ============================================================ -->
-<div id="tab-marketing" class="tab-content p-4 max-w-4xl mx-auto hidden">
+<div id="tab-marketing" class="tab-content p-4 max-w-screen-2xl mx-auto hidden">
   <div class="flex items-center gap-2 mb-4">
     <div class="w-8 h-8 rounded-lg bg-orange-500 flex items-center justify-center text-white font-bold text-sm">M</div>
     <h2 class="text-lg font-semibold text-gray-800">Góc nhìn Marketing</h2>
@@ -2420,11 +2420,11 @@ function renderMktOrders(page) {
   const start = (mktPage - 1) * size, maskPhone = mktMaskPhone;
   const orders = mktOrdersAll.slice(start, start + size);
   document.getElementById('mktOrderTable').innerHTML = orders.map((o,j)=>{ const i = start + j; return `
-    <tr class="border-t hover:bg-orange-50/40"><td class="p-3 text-gray-400">${i+1}<div>${cnTag(o)}</div></td><td class="p-3 text-xs">${fmtDate(o.ngay_ve)}</td>
-    <td class="p-3 font-medium">${esc(o.ten_kh)}</td><td class="p-3">${esc(maskPhone(o.sdt))}</td><td class="p-3 text-xs">${esc(o.san_pham||'')}</td>
-    <td class="p-3 text-xs">${esc(o.nguon_du_lieu||'')}</td>
-    <td class="p-3 text-xs" style="max-width:320px">${adRefLine(o)}</td>
-    <td class="p-3 text-right">${fmt(o.tong_tien)}</td><td class="p-3 text-center">${badgeTT(o.trang_thai)}</td></tr>
+    <tr class="border-t hover:bg-orange-50/40"><td class="p-3 text-gray-400">${i+1}<div>${cnTag(o)}</div></td><td class="p-3 text-xs whitespace-nowrap">${fmtDate(o.ngay_ve)}</td>
+    <td class="p-3 font-medium" style="min-width:120px">${esc(o.ten_kh)}</td><td class="p-3 whitespace-nowrap">${esc(maskPhone(o.sdt))}</td><td class="p-3 text-xs" style="min-width:160px">${esc(o.san_pham||'')}</td>
+    <td class="p-3 text-xs" style="min-width:150px">${esc(o.nguon_du_lieu||'')}</td>
+    <td class="p-3 text-xs" style="min-width:240px;max-width:380px">${adRefLine(o)}</td>
+    <td class="p-3 text-right whitespace-nowrap">${fmt(o.tong_tien)}</td><td class="p-3 text-center">${badgeTT(o.trang_thai)}</td></tr>
   `; }).join('')||'<tr><td colspan="9" class="p-6 text-center text-gray-400">Chưa có đơn</td></tr>';
   document.getElementById('mktPagination').innerHTML = pagerHtml(mktPage, tp, 'renderMktOrders');
 }
