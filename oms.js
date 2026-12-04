@@ -1483,15 +1483,14 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     don_vi_vc: 'ĐVVC', ma_van_don: 'mã vận đơn', trang_thai_vc: 'TT vận chuyển', da_thanh_toan: 'đã thanh toán' };
   const same = (a, b) => String(a ?? '') === String(b ?? '');
 
-  app.put('/oms/api/orders/:id', omsAuth, jsonParser, wrap(async (req, res) => {
-    const { id } = req.params;
-    const d = req.body || {};
+  // Sửa 1 đơn (dùng chung cho PUT /orders/:id và sửa hàng loạt). Trả { ok } hoặc { code, error }.
+  async function applyOrderUpdate(req, id, d) {
     const user = req.session.omsUser;
 
     // Sale / kho không sửa đơn của chi nhánh ngoài quyền
     const lk = lockSql(req);
     const [old] = await db(`SELECT * FROM oms_orders WHERE id=?${lk.sql}`, [id, ...lk.params]);
-    if (!old) return res.status(branchLocked(user.role) ? 403 : 404).json({ error: branchLocked(user.role) ? 'Đơn thuộc chi nhánh khác' : 'Không có đơn' });
+    if (!old) return { code: branchLocked(user.role) ? 403 : 404, error: branchLocked(user.role) ? 'Đơn thuộc chi nhánh khác' : 'Không có đơn' };
 
     let allowed;
     if (user.role === 'sale') {
@@ -1500,7 +1499,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
         'dia_chi_full','san_pham','so_luong','gia_ban','tong_tien','giam_gia','phi_ship','dat_coc','kho_id', ...SHIP_PLAN];
       const saleStatuses = ['Đơn mới','Đã chốt','Không mua','KNM lần 1','KNM lần 2','KNM lần 3','KNM lần 4','KNM lần 5','KNM lần 6'];
       if (d.trang_thai && !saleStatuses.includes(d.trang_thai)) {
-        return res.status(403).json({ error: 'Sale không được đổi sang trạng thái này' });
+        return { code: 403, error: 'Sale không được đổi sang trạng thái này' };
       }
     } else {
       // Admin/Warehouse có thể cập nhật hầu hết trường
@@ -1509,8 +1508,8 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
         'so_luong','gia_ban','tong_tien','giam_gia','phi_ship','dat_coc','da_thanh_toan','kho_id', ...SHIP_PLAN];
     }
     // Phương án vận chuyển: kiểm giá trị
-    if (d.dvvc_chon !== undefined && !['', 'ghtk', 'vtp', 'ship_ngoai', 'khach_lay'].includes(d.dvvc_chon)) return res.status(400).json({ error: 'Đơn vị giao hàng không hợp lệ' });
-    if (d.pt_giao !== undefined && !['road', 'fly'].includes(d.pt_giao)) return res.status(400).json({ error: 'Phương thức giao không hợp lệ' });
+    if (d.dvvc_chon !== undefined && !['', 'ghtk', 'vtp', 'ship_ngoai', 'khach_lay'].includes(d.dvvc_chon)) return { code: 400, error: 'Đơn vị giao hàng không hợp lệ' };
+    if (d.pt_giao !== undefined && !['road', 'fly'].includes(d.pt_giao)) return { code: 400, error: 'Phương thức giao không hợp lệ' };
     if (d.bao_hiem !== undefined) d.bao_hiem = d.bao_hiem ? 1 : 0;
     if (d.giam_gia !== undefined) d.giam_gia = Math.max(0, Math.round(Number(d.giam_gia) || 0));
     if (d.ca_lay_hang !== undefined) d.ca_lay_hang = [0, 1, 2, 3].includes(Number(d.ca_lay_hang)) ? Number(d.ca_lay_hang) : 0;
@@ -1542,7 +1541,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (user.role === 'admin' && d.chi_nhanh_id !== undefined && Number(d.chi_nhanh_id) !== (Number(old.chi_nhanh_id) || 1)) {
       const cn = Number(d.chi_nhanh_id) || 1;
       const [br] = await db('SELECT id, ten FROM oms_branches WHERE id=?', [cn]);
-      if (!br) return res.status(400).json({ error: 'Chi nhánh không tồn tại' });
+      if (!br) return { code: 400, error: 'Chi nhánh không tồn tại' };
       set('chi_nhanh_id', cn); cnMoi = br.ten;
       if (d.sale_phu_trach === undefined && old.sale_phu_trach) {
         const [s2] = await db("SELECT id FROM oms_users WHERE ho_ten=? AND role='sale' AND chi_nhanh_id=?", [old.sale_phu_trach, cn]);
@@ -1559,13 +1558,13 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (d.hen_goi_lai !== undefined && ['sale', 'admin'].includes(user.role)) {
       if (d.hen_goi_lai) {
         const t = new Date(d.hen_goi_lai);
-        if (isNaN(t)) return res.status(400).json({ error: 'Giờ hẹn không hợp lệ' });
+        if (isNaN(t)) return { code: 400, error: 'Giờ hẹn không hợp lệ' };
         henMoi = utcStr(t);
       } else henMoi = null;
       set('hen_goi_lai', henMoi); set('hen_goi_bao', 0);
     }
 
-    if (!sets.length) return res.status(400).json({ error: 'Không có gì để cập nhật' });
+    if (!sets.length) return { code: 400, error: 'Không có gì để cập nhật' };
 
     // ---- Mốc thời gian + lịch sử ----
     const now = utcStr();
@@ -1609,7 +1608,64 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       usernamesOf(d.sale_phu_trach).then(u => app._omsPush('Bạn được giao đơn #' + id, `${old.ten_kh || ''} — ${old.san_pham || ''}`, id, u)).catch(() => {});
     }
 
+    return { ok: true };
+  }
+
+  app.put('/oms/api/orders/:id', omsAuth, jsonParser, wrap(async (req, res) => {
+    const r = await applyOrderUpdate(req, req.params.id, req.body || {});
+    if (!r.ok) return res.status(r.code || 400).json({ error: r.error });
     res.json({ ok: true });
+  }));
+
+  // ===================== SỬA HÀNG LOẠT (như Sandbox "Cập nhật nhiều đơn") =====================
+  // Body: { ids, kho_id?, dvvc_chon?, pt_giao?, bao_hiem?, ca_lay_hang?, nguoi_giao?, trang_thai? }
+  // Trường không gửi = giữ nguyên. Kho / vận chuyển: chỉ đơn chưa đăng vận đơn, chưa đối soát.
+  // Trạng thái: không chuyển giữa trước đăng đơn ↔ sau đăng đơn (giống Sandbox), đơn đã đối soát không đổi.
+  const TT_SAU_DANG = ['Đang ship', 'Ship thành công', 'Hoàn thành công'];
+  const TT_ALL = ['Đơn mới', 'Đã chốt', 'Không mua', 'KNM lần 1', 'KNM lần 2', 'KNM lần 3', 'KNM lần 4', 'KNM lần 5', 'KNM lần 6', ...TT_SAU_DANG];
+  app.post('/oms/api/orders/bulk-update', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
+    const b = req.body || {};
+    const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(Number).filter(n => n > 0))];
+    if (!ids.length) return res.status(400).json({ error: 'Chưa chọn đơn' });
+    if (ids.length > 500) return res.status(400).json({ error: 'Tối đa 500 đơn mỗi lần' });
+    const ship = {};
+    for (const f of ['kho_id', ...SHIP_PLAN]) if (b[f] !== undefined && b[f] !== null) ship[f] = b[f];
+    if (ship.kho_id !== undefined) ship.kho_id = Number(ship.kho_id) || 0;
+    const tt = b.trang_thai || '';
+    if (tt && !TT_ALL.includes(tt)) return res.status(400).json({ error: 'Trạng thái không hợp lệ' });
+    if (!tt && !Object.keys(ship).length) return res.status(400).json({ error: 'Chưa chọn thông tin cần đổi' });
+    let kho = null;
+    if (ship.kho_id) {
+      [kho] = await db('SELECT id, ten_kho, chi_nhanh_id, active FROM oms_warehouses WHERE id=?', [ship.kho_id]);
+      if (!kho) return res.status(400).json({ error: 'Kho không tồn tại' });
+    }
+    const lk = lockSql(req);
+    const rows = await db(`SELECT id, trang_thai, ma_van_don, da_doi_soat, chi_nhanh_id, kho_id FROM oms_orders WHERE id IN (${ids.map(() => '?').join(',')})${lk.sql}`, [...ids, ...lk.params]);
+    const byId = new Map(rows.map(o => [Number(o.id), o]));
+    const results = [];
+    for (const id of ids) {
+      const o = byId.get(id);
+      if (!o) { results.push({ id, ok: false, error: 'Không có đơn hoặc đơn thuộc chi nhánh khác' }); continue; }
+      if (Number(o.da_doi_soat)) { results.push({ id, ok: false, error: 'Đơn đã đối soát' }); continue; }
+      const daDang = !!o.ma_van_don;
+      const d = {};
+      if (Object.keys(ship).length) {
+        if (daDang) { results.push({ id, ok: false, error: 'Đơn đã đăng vận đơn, không đổi kho / vận chuyển được (huỷ đăng trước)' }); continue; }
+        if (kho && Number(kho.chi_nhanh_id) && Number(kho.chi_nhanh_id) !== (Number(o.chi_nhanh_id) || 1)) { results.push({ id, ok: false, error: `Kho ${kho.ten_kho} không thuộc chi nhánh của đơn` }); continue; }
+        Object.assign(d, ship);
+      }
+      if (tt && tt !== o.trang_thai) {
+        if (daDang && !TT_SAU_DANG.includes(tt)) { results.push({ id, ok: false, error: `Đơn đã đăng vận đơn, không chuyển về "${tt}" được (huỷ đăng trước)` }); continue; }
+        if (!daDang && TT_SAU_DANG.includes(tt)) { results.push({ id, ok: false, error: `Đơn chưa đăng vận đơn, không chuyển sang "${tt}" được (đăng đơn trước)` }); continue; }
+        d.trang_thai = tt;
+      }
+      if (!Object.keys(d).length) { results.push({ id, ok: true, note: 'Không có gì thay đổi' }); continue; }
+      try {
+        const r = await applyOrderUpdate(req, id, d);
+        results.push(r.ok ? { id, ok: true } : { id, ok: false, error: r.error });
+      } catch (e) { results.push({ id, ok: false, error: e.message }); }
+    }
+    res.json({ results, ok: results.filter(r => r.ok).length, loi: results.filter(r => !r.ok).length });
   }));
 
   // Lịch sử tác nghiệp + các đơn cùng SĐT (khách cũ / trùng số)

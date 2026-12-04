@@ -396,6 +396,7 @@
     <button onclick="bulkPushGHTK()" class="bg-orange-500 text-white px-3 py-1 rounded text-sm">🚚 Đẩy GHTK</button>
     <button onclick="bulkPushVTP()" class="bg-red-500 text-white px-3 py-1 rounded text-sm">🚚 Đẩy VTP</button>
     <button onclick="openGiaoTC(getSelectedIds())" class="bg-indigo-600 text-white px-3 py-1 rounded text-sm">🛵 Giao thủ công</button>
+    <button onclick="openBulkEdit(getSelectedIds())" class="bg-amber-600 text-white px-3 py-1 rounded text-sm">✏️ Sửa hàng loạt</button>
     <button onclick="syncShipping()" class="bg-teal-600 text-white px-3 py-1 rounded text-sm">🔄 Đồng bộ VC</button>
     <span id="selectedCount" class="text-sm text-gray-500 leading-8"></span>
   </div>
@@ -611,6 +612,7 @@
   </div>
   <div class="flex gap-2 mb-4 flex-wrap">
     <button onclick="whSelectAll()" class="bg-gray-200 px-3 py-1.5 rounded text-sm font-medium">☑️ Chọn tất cả</button>
+    <button onclick="openBulkEdit(getWhSelectedIds())" class="bg-amber-600 text-white px-4 py-1.5 rounded text-sm font-medium">✏️ Sửa hàng loạt</button>
     <button onclick="whBulkDangDon()" class="bg-indigo-700 text-white px-4 py-1.5 rounded text-sm font-medium" title="Đăng các đơn đã tick theo đơn vị giao hàng chọn lúc chốt đơn. Muốn đổi đơn vị: bấm ✏️ Sửa ở đơn đó.">🚚 Đăng đơn</button>
     <button onclick="whBulkCancel()" class="bg-red-100 text-red-700 px-4 py-1.5 rounded text-sm font-medium">❌ Huỷ đăng</button>
     <button onclick="whPrintSelected()" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium">🖨️ In phiếu giao</button>
@@ -1142,6 +1144,40 @@
     <div class="flex gap-2 mt-5">
       <button onclick="submitGiaoTC()" id="tcBtn" class="flex-1 bg-indigo-600 text-white py-2.5 rounded-lg font-medium">Xác nhận giao</button>
       <button onclick="closeModal('giaoTCModal')" class="bg-gray-200 px-4 py-2.5 rounded-lg font-medium">Huỷ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Sửa hàng loạt (như Sandbox "Cập nhật nhiều đơn") -->
+<div id="bulkEditModal" class="fixed inset-0 modal-bg flex items-center justify-center z-50 hidden">
+  <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
+    <h2 class="text-lg font-bold mb-1">✏️ Sửa hàng loạt</h2>
+    <p class="text-sm text-gray-500 mb-3" id="beInfo"></p>
+    <div class="text-xs bg-amber-50 text-amber-800 rounded-lg p-2 mb-4 leading-5">
+      Ô để <b>— Giữ nguyên —</b> thì không đổi. Đơn đã đăng vận đơn hoặc đã đối soát không đổi kho / vận chuyển được.
+      Không chuyển trạng thái giữa trước đăng đơn (Đơn mới, Đã chốt…) và sau đăng đơn (Đang ship, Ship thành công, Hoàn) — giống Sandbox.
+    </div>
+    <div class="grid gap-3">
+      <div><label class="text-xs text-gray-500">Kho</label><select id="beKho" class="w-full text-sm"></select></div>
+      <div><label class="text-xs text-gray-500">Đơn vị giao hàng</label>
+        <select id="beDvvc" class="w-full text-sm" onchange="beToggle()"><option value="">— Giữ nguyên —</option>
+          <option value="ghtk">GHTK</option><option value="vtp">ViettelPost</option><option value="ship_ngoai">Giao thủ công — Ship ngoài</option><option value="khach_lay">Giao thủ công — Khách đến lấy</option></select></div>
+      <div id="beGhtkWrap" class="grid grid-cols-2 gap-3 hidden">
+        <div><label class="text-xs text-gray-500">Phương thức (GHTK)</label><select id="bePt" class="w-full text-sm"><option value="">— Giữ nguyên —</option><option value="road">Giao thường</option><option value="fly">Giao nhanh (bay)</option></select></div>
+        <div><label class="text-xs text-gray-500">Thời gian lấy hàng</label><select id="beCa" class="w-full text-sm"><option value="">— Giữ nguyên —</option><option value="0">Mặc định</option><option value="1">Ca sáng</option><option value="2">Ca chiều</option><option value="3">Ca tối</option></select></div>
+      </div>
+      <div id="beBhWrap" class="hidden"><label class="text-xs text-gray-500">Bảo hiểm (khai giá)</label><select id="beBh" class="w-full text-sm"><option value="">— Giữ nguyên —</option><option value="1">Khai giá = tổng tiền đơn</option><option value="0">Không bảo hiểm</option></select></div>
+      <div id="beNguoiWrap" class="hidden"><label class="text-xs text-gray-500">Người giao / SĐT shipper</label><input type="text" id="beNguoi" class="w-full text-sm" placeholder="Để trống = giữ nguyên"></div>
+      <div><label class="text-xs text-gray-500">Trạng thái đơn</label>
+        <select id="beTT" class="w-full text-sm"><option value="">— Giữ nguyên —</option>
+          <option>Đơn mới</option><option>Đã chốt</option><option>Không mua</option>
+          <option>KNM lần 1</option><option>KNM lần 2</option><option>KNM lần 3</option><option>KNM lần 4</option><option>KNM lần 5</option><option>KNM lần 6</option>
+          <option>Đang ship</option><option>Ship thành công</option><option>Hoàn thành công</option></select></div>
+    </div>
+    <div id="beResult" class="mt-4 hidden"></div>
+    <div class="flex gap-2 mt-5">
+      <button onclick="submitBulkEdit()" id="beBtn" class="flex-1 bg-amber-600 text-white py-2.5 rounded-lg font-medium">Thực hiện</button>
+      <button onclick="closeModal('bulkEditModal')" class="bg-gray-200 px-4 py-2.5 rounded-lg font-medium">Đóng</button>
     </div>
   </div>
 </div>
@@ -2573,6 +2609,59 @@ async function whBulkDangDon(){
   const fail = out.filter(x=>!x.ok);
   alert(`✅ ${out.length-fail.length}/${n} đơn` + (fail.length ? '\n❌ Lỗi:\n' + fail.map(f=>`#${f.id}: ${f.error}`).join('\n') : ''));
   loadWhView();
+}
+
+// ---- Sửa hàng loạt: kho, đơn vị giao hàng, trạng thái (như Sandbox "Cập nhật nhiều đơn") ----
+let beIds = [], beDone = false;
+async function openBulkEdit(ids){
+  beIds = [...new Set(ids||[])];
+  if (!beIds.length) return alert('Tick chọn đơn cần sửa');
+  if (!allWarehouses.length) await loadWarehouses();
+  document.getElementById('beInfo').textContent = `${beIds.length} đơn đã chọn: #${beIds.slice(0,15).join(', #')}${beIds.length>15?' …':''}`;
+  document.getElementById('beKho').innerHTML = '<option value="">— Giữ nguyên —</option>' + allWarehouses.filter(w=>w.active)
+    .map(w=>`<option value="${w.id}">${esc(w.ten_kho)}${Number(w.chi_nhanh_id)?` (${esc(cnName(w.chi_nhanh_id))})`:' (dùng chung)'}</option>`).join('');
+  ['beDvvc','bePt','beCa','beBh','beTT'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('beNguoi').value='';
+  document.getElementById('beResult').classList.add('hidden');
+  document.getElementById('beBtn').disabled=false; beDone=false;
+  beToggle();
+  document.getElementById('bulkEditModal').classList.remove('hidden');
+}
+function beToggle(){
+  const v=document.getElementById('beDvvc').value;
+  document.getElementById('beGhtkWrap').classList.toggle('hidden', v!=='ghtk');
+  document.getElementById('beBhWrap').classList.toggle('hidden', !['ghtk','vtp'].includes(v));
+  document.getElementById('beNguoiWrap').classList.toggle('hidden', v!=='ship_ngoai');
+}
+async function submitBulkEdit(){
+  const g=id=>document.getElementById(id).value;
+  const body={ids:beIds}, moTa=[];
+  if (g('beKho')) { body.kho_id=Number(g('beKho')); moTa.push('Kho → '+document.getElementById('beKho').selectedOptions[0].text); }
+  const dv=g('beDvvc');
+  if (dv) {
+    body.dvvc_chon=dv; moTa.push('Đơn vị giao → '+document.getElementById('beDvvc').selectedOptions[0].text);
+    if (dv==='ghtk' && g('bePt')) { body.pt_giao=g('bePt'); moTa.push('Phương thức → '+document.getElementById('bePt').selectedOptions[0].text); }
+    if (dv==='ghtk' && g('beCa')!=='') { body.ca_lay_hang=Number(g('beCa')); moTa.push('Lấy hàng → '+document.getElementById('beCa').selectedOptions[0].text); }
+    if (['ghtk','vtp'].includes(dv) && g('beBh')!=='') { body.bao_hiem=g('beBh')==='1'; moTa.push('Bảo hiểm → '+document.getElementById('beBh').selectedOptions[0].text); }
+    if (dv==='ship_ngoai' && g('beNguoi').trim()) { body.nguoi_giao=g('beNguoi').trim(); moTa.push('Người giao → '+body.nguoi_giao); }
+  }
+  if (g('beTT')) { body.trang_thai=g('beTT'); moTa.push('Trạng thái → '+body.trang_thai); }
+  if (!moTa.length) return alert('Chọn ít nhất một thông tin cần đổi');
+  if (!confirm(`Sửa ${beIds.length} đơn:\n• ${moTa.join('\n• ')}\n\nKhông hoàn tác tự động được. Tiếp tục?`)) return;
+  const btn=document.getElementById('beBtn'); btn.disabled=true; btn.textContent='⏳ Đang cập nhật...';
+  let d={};
+  try { const r=await fetch(API+'/orders/bulk-update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); d=await r.json().catch(()=>({})); if(!r.ok) d={error:d.error||('Lỗi '+r.status)}; }
+  catch(e){ d={error:e.message}; }
+  btn.textContent='Thực hiện'; btn.disabled=false;
+  const box=document.getElementById('beResult'); box.classList.remove('hidden');
+  if (d.error) { box.innerHTML=`<div class="text-red-600 text-sm font-medium">❌ ${esc(d.error)}</div>`; return; }
+  const res=d.results||[], loi=res.filter(x=>!x.ok);
+  box.innerHTML=`<div class="text-sm font-medium mb-2">Tổng: ${res.length} | <span class="text-green-700">Thành công: ${res.length-loi.length}</span> | <span class="text-red-600">Lỗi: ${loi.length}</span>
+      ${loi.length?`<button onclick="navigator.clipboard.writeText('${loi.map(x=>x.id).join(';')}');this.textContent='✓ Đã copy'" class="ml-2 text-xs text-blue-600 hover:underline">Copy mã đơn lỗi</button>`:''}</div>
+    ${loi.length?`<div class="max-h-48 overflow-y-auto border rounded-lg text-xs">${loi.map(x=>`<div class="px-2 py-1 border-t first:border-t-0"><b>#${x.id}</b> <span class="text-red-600">${esc(x.error||'')}</span></div>`).join('')}</div>`:''}`;
+  beDone=true;
+  if (!document.getElementById('tab-warehouse').classList.contains('hidden')) loadWhView();
+  else if (typeof loadOrders==='function') loadOrders(typeof currentPage!=='undefined'?currentPage:1);
 }
 
 // ---- Giao hàng thủ công (ship ngoài / khách đến lấy) ----
