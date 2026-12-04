@@ -361,6 +361,11 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
           <input id="search" type="text" placeholder="Tìm chiến dịch…" aria-label="Tìm chiến dịch">
         </div>
+        <div class="search" id="spsearch-wrap" title="Chọn sản phẩm để xem các chiến dịch đang quảng cáo sản phẩm đó (theo đơn OMS của nhóm, trang đích, tên camp)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>
+          <input id="spsearch" type="search" list="splist" placeholder="Tìm theo sản phẩm…" aria-label="Tìm chiến dịch theo sản phẩm" autocomplete="off">
+          <datalist id="splist"></datalist>
+        </div>
         <select class="pick" id="statusfilter" aria-label="Lọc theo trạng thái">
           <option value="all">Mọi trạng thái</option><option value="on">Đang chạy</option><option value="off">Tạm dừng</option>
         </select>
@@ -412,7 +417,7 @@ const EMP_COLORS=["#0E8C76","#B7791F","#7C4DFF","#2A7A7A","#C2412D","#0277BD"];
 const ACC_COLORS=["#0E8C76","#B7791F","#7C4DFF","#2A7A7A","#C2412D","#0277BD"];
 
 let DAYS=[], CAMPAIGNS=[], ACCOUNTS=[];
-let state={view:"camp",acc:"all",emp:"all",q:"",status:"all",sort:"spent_desc",hideZero:true,expanded:new Set()};
+let state={view:"camp",acc:"all",emp:"all",q:"",sp:"",status:"all",sort:"spent_desc",hideZero:true,expanded:new Set()};
 
 const fmtVND=n=>Math.round(n).toLocaleString('vi-VN');
 const TAX=0.11;                       // Thuế VAT quảng cáo (11%). Đổi ở đây nếu cần.
@@ -456,6 +461,35 @@ async function loadOms(since,until){
   render();   // kết quả + CP/kết quả đổi sang đơn OMS (cả ô tổng phía trên)
 }
 const omsCamp=c=>OMS&&OMS.camps?OMS.camps[c.id]:null;
+/* Tìm chiến dịch theo sản phẩm: SP OMS của từng camp (/api/ads/camp-products, ghép như trang Sản phẩm:
+   đơn OMS của nhóm → trang đích "Đăng ký link" → tên SP trong tên camp / nhóm). */
+let CSP=null, CSP_RANGE='', CSP_STATE='idle';
+const noDau=s=>String(s==null?'':s).replace(/[đĐ]/g,'d').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+async function loadCampProducts(since,until){
+  const range=since+'_'+until; CSP_RANGE=range; CSP_STATE='loading'; CSP=null;
+  try{
+    const d=await (await fetch(`/api/ads/camp-products?since=${since}&until=${until}`)).json();
+    if(range!==CSP_RANGE) return;
+    if(d&&d.ok){ CSP=d; CSP_STATE='ok'; } else CSP_STATE='err';
+  }catch(e){ if(range===CSP_RANGE) CSP_STATE='err'; }
+  buildSpList(); render();
+}
+const spOfCamp=c=>(CSP&&CSP.camps&&CSP.camps[c.id])||[];
+function buildSpList(){
+  const cnt={};
+  CAMPAIGNS.forEach(c=>spOfCamp(c).forEach(n=>{cnt[n]=(cnt[n]||0)+(c.on?1:0);}));
+  const names=Object.keys(cnt).sort((a,b)=>(cnt[b]-cnt[a])||a.localeCompare(b,'vi'));
+  document.getElementById('splist').innerHTML=names.map(n=>`<option value="${esc(n)}">${cnt[n]} camp đang chạy</option>`).join('');
+  const inp=document.getElementById('spsearch');
+  inp.placeholder=CSP_STATE==='loading'?'Đang tải sản phẩm…':CSP_STATE==='err'?'Chưa đọc được SP (OMS)':'Tìm theo sản phẩm…';
+}
+// Chọn đúng 1 SP trong danh sách → khớp tên; gõ dở → camp có SP chứa chuỗi đã gõ (không dấu)
+const spMatch=c=>{
+  if(!state.sp) return true;
+  const sps=spOfCamp(c);
+  if(sps.some(n=>noDau(n)===state.sp)) return true;
+  return sps.some(n=>noDau(n).includes(state.sp));
+};
 /* adid (mã nội bộ Meta trong fbclid) của từng quảng cáo — thư viện ở OMS: đơn từ link trong bài / bình luận
    chỉ có fbclid, ghép về nhóm nhờ adid. NV lấy adid: mở link chia sẻ bản xem trước, bấm nút / link đặt hàng,
    dán link trang bán hàng (có ?fbclid=) vào ô dưới quảng cáo. */
@@ -597,6 +631,7 @@ async function loadData(opts){
     } else { msg.style.color=''; }
     render();
     loadOms(since, until);         // số đơn OMS theo chiến dịch / nhóm (chạy song song)
+    loadCampProducts(since, until);// sản phẩm của từng chiến dịch (ô "Tìm theo sản phẩm")
     loadAdids();                   // adid của từng quảng cáo (ô dưới mỗi nhóm)
     loadMarketing(since, until);   // tải số contact thật để tính CPA theo nhân viên (chạy song song)
   }catch(e){ msg.style.display='block'; msg.textContent='Không kết nối được backend. Kiểm tra server đang chạy. ('+e.message+')'; }
@@ -624,6 +659,13 @@ function buildEmpFilter(){
 
 document.getElementById('empfilter').onchange=e=>{state.emp=e.target.value;render();};
 document.getElementById('search').addEventListener('input',e=>{state.q=e.target.value.toLowerCase();render();});
+document.getElementById('spsearch').addEventListener('input',e=>{
+  const v=noDau(e.target.value);
+  // Chọn 1 SP từ danh sách → chỉ hiện camp đang chạy (người dùng vẫn đổi lại được ở ô trạng thái)
+  const exact=[...document.getElementById('splist').options].some(o=>noDau(o.value)===v);
+  if(v&&exact&&!state.sp&&state.status==='all'){ state.status='on'; document.getElementById('statusfilter').value='on'; }
+  state.sp=v; render();
+});
 document.getElementById('statusfilter').addEventListener('change',e=>{state.status=e.target.value;render();});
 document.getElementById('sortby').addEventListener('change',e=>{state.sort=e.target.value;render();});
 document.getElementById('hidezero').addEventListener('change',e=>{state.hideZero=e.target.checked;render();});
@@ -744,6 +786,7 @@ function setView(v){
   document.getElementById('campview').style.display=v==='camp'?'':'none';
   document.getElementById('empview').style.display=v==='emp'?'':'none';
   document.getElementById('search').closest('.search').style.display=v==='camp'?'':'none';
+  document.getElementById('spsearch-wrap').style.display=v==='camp'?'':'none';
   document.getElementById('statusfilter').style.display=v==='camp'?'':'none';
   document.getElementById('sortby').style.display=v==='camp'?'':'none';
   render();
@@ -1038,7 +1081,8 @@ function renderCamp(){
     (state.acc==="all"||c.acc===state.acc)&&
     (state.emp==="all"||empOf(c)===state.emp)&&
     (state.status==="all"||(state.status==="on"?c.on:!c.on))&&
-    (state.q===""||c.name.toLowerCase().includes(state.q)));
+    (state.q===""||c.name.toLowerCase().includes(state.q))&&
+    spMatch(c));
   // ẩn chiến dịch chi tiêu = 0
   if(state.hideZero) list=list.filter(c=>sums(c).s>0);
   // sắp xếp theo lựa chọn
@@ -1047,6 +1091,7 @@ function renderCamp(){
   list.sort((a,b)=>(keyOf(a)-keyOf(b))*dir);
   const bench=buildCprBenchmark(list);
   document.getElementById('panel-title').textContent=state.emp!=="all"?'Chiến dịch của '+state.emp:'Tất cả chiến dịch';
+  if(state.sp) document.getElementById('panel-title').textContent+=' · SP: '+document.getElementById('spsearch').value.trim()+(CSP_STATE==='loading'?' (đang tải…)':CSP_STATE==='err'?' (chưa đọc được SP)':'');
   let cnt=list.length+' chiến dịch';
   if(OMS_STATE==='ok'){
     const inList=list.reduce((t,c)=>t+((omsCamp(c)||{}).don||0),0);
@@ -1054,7 +1099,7 @@ function renderCamp(){
     // Đơn chỉ tính từ ngày bắt đầu gắn ID quảng cáo (OMS.tu)
     if(OMS.tu&&OMS.tu>document.getElementById('from').value) cnt+=` từ ${dayLbl(OMS.tu)}`;
     // Đơn không ghép được vào bảng: chỉ ghi khi không lọc (lọc thì số này dễ hiểu nhầm)
-    if(state.acc==='all'&&state.emp==='all'&&state.status==='all'&&state.q===''){
+    if(state.acc==='all'&&state.emp==='all'&&state.status==='all'&&state.q===''&&!state.sp){
       const ids=new Set(CAMPAIGNS.map(c=>String(c.id)));
       let outside=0; for(const id in OMS.camps) if(!ids.has(id)) outside+=OMS.camps[id].don;
       const parts=[];
@@ -1081,7 +1126,7 @@ function renderCamp(){
     const nAdsets=(c.adsets||[]).filter(a=>a.spent>0).length;
     return `<tr>
       <td data-label="Trạng thái"><div class="status-cell">${swHtml(c)}<span>${c.on?'Đang chạy':'Tạm dừng'}</span></div></td>
-      <td class="cell-name" onclick="toggleCamp('${c.id}')" style="cursor:pointer"><div class="camp-name"><span class="tgl">${exp?'▾':'▸'}</span> ${c.name}</div><div class="camp-meta"><span class="nv-chip">${nv}</span><span class="dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${acc.color}"></span>${acc.name} · <span class="objtag">${c.obj}</span>${nAdsets?` · <span class="objtag">${nAdsets} nhóm có chi tiêu</span>`:''}</div></td>
+      <td class="cell-name" onclick="toggleCamp('${c.id}')" style="cursor:pointer"><div class="camp-name"><span class="tgl">${exp?'▾':'▸'}</span> ${c.name}</div><div class="camp-meta">${spOfCamp(c).length?`<span class="objtag" title="Sản phẩm của chiến dịch (đơn OMS / trang đích / tên camp)">📦 ${esc(spOfCamp(c).join(', '))}</span>`:''}<span class="nv-chip">${nv}</span><span class="dot" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${acc.color}"></span>${acc.name} · <span class="objtag">${c.obj}</span>${nAdsets?` · <span class="objtag">${nAdsets} nhóm có chi tiêu</span>`:''}</div></td>
       <td class="r" data-label="Ngân sách"><span class="money">${fmtVND(c.budget||0)}<span class="cur">₫</span></span>${budBtn(c)}${histBtn(c)}<div style="font-size:11px;color:var(--faint);margin-top:2px">/ ngày</div>${schedTag(c)}</td>
       <td class="r" data-label="Đã chi tiêu"><div class="spendcell"><span class="money">${fmtVND(s)}<span class="cur">₫</span></span><div class="spendbar"><i class="${barCls}" style="width:${pct}%"></i></div><div class="pct">${pct}% NS kỳ này</div></div></td>
       <td class="r" data-label="Sau thuế"><span class="money" style="color:#9A7B2E">${fmtVND(sTax)}<span class="cur">₫</span></span></td>

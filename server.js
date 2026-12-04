@@ -3216,22 +3216,56 @@ async function omsContacts(since, until, sbNames) {
   }
   return { by, extra };
 }
-async function productSpend(since, until, sbNames) {
-  const callG = async (fn, ...a) => { if (typeof fn !== 'function') return []; try { return (await fn(...a)) || []; } catch (e) { console.error('[SP-CPA]', e.message); return []; } };
-  const [camps, orders, links, omsProds] = await Promise.all([
-    getCampaigns(since, until),
-    callG(global.__omsAdsetProductsRange, since, until),
-    callG(global.__omsLinkProducts),
-    callG(global.__omsProductList),
-  ]);
-  const { sb, matchName } = sbMatcher(sbNames);
+// Bộ ghép nhóm / camp → SP (dùng chung cho productSpend và ô "Tìm theo sản phẩm" trang Ads).
+// names = danh sách tên SP chuẩn (SP Sandbox hoặc SP OMS); orders = __omsAdsetProductsRange; links = __omsLinkProducts.
+function productAssigner(names, orders, links, omsProds) {
+  const { sb, matchName } = sbMatcher(names);
   const ordS = {}, ordC = {};
   const add = (m, k, v, n) => { if (k) ((m[k] ||= {})[v] = (m[k][v] || 0) + n); };
-  for (const r of orders) { add(ordS, String(r.fb_adset_id || ''), r.san_pham, +r.n || 0); add(ordC, String(r.fb_campaign_id || ''), r.san_pham, +r.n || 0); }
-  const lk = links.map(l => ({ pat: _linkNorm(l.url_pattern), ten: l.ten_sp || '' })).filter(l => l.pat && l.ten)
+  for (const r of orders || []) { add(ordS, String(r.fb_adset_id || ''), r.san_pham, +r.n || 0); add(ordC, String(r.fb_campaign_id || ''), r.san_pham, +r.n || 0); }
+  const lk = (links || []).map(l => ({ pat: _linkNorm(l.url_pattern), ten: l.ten_sp || '' })).filter(l => l.pat && l.ten)
     .map(l => ({ ...l, path: _pathOf(l.pat) })).sort((a, b) => b.pat.length - a.pat.length);
-  const nameKeys = [...sb.map(o => ({ k: o.k, n: o.n })), ...omsProds.map(p => ({ k: _nt(p.ten_sp), n: matchName(p.ten_sp) }))]
+  const nameKeys = [...sb.map(o => ({ k: o.k, n: o.n })), ...(omsProds || []).map(p => ({ k: _nt(p.ten_sp), n: matchName(p.ten_sp) }))]
     .filter(o => o.n && o.k.length >= 4).sort((a, b) => b.k.length - a.k.length);
+  // c = camp, a = nhóm (null = cả camp), multi = camp có nhiều nhóm đang xét → { sp, src }
+  return (c, a, multi) => {
+    let sp = null, src = '';
+    const fromOrd = o => {
+      if (sp || !o) return;
+      const top = Object.entries(o).sort((x, y) => y[1] - x[1])[0][0];
+      sp = matchName(top); if (sp) src = 'đơn OMS: ' + top;
+    };
+    // Camp nhiều nhóm: đơn của chính nhóm → trang đích của nhóm → đơn cả camp
+    fromOrd(multi ? ordS[a.id] : (ordC[String(c.id)] || (a && ordS[a.id])));
+    if (!sp) {
+      const ads = a ? (a.ads || []) : (c.adsets || []).flatMap(x => x.ads || []);
+      const hits = new Set();
+      for (const ad of ads) for (const l of ad.land || []) {
+        const L = _linkNorm(l), P = _pathOf(L);
+        const m = lk.find(x => L === x.pat) || lk.find(x => L.includes(x.pat)) || (P && lk.find(x => x.path && (P === x.path || P.startsWith(x.path + '/'))));
+        const n = m && matchName(m.ten);
+        if (n) hits.add(n);
+      }
+      if (hits.size === 1) { sp = [...hits][0]; src = 'trang đích'; }
+    }
+    if (multi) fromOrd(ordC[String(c.id)]);
+    if (!sp) {
+      const nm = ' ' + _nt(c.name + ' ' + (a ? a.name : '')) + ' ';
+      const h = nameKeys.find(x => nm.includes(' ' + x.k + ' '));
+      if (h) { sp = h.n; src = 'tên camp'; }
+    }
+    return { sp, src };
+  };
+}
+const _callG = async (fn, ...a) => { if (typeof fn !== 'function') return []; try { return (await fn(...a)) || []; } catch (e) { console.error('[SP]', e.message); return []; } };
+async function productSpend(since, until, sbNames) {
+  const [camps, orders, links, omsProds] = await Promise.all([
+    getCampaigns(since, until),
+    _callG(global.__omsAdsetProductsRange, since, until),
+    _callG(global.__omsLinkProducts),
+    _callG(global.__omsProductList),
+  ]);
+  const assign = productAssigner(sbNames, orders, links, omsProds);
   const TAX = 1 + QC_TAX;
   const spend = {}, units = [];
   let chuaRo = 0, tong = 0;
@@ -3243,38 +3277,41 @@ async function productSpend(since, until, sbNames) {
       if (!(spent > 0)) continue;
       const v = spent * TAX;
       tong += v;
-      let sp = null, src = '';
-      const fromOrd = o => {
-        if (sp || !o) return;
-        const top = Object.entries(o).sort((x, y) => y[1] - x[1])[0][0];
-        sp = matchName(top); if (sp) src = 'đơn OMS: ' + top;
-      };
-      // Camp nhiều nhóm: đơn của chính nhóm → trang đích của nhóm → đơn cả camp
-      const multi = a && sets.length > 1;
-      fromOrd(multi ? ordS[a.id] : (ordC[String(c.id)] || (a && ordS[a.id])));
-      if (!sp) {
-        const ads = a ? (a.ads || []) : (c.adsets || []).flatMap(x => x.ads || []);
-        const hits = new Set();
-        for (const ad of ads) for (const l of ad.land || []) {
-          const L = _linkNorm(l), P = _pathOf(L);
-          const m = lk.find(x => L === x.pat) || lk.find(x => L.includes(x.pat)) || (P && lk.find(x => x.path && (P === x.path || P.startsWith(x.path + '/'))));
-          const n = m && matchName(m.ten);
-          if (n) hits.add(n);
-        }
-        if (hits.size === 1) { sp = [...hits][0]; src = 'trang đích'; }
-      }
-      if (multi) fromOrd(ordC[String(c.id)]);
-      if (!sp) {
-        const nm = ' ' + _nt(c.name + ' ' + (a ? a.name : '')) + ' ';
-        const h = nameKeys.find(x => nm.includes(' ' + x.k + ' '));
-        if (h) { sp = h.n; src = 'tên camp'; }
-      }
+      const { sp, src } = assign(c, a, a && sets.length > 1);
       if (sp) spend[sp] = (spend[sp] || 0) + v; else chuaRo += v;
       units.push({ camp: c.name, nhom: a ? a.name : '', nv: c.employee, chiTieu: Math.round(v), sp: sp || '', theo: src });
     }
   }
   return { spend, chuaRo, tong, units };
 }
+
+// Ô "Tìm theo sản phẩm" trang Ads (người dùng yêu cầu 4/12/2026): SP OMS của từng chiến dịch trong khoảng ngày.
+// Mỗi nhóm đang chạy hoặc có chi tiêu (không có nhóm thì cả camp) ghép SP như productSpend, nhưng theo danh sách SP OMS.
+// Trả { products: [tên SP], camps: { [campaign_id]: [tên SP] } }. Dữ liệu Ads lấy từ cache (trang đã nạp trước đó).
+app.get('/api/ads/camp-products', async (req, res) => {
+  try {
+    const { since, until } = req.query;
+    const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
+    if (!isDay(since) || !isDay(until)) return res.status(400).json({ ok: false, error: 'Sai ngày' });
+    const [camps, orders, links, omsProds] = await Promise.all([
+      cachedCampaigns(since, until) || getCampaigns(since, until),
+      _callG(global.__omsAdsetProductsRange, since, until),
+      _callG(global.__omsLinkProducts),
+      _callG(global.__omsProductList),
+    ]);
+    const names = omsProds.map(p => p.ten_sp).filter(Boolean);
+    const assign = productAssigner(names, orders, links, omsProds);
+    const out = {};
+    for (const c of camps || []) {
+      const sets = (c.adsets || []).filter(a => a.on || +a.spent > 0);
+      const units = sets.length ? sets : [null];
+      const sps = new Set();
+      for (const a of units) { const { sp } = assign(c, a, a && units.length > 1); if (sp) sps.add(sp); }
+      if (sps.size) out[String(c.id)] = [...sps];
+    }
+    res.json({ ok: true, products: [...new Set(names)], camps: out });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 
 // Xem camp / nhóm được gán cho SP nào (admin): /api/products/spend-map?since=&until=
 app.get('/api/products/spend-map', async (req, res) => {
