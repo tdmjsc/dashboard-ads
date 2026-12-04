@@ -745,11 +745,14 @@ export function mountThailand(app, { mysql, requireLogin, express, getCampaigns,
   app.post('/thailand/api/order/delete', thaiAuth, express.json(), wrap(async (req, res) => {
     const { isAdmin } = thaiWho(req);
     if (!isAdmin) return res.status(403).json({ ok: false, message: 'Chỉ quản trị viên mới được xoá đơn' });
-    const { id } = req.body || {};
-    if (!id) return res.json({ ok: false, message: 'Thiếu id' });
+    // Nhận 1 đơn ({id}) hoặc nhiều đơn ({ids: [...]}, nút "Xoá đã chọn")
+    const b = req.body || {};
+    const ids = [...new Set((Array.isArray(b.ids) ? b.ids : [b.id]).map(Number).filter(n => Number.isInteger(n) && n > 0))];
+    if (!ids.length) return res.json({ ok: false, message: 'Thiếu id' });
+    if (ids.length > 1000) return res.json({ ok: false, message: 'Mỗi lần xoá tối đa 1000 đơn' });
     const p = await db();
-    await p.query(`DELETE FROM th_orders WHERE id = ?`, [id]);
-    res.json({ ok: true });
+    const [r] = await p.query(`DELETE FROM th_orders WHERE id IN (?)`, [ids]);
+    res.json({ ok: true, deleted: r && r.affectedRows != null ? r.affectedRows : ids.length });
   }));
 
   // Ngày hôm nay theo giờ Việt Nam (UTC+7), dạng YYYY-MM-DD
@@ -2161,6 +2164,7 @@ table{width:100%;border-collapse:collapse;background:#212E3F;min-width:900px;}
   <h1>🇹🇭 Quản lý đơn Thái Lan</h1>
   <button class="btn g" id="addBtn">+ Thêm đơn</button>
   <button class="btn" id="pushBtn" style="background:#FF9F45;color:#0B1322;">🚚 Đẩy sang hậu cần</button>
+  <button class="btn" id="delSelBtn" style="background:#ff5a4d;color:#fff;display:none;">🗑 Xoá đã chọn</button>
   <a class="link" href="/thailand/api/export" id="csvBtn">⬇ Xuất CSV</a>
   <a class="link" href="/marketing-thailand.html">📊 MKT Thái Lan</a>
   <a class="link" href="/thailand/salary" id="salaryLink" style="display:none;">📊 Doanh thu Thái</a>
@@ -2332,6 +2336,7 @@ async function loadOrders(){
     TT=d.trangThais; NV=d.nhanViens; DSMAU=d.dsMau||[]; PRODUCTS=d.dsProducts||[]; COMBOS=d.dsCombos||[]; COUNTRIES=d.dsCountries||[]; QG_DEFAULT=d.defaultCountry||'thai'; MAU_DEFAULT=d.maMauDefault||''; IS_ADMIN=d.isAdmin!==false;
     // Ẩn nút đẩy + bộ lọc nhân viên với nhân viên thường
     if($('pushBtn')) $('pushBtn').style.display = IS_ADMIN ? '' : 'none';
+    if($('delSelBtn')) $('delSelBtn').style.display = IS_ADMIN ? '' : 'none';
     if($('csvBtn')) $('csvBtn').style.display = IS_ADMIN ? '' : 'none';
     if($('syncBtn')) $('syncBtn').style.display = IS_ADMIN ? '' : 'none';
     // Ẩn form thêm sản phẩm với NV (chỉ admin thấy)
@@ -2445,7 +2450,7 @@ function render(orders){
     const dupStyle=isDup?'color:#ff5a4d;font-weight:600;':'';         // tô đỏ tên
     const dupStyleAddr=isDup?'color:#ff5a4d;font-weight:600;':'';     // địa chỉ (ghi đè màu muted)
     h+='<tr'+(isDup?' title="Nghi trùng SĐT trong 2 ngày (cùng nhân viên)"':'')+'>'
-      +(IS_ADMIN?'<td><input type="checkbox" class="chk" data-id="'+o.id+'"'+(o.da_day==1?' disabled':'')+'></td>':'')
+      +(IS_ADMIN?'<td><input type="checkbox" class="chk" data-id="'+o.id+'"'+(o.da_day==1?' data-day="1" title="Đã đẩy — chỉ dùng để xoá"':'')+'></td>':'')
       +'<td class="num" style="color:#6B7C97">'+(idx+1)+'</td>'
       +'<td style="white-space:nowrap;font-size:12px;">'+esc(countryName(o.quoc_gia||'thai'))+'</td>'
       +'<td>'+esc(fmtNgayVe(o))+'</td>'
@@ -2475,11 +2480,11 @@ function render(orders){
   if($('chkAll')) $('chkAll').onchange=function(){ toggleAll(this); };
 }
 function toggleAll(box){
-  document.querySelectorAll('.chk:not(:disabled)').forEach(c=>c.checked=box.checked);
+  document.querySelectorAll('.chk').forEach(c=>c.checked=box.checked);
 }
 async function pushSelected(){
-  const ids=[...document.querySelectorAll('.chk:checked')].map(c=>+c.dataset.id);
-  if(!ids.length){ alert('Chưa chọn đơn nào để đẩy'); return; }
+  const ids=[...document.querySelectorAll('.chk:checked:not([data-day])')].map(c=>+c.dataset.id);
+  if(!ids.length){ alert('Chưa chọn đơn nào chưa đẩy để đẩy'); return; }
   if(!confirm('Đẩy '+ids.length+' đơn sang hệ thống hậu cần?')) return;
   try{
     const r=await fetch('/thailand/api/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});
@@ -2491,6 +2496,18 @@ async function pushSelected(){
 
 async function upd(id,field,value){
   try{await fetch('/thailand/api/order/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,field,value})});}catch(e){}
+}
+async function delSelected(){
+  const ids=[...document.querySelectorAll('.chk:checked')].map(c=>+c.dataset.id);
+  if(!ids.length){ alert('Chưa chọn đơn nào để xoá'); return; }
+  const daDay=document.querySelectorAll('.chk:checked[data-day]').length;
+  if(!confirm('Xoá '+ids.length+' đơn đã chọn?'+(daDay?'\\n⚠️ Trong đó '+daDay+' đơn đã đẩy sang hậu cần.':'')+'\\nĐơn bị xoá hẳn (chỉ khôi phục được từ log webhook ở trang "Khôi phục đơn đã xoá").')) return;
+  try{
+    const r=await fetch('/thailand/api/order/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});
+    const d=await r.json();
+    if(d.ok){ alert('✅ Đã xoá '+d.deleted+' đơn'); loadOrders(); }
+    else alert('❌ '+(d.message||'Lỗi xoá đơn'));
+  }catch(e){ alert('Lỗi kết nối khi xoá đơn'); }
 }
 async function del(id){
   if(!confirm('Xoá đơn này?'))return;
@@ -2538,6 +2555,7 @@ function openAddModal(){
 function closeAddModal(){ $('addModal').classList.remove('show'); }
 $('addBtn').onclick=openAddModal;
 $('pushBtn').onclick=pushSelected;
+$('delSelBtn').onclick=delSelected;
 $('m_cancel').onclick=closeAddModal;
 // Bấm ra ngoài modal KHÔNG đóng (tránh mất dữ liệu khi lỡ tay) — chỉ đóng bằng nút
 $('m_save').onclick=async()=>{
