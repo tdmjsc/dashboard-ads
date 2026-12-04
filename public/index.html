@@ -222,6 +222,10 @@
     .toolbar{width:100%;}
     .toolbar .pick,.search{flex:1 1 45%;}
     .search input{width:100%;}
+    /* iPhone tự phóng to trang khi bấm vào ô chữ < 16px → giữ 16px trên điện thoại */
+    .search input{font-size:16px;}
+    .spdrop{width:calc(100vw - 44px);max-height:45vh;}
+    .spdrop .it{flex-direction:column;align-items:flex-start;gap:2px;}
     .viewbar{width:100%;} .viewtoggle{width:100%;} .viewtoggle button{flex:1;} .guide-btn{width:100%;text-align:center;}
 
     /* BẢNG chuyển thành THẺ xếp dọc */
@@ -370,7 +374,7 @@
         </div>
         <div class="search" id="spsearch-wrap">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>
-          <input id="spsearch" type="search" placeholder="Tìm theo sản phẩm…" aria-label="Tìm chiến dịch theo sản phẩm" autocomplete="off" role="combobox" aria-controls="spdrop" aria-expanded="false">
+          <input id="spsearch" type="text" name="sp-q-nofill" placeholder="Tìm theo sản phẩm…" aria-label="Tìm chiến dịch theo sản phẩm" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-controls="spdrop" aria-expanded="false">
           <div class="spdrop" id="spdrop" role="listbox"></div>
         </div>
         <select class="pick" id="statusfilter" aria-label="Lọc theo trạng thái">
@@ -687,7 +691,9 @@ function pickSp(name){
   if(state.status==='all'){ state.status='on'; document.getElementById('statusfilter').value='on'; }
   state.sp=noDau(name); render();
 }
-spInp.addEventListener('focus',()=>{spHl=0;showSpDrop();});
+spInp.addEventListener('focus',()=>{spHl=0;showSpDrop();
+  // Điện thoại: đẩy ô lên đầu màn hình để danh sách thả xuống không bị bàn phím che
+  if(window.innerWidth<=720) setTimeout(()=>spInp.scrollIntoView({block:'start',behavior:'smooth'}),300);});
 spInp.addEventListener('input',()=>{spHl=0; state.sp=noDau(spInp.value); render(); showSpDrop();});
 spInp.addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); if(!spDrop.classList.contains('open')) return showSpDrop();
