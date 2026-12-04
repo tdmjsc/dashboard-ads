@@ -2690,6 +2690,72 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     res.json({ ok: true });
   }));
 
+  // ===================== HUỶ ĐĂNG HÀNG LOẠT (như Sandbox "Hủy đăng đơn" / "Hủy đăng đơn (without API)") =====================
+  // Body: { ids, bo_qua_api }. Chỉ đơn Đang ship có mã vận đơn, chưa đối soát.
+  // Thường: GHTK gọi API huỷ GHTK, VTP gọi UpdateOrder TYPE 4 (= lệnh huỷ đơn của ViettelPost), giao thủ công thì huỷ giao.
+  // bo_qua_api: không gọi hãng, chỉ đưa đơn về Đã chốt (đơn đã huỷ bên hãng rồi). Huỷ xong sinh mã đơn hàng mới để đăng lại không trùng.
+  async function vtpTokenGet() {
+    const rows = await db("SELECT config_key, config_value FROM oms_config WHERE config_key IN ('vtp_token','vtp_username','vtp_password')");
+    const cfg = {}; rows.forEach(r => cfg[r.config_key] = r.config_value);
+    let token = cfg.vtp_token || process.env.VTP_TOKEN || '';
+    if (!token && (cfg.vtp_username || process.env.VTP_USERNAME)) {
+      try {
+        const r = await fetch('https://partner.viettelpost.vn/v2/user/Login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ USERNAME: cfg.vtp_username || process.env.VTP_USERNAME, PASSWORD: cfg.vtp_password || process.env.VTP_PASSWORD }) });
+        token = (await r.json()).data?.token || '';
+        if (token) await db(`INSERT INTO oms_config (config_key, config_value) VALUES ('vtp_token',?) ON DUPLICATE KEY UPDATE config_value=?`, [token, token]);
+      } catch (e) {}
+    }
+    return token;
+  }
+  app.post('/oms/api/kho/huy-dang', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
+    const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))];
+    const boQua = !!req.body?.bo_qua_api;
+    if (!ids.length) return res.status(400).json({ error: 'Chưa chọn đơn' });
+    if (ids.length > 500) return res.status(400).json({ error: 'Tối đa 500 đơn mỗi lần' });
+    const lk = lockSql(req);
+    const rows = await db(`SELECT * FROM oms_orders WHERE id IN (${ids.map(() => '?').join(',')})${lk.sql}`, [...ids, ...lk.params]);
+    const byId = new Map(rows.map(o => [Number(o.id), o]));
+    let vtpToken = null;
+    const results = [];
+    for (const id of ids) {
+      const o = byId.get(id);
+      if (!o) { results.push({ id, ok: false, error: 'Không có đơn hoặc đơn thuộc chi nhánh khác' }); continue; }
+      if (!o.ma_van_don) { results.push({ id, ok: false, error: 'Đơn chưa đăng vận đơn' }); continue; }
+      if (o.trang_thai !== 'Đang ship') { results.push({ id, ok: false, error: `Đơn đang "${o.trang_thai}", chỉ huỷ được đơn Đang ship` }); continue; }
+      if (Number(o.da_doi_soat)) { results.push({ id, ok: false, error: 'Đơn đã đối soát' }); continue; }
+      const vc = o.don_vi_vc || '';
+      try {
+        if (!boQua && vc === 'GHTK') {
+          const wCfg = await getWarehouseConfig(o.kho_id);
+          if (!wCfg.ghtk_token) { results.push({ id, ok: false, error: 'Thiếu GHTK Token của kho' }); continue; }
+          const r = await fetch(`https://services.giaohangtietkiem.vn/services/shipment/cancel/${encodeURIComponent(o.ma_van_don)}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Token': wCfg.ghtk_token } });
+          const data = await r.json().catch(() => ({}));
+          if (!data.success) { results.push({ id, ok: false, error: 'GHTK: ' + (data.message || 'từ chối huỷ') }); continue; }
+        } else if (!boQua && vc === 'VTP') {
+          if (vtpToken === null) vtpToken = await vtpTokenGet();
+          if (!vtpToken) { results.push({ id, ok: false, error: 'Chưa cấu hình Viettel Post' }); continue; }
+          const r = await fetch('https://partner.viettelpost.vn/v2/order/UpdateOrder', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'Token': vtpToken },
+            body: JSON.stringify({ TYPE: 4, ORDER_NUMBER: o.ma_van_don, NOTE: 'Huỷ đơn từ OMS' }) });
+          const data = await r.json().catch(() => ({}));
+          if (data.error || Number(data.status) !== 200) { results.push({ id, ok: false, error: 'ViettelPost: ' + (data.message || 'từ chối huỷ') }); continue; }
+        } else if (!boQua && !isThuCong(vc)) {
+          results.push({ id, ok: false, error: `Không huỷ tự động được đơn vị "${vc}", dùng Huỷ đăng (bỏ qua API)` }); continue;
+        }
+        const tc = isThuCong(vc);
+        const newMaDH = tc ? o.ma_don_hang : `OM${String(Math.floor(100000 + Math.random() * 900000))}`;
+        const ttvc = boQua ? 'Huỷ đăng (bỏ qua API)' : tc ? 'Huỷ giao thủ công' : vc === 'GHTK' ? 'Đã huỷ GHTK' : 'Đã huỷ VTP';
+        await db(`UPDATE oms_orders SET don_vi_vc='', ma_van_don='', ma_don_hang=?, nguoi_giao=IF(?, '', nguoi_giao), trang_thai='Đã chốt',
+          trang_thai_vc=?, da_dong_goi=0, dang_vc_at=NULL WHERE id=? AND trang_thai='Đang ship'`, [newMaDH, tc ? 1 : 0, ttvc, id]);
+        await logOrder(id, req.session.omsUser, 'Huỷ vận đơn', `${vc} ${o.ma_van_don}${boQua ? ' (bỏ qua API, không gọi hãng)' : ''}`);
+        results.push({ id, ok: true });
+      } catch (e) { results.push({ id, ok: false, error: e.message }); }
+    }
+    res.json({ results });
+  }));
+
   // ===================== DANH SÁCH NV (cho dropdown) =====================
   app.get('/oms/api/employees', omsAuth, wrap(async (req, res) => {
     // Sale / kho chỉ thấy sale cùng chi nhánh; salesCN kèm chi nhánh để trang lọc khi chuyển sale

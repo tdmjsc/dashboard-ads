@@ -614,7 +614,8 @@
     <button onclick="whSelectAll()" class="bg-gray-200 px-3 py-1.5 rounded text-sm font-medium">☑️ Chọn tất cả</button>
     <button onclick="openBulkEdit(getWhSelectedIds())" class="bg-amber-600 text-white px-4 py-1.5 rounded text-sm font-medium">✏️ Sửa hàng loạt</button>
     <button onclick="whBulkDangDon()" class="bg-indigo-700 text-white px-4 py-1.5 rounded text-sm font-medium" title="Đăng các đơn đã tick theo đơn vị giao hàng chọn lúc chốt đơn. Muốn đổi đơn vị: bấm ✏️ Sửa ở đơn đó.">🚚 Đăng đơn</button>
-    <button onclick="whBulkCancel()" class="bg-red-100 text-red-700 px-4 py-1.5 rounded text-sm font-medium">❌ Huỷ đăng</button>
+    <button onclick="whHuyDang(getWhSelectedIds())" class="bg-red-100 text-red-700 px-4 py-1.5 rounded text-sm font-medium" title="Gọi hãng huỷ vận đơn (GHTK, ViettelPost) hoặc huỷ giao thủ công, đơn về Đã chốt">❌ Huỷ đăng</button>
+    <button onclick="whHuyDang(getWhSelectedIds(), true)" class="bg-red-50 text-red-600 border border-red-200 px-3 py-1.5 rounded text-sm font-medium" title="Không gọi hãng: dùng khi đơn đã được huỷ bên hãng vận chuyển, chỉ đưa đơn trên OMS về Đã chốt">Huỷ đăng (bỏ qua API)</button>
     <button onclick="whPrintSelected()" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium">🖨️ In phiếu giao</button>
     <button onclick="whBulkDoiSoat()" class="bg-emerald-600 text-white px-4 py-1.5 rounded text-sm font-medium">💰 Đối soát đã chọn</button>
     <button onclick="whBulkXuatHd()" class="bg-sky-600 text-white px-4 py-1.5 rounded text-sm font-medium">🧾 Xuất HĐ đã chọn</button>
@@ -1875,22 +1876,27 @@ async function submitTransferSale(){
 }
 
 // ---- Warehouse bulk cancel ----
-async function whBulkCancel(){
-  const ids=getWhSelectedIds();
-  if(!ids.length) return alert('Chọn đơn trước');
-  const ghtkIds=whOrders.filter(o=>ids.includes(o.id)&&o.don_vi_vc==='GHTK'&&o.ma_van_don).map(o=>o.id);
-  if(!ghtkIds.length) return alert('Không có đơn GHTK nào đã đăng trong số đơn đã chọn');
-  if(!confirm('⚠️ Huỷ đăng '+ghtkIds.length+' đơn trên GHTK?')) return;
-  document.getElementById('whSelectedInfo').textContent='⏳ Đang huỷ...';
-  try{
-    const r=await fetch(API+'/cancel-ghtk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:ghtkIds})});
-    const d=await r.json();
-    const ok=(d.results||[]).filter(x=>x.ok).length;
-    const fail=(d.results||[]).filter(x=>!x.ok);
-    let msg='✅ Huỷ thành công '+ok+'/'+ghtkIds.length+' đơn';
-    if(fail.length) msg+='\n\n❌ Lỗi:\n'+fail.map(f=>'#'+f.id+': '+f.error).join('\n');
-    alert(msg);
-  }catch(e){ alert('❌ '+e.message); }
+// Huỷ đăng hàng loạt (như Sandbox): GHTK / ViettelPost gọi hãng huỷ, giao thủ công huỷ giao; boQua = không gọi hãng
+async function whHuyDang(ids, boQua){
+  ids=[...new Set(ids||[])];
+  if(!ids.length) return alert('Tick chọn đơn cần huỷ đăng');
+  const sel=whOrders.filter(o=>ids.includes(o.id));
+  const huy=sel.filter(o=>o.ma_van_don && o.trang_thai==='Đang ship');
+  if(!huy.length) return alert('Không có đơn Đang ship đã đăng vận đơn trong số đơn đã chọn');
+  const dem={}; huy.forEach(o=>{ const k=o.don_vi_vc||'?'; dem[k]=(dem[k]||0)+1; });
+  const msg=(boQua
+      ? `⚠️ Huỷ đăng (BỎ QUA API) ${huy.length} đơn?\n\nOMS KHÔNG gọi hãng vận chuyển, chỉ đưa đơn về "Đã chốt" và xoá mã vận đơn.\nChỉ dùng khi đơn đã được huỷ bên hãng rồi.`
+      : `⚠️ Huỷ đăng ${huy.length} đơn?\n\n`+Object.entries(dem).map(([k,n])=>`• ${k}: ${n} đơn${k==='GHTK'?' (gọi GHTK huỷ)':k==='VTP'?' (gọi ViettelPost huỷ)':' (huỷ giao)'}`).join('\n')+'\n\nĐơn huỷ xong về "Đã chốt" để đăng lại.')
+    + (sel.length>huy.length?`\n(${sel.length-huy.length} đơn chưa đăng / không ở Đang ship → bỏ qua)`:'');
+  if(!confirm(msg)) return;
+  const info=document.getElementById('whSelectedInfo'); info.textContent='⏳ Đang huỷ đăng...';
+  let d={};
+  try{ const r=await fetch(API+'/kho/huy-dang',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:huy.map(o=>o.id),bo_qua_api:!!boQua})}); d=await r.json().catch(()=>({})); if(!r.ok) d={error:d.error||('Lỗi '+r.status)}; }
+  catch(e){ d={error:e.message}; }
+  info.textContent='';
+  if(d.error) return alert('❌ '+d.error);
+  const res=d.results||[], loi=res.filter(x=>!x.ok);
+  alert(`Huỷ đăng — Tổng: ${res.length} | Thành công: ${res.length-loi.length} | Lỗi: ${loi.length}`+(loi.length?'\n\n'+loi.map(x=>`#${x.id}: ${x.error}`).join('\n'):''));
   loadWhView();
 }
 let chotDonId = null;
@@ -2836,7 +2842,7 @@ function renderWhOrders(page) {
         <div class="text-[10px] text-gray-400">MĐH: <code class="font-mono">${esc(o.ma_don_hang||'(tự sinh)')}</code>
           <button onclick="whChangeOrderCode(${o.id})" class="text-blue-600 hover:underline">✏️ Đổi mã</button></div>`;
     const act = o.ma_van_don ? `
-        ${o.don_vi_vc==='GHTK' && o.trang_thai==='Đang ship'?`<button onclick="whCancelGHTK(${o.id},this)" class="${btn} bg-red-100 text-red-700 hover:bg-red-200">❌ Huỷ đăng</button>`:''}
+        ${['GHTK','VTP'].includes(o.don_vi_vc) && o.trang_thai==='Đang ship'?`<button onclick="whHuyDang([${o.id}])" class="${btn} bg-red-100 text-red-700 hover:bg-red-200">❌ Huỷ đăng</button>`:''}
         ${isTC(o) && o.trang_thai==='Đang ship'?`
           <button onclick="whKetQuaTC(${o.id},'giao')" class="${btn} bg-green-600 text-white">✅ Đã giao</button>
           <button onclick="whKetQuaTC(${o.id},'hoan')" class="${btn} bg-purple-100 text-purple-700">↩ Hoàn</button>
@@ -2848,7 +2854,7 @@ function renderWhOrders(page) {
         <button onclick="openChotDon(${o.id})" class="${btn} bg-blue-100 text-blue-700 hover:bg-blue-200">✏️ Sửa</button>`;
     return `
     <tr id="whCard-${o.id}" class="border-t align-top hover:bg-amber-50/40 ${whQuaHan(o)?'bg-red-50':''}">
-      <td class="p-2"><input type="checkbox" class="whChk mt-1" value="${o.id}" ${o.ma_van_don && !['Ship thành công','Hoàn thành công'].includes(o.trang_thai)?'disabled':''}></td>
+      <td class="p-2"><input type="checkbox" class="whChk mt-1" value="${o.id}"></td>
       <td class="p-2 whitespace-nowrap"><div class="font-bold text-gray-800">#${o.id}</div>${cnTag(o)}
         <div class="mt-1"><span class="badge ${o.trang_thai==='Đã chốt'?'badge-confirmed':'badge-shipping'}">${o.trang_thai}</span></div>
         <div class="text-[11px] text-gray-400 mt-1">${fmtDate(o.ngay_ve)}</div></td>
