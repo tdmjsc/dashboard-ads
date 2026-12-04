@@ -73,6 +73,13 @@
   .search input{font-family:'Inter';font-size:13.5px;color:var(--text);border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 13px 10px 36px;width:220px;outline:none;transition:border .15s;}
   .search input:focus{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-bg);}
   .search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--faint);}
+  .spdrop{display:none;position:absolute;left:0;top:calc(100% + 4px);z-index:50;min-width:100%;width:320px;max-width:90vw;max-height:320px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14);padding:4px;}
+  .spdrop.open{display:block;}
+  .spdrop .it{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13.5px;color:var(--text);}
+  .spdrop .it small{color:var(--faint);font-size:11.5px;white-space:nowrap;}
+  .spdrop .it.hl,.spdrop .it:hover{background:var(--teal-bg);}
+  .spdrop .it b{color:var(--teal);font-weight:700;}
+  .spdrop .empty{padding:9px 10px;font-size:13px;color:var(--faint);}
   select.pick{font-family:'Inter';font-size:13.5px;color:var(--text);border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 13px;outline:none;cursor:pointer;}
 
   .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin-top:16px;box-shadow:var(--shadow);overflow:hidden;}
@@ -361,10 +368,10 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
           <input id="search" type="text" placeholder="Tìm chiến dịch…" aria-label="Tìm chiến dịch">
         </div>
-        <div class="search" id="spsearch-wrap" title="Chọn sản phẩm để xem các chiến dịch đang quảng cáo sản phẩm đó (theo đơn OMS của nhóm, trang đích, tên camp)">
+        <div class="search" id="spsearch-wrap">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>
-          <input id="spsearch" type="search" list="splist" placeholder="Tìm theo sản phẩm…" aria-label="Tìm chiến dịch theo sản phẩm" autocomplete="off">
-          <datalist id="splist"></datalist>
+          <input id="spsearch" type="search" placeholder="Tìm theo sản phẩm…" aria-label="Tìm chiến dịch theo sản phẩm" autocomplete="off" role="combobox" aria-controls="spdrop" aria-expanded="false">
+          <div class="spdrop" id="spdrop" role="listbox"></div>
         </div>
         <select class="pick" id="statusfilter" aria-label="Lọc theo trạng thái">
           <option value="all">Mọi trạng thái</option><option value="on">Đang chạy</option><option value="off">Tạm dừng</option>
@@ -475,11 +482,12 @@ async function loadCampProducts(since,until){
   buildSpList(); render();
 }
 const spOfCamp=c=>(CSP&&CSP.camps&&CSP.camps[c.id])||[];
+let SP_LIST=[];   // [{n: tên SP, on: số camp đang chạy, all: số camp}]
 function buildSpList(){
   const cnt={};
-  CAMPAIGNS.forEach(c=>spOfCamp(c).forEach(n=>{cnt[n]=(cnt[n]||0)+(c.on?1:0);}));
-  const names=Object.keys(cnt).sort((a,b)=>(cnt[b]-cnt[a])||a.localeCompare(b,'vi'));
-  document.getElementById('splist').innerHTML=names.map(n=>`<option value="${esc(n)}">${cnt[n]} camp đang chạy</option>`).join('');
+  CAMPAIGNS.forEach(c=>spOfCamp(c).forEach(n=>{const x=cnt[n]||(cnt[n]={n,on:0,all:0}); x.all++; if(c.on) x.on++;}));
+  SP_LIST=Object.values(cnt).sort((a,b)=>(b.on-a.on)||a.n.localeCompare(b.n,'vi'));
+  if(document.activeElement&&document.activeElement.id==='spsearch') showSpDrop();
   const inp=document.getElementById('spsearch');
   inp.placeholder=CSP_STATE==='loading'?'Đang tải sản phẩm…':CSP_STATE==='err'?'Chưa đọc được SP (OMS)':'Tìm theo sản phẩm…';
 }
@@ -659,13 +667,36 @@ function buildEmpFilter(){
 
 document.getElementById('empfilter').onchange=e=>{state.emp=e.target.value;render();};
 document.getElementById('search').addEventListener('input',e=>{state.q=e.target.value.toLowerCase();render();});
-document.getElementById('spsearch').addEventListener('input',e=>{
-  const v=noDau(e.target.value);
-  // Chọn 1 SP từ danh sách → chỉ hiện camp đang chạy (người dùng vẫn đổi lại được ở ô trạng thái)
-  const exact=[...document.getElementById('splist').options].some(o=>noDau(o.value)===v);
-  if(v&&exact&&!state.sp&&state.status==='all'){ state.status='on'; document.getElementById('statusfilter').value='on'; }
-  state.sp=v; render();
+/* Danh sách thả xuống của ô "Tìm theo sản phẩm": gõ tới đâu lọc tới đó (không dấu), ↑ ↓ Enter để chọn, Esc để đóng */
+const spInp=document.getElementById('spsearch'), spDrop=document.getElementById('spdrop');
+let spHl=0, spShown=[];
+function showSpDrop(){
+  const v=noDau(spInp.value);
+  spShown=SP_LIST.filter(x=>!v||noDau(x.n).includes(v));
+  if(spHl>=spShown.length) spHl=0;
+  const mark=n=>{ if(!v) return esc(n); const i=noDau(n).indexOf(v); return i<0?esc(n):esc(n.slice(0,i))+'<b>'+esc(n.slice(i,i+v.length))+'</b>'+esc(n.slice(i+v.length)); };
+  spDrop.innerHTML=spShown.length?spShown.map((x,i)=>`<div class="it${i===spHl?' hl':''}" role="option" data-i="${i}"><span>${mark(x.n)}</span><small>${x.on} camp đang chạy${x.all>x.on?' · '+x.all+' camp':''}</small></div>`).join('')
+    :`<div class="empty">${CSP_STATE==='loading'?'Đang tải sản phẩm…':CSP_STATE==='err'?'Chưa đọc được sản phẩm (OMS)':!DAYS.length?'Bấm "Tìm kiếm" để tải dữ liệu trước':'Không có sản phẩm khớp'}</div>`;
+  spDrop.classList.add('open'); spInp.setAttribute('aria-expanded','true');
+  const h=spDrop.querySelector('.it.hl'); if(h) h.scrollIntoView({block:'nearest'});
+}
+function hideSpDrop(){ spDrop.classList.remove('open'); spInp.setAttribute('aria-expanded','false'); }
+function pickSp(name){
+  spInp.value=name; hideSpDrop();
+  // Chọn 1 SP → chỉ hiện camp đang chạy (người dùng vẫn đổi lại được ở ô trạng thái)
+  if(state.status==='all'){ state.status='on'; document.getElementById('statusfilter').value='on'; }
+  state.sp=noDau(name); render();
+}
+spInp.addEventListener('focus',()=>{spHl=0;showSpDrop();});
+spInp.addEventListener('input',()=>{spHl=0; state.sp=noDau(spInp.value); render(); showSpDrop();});
+spInp.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); if(!spDrop.classList.contains('open')) return showSpDrop();
+    if(spShown.length){ spHl=(spHl+(e.key==='ArrowDown'?1:-1)+spShown.length)%spShown.length; showSpDrop(); } }
+  else if(e.key==='Enter'){ if(spDrop.classList.contains('open')&&spShown[spHl]){ e.preventDefault(); pickSp(spShown[spHl].n); } }
+  else if(e.key==='Escape') hideSpDrop();
 });
+spDrop.addEventListener('mousedown',e=>{ const it=e.target.closest('.it'); if(!it) return; e.preventDefault(); pickSp(spShown[+it.dataset.i].n); });
+spInp.addEventListener('blur',()=>setTimeout(hideSpDrop,120));
 document.getElementById('statusfilter').addEventListener('change',e=>{state.status=e.target.value;render();});
 document.getElementById('sortby').addEventListener('change',e=>{state.sort=e.target.value;render();});
 document.getElementById('hidezero').addEventListener('change',e=>{state.hideZero=e.target.checked;render();});
