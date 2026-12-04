@@ -21,6 +21,7 @@ export const USERS = [
   // ----- Chủ hệ thống (xem tất cả) -----
   { user: 'tdmjsc', pass: 'Tdmjsc@0611', role: 'admin' },
   { user: 'ketoan', pass: 'Tdmjsc@1234', role: 'admin', khongBoGhim: true },
+  { user: 'phamdung', pass: 'Tdmjsc@1234', role: 'admin' },
 
   // ----- TEAM LEAD MARKETING -----
   //  Thành viên team KHÔNG ghi ở đây: chia NV cho lead ở trang Nhân viên (employees.html).
