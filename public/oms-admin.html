@@ -576,7 +576,10 @@
       <div class="text-2xl font-bold text-blue-600" id="whStatTotal">0</div><div class="text-xs text-gray-500">Tổng</div>
     </div>
   </div>
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+  <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+    <div class="bg-white rounded-xl p-3 shadow-sm text-center border-l-4 border-orange-500 cursor-pointer hover:shadow-md" onclick="whFilterSpecial('vtpduyet')" title="ViettelPost báo 505 Yêu cầu chuyển hoàn (khách từ chối…): Duyệt hoàn hoặc Phát tiếp ngay trên OMS thay vì chờ bưu tá gọi">
+      <div class="text-xl font-bold text-orange-600" id="whStatVtpDuyet">0</div><div class="text-xs text-gray-500">↩ VTP chờ duyệt hoàn</div>
+    </div>
     <div class="bg-white rounded-xl p-3 shadow-sm text-center border-l-4 border-red-500 cursor-pointer hover:shadow-md" onclick="whFilterSpecial('quahan')">
       <div class="text-xl font-bold text-red-600" id="whStatQuaHan">0</div><div class="text-xs text-gray-500">⚠ Quá hạn gửi (<span id="whHanGio">24</span>h)</div>
     </div>
@@ -616,6 +619,8 @@
     <button onclick="whBulkDangDon()" class="bg-indigo-700 text-white px-4 py-1.5 rounded text-sm font-medium" title="Đăng các đơn đã tick theo đơn vị giao hàng chọn lúc chốt đơn. Muốn đổi đơn vị: bấm ✏️ Sửa ở đơn đó.">🚚 Đăng đơn</button>
     <button onclick="whHuyDang(getWhSelectedIds())" class="bg-red-100 text-red-700 px-4 py-1.5 rounded text-sm font-medium" title="Gọi hãng huỷ vận đơn (GHTK, ViettelPost) hoặc huỷ giao thủ công, đơn về Đã chốt">❌ Huỷ đăng</button>
     <button onclick="whHuyDang(getWhSelectedIds(), true)" class="bg-red-50 text-red-600 border border-red-200 px-3 py-1.5 rounded text-sm font-medium" title="Không gọi hãng: dùng khi đơn đã được huỷ bên hãng vận chuyển, chỉ đưa đơn trên OMS về Đã chốt">Huỷ đăng (bỏ qua API)</button>
+    <button onclick="whVtpDuyet(getWhSelectedIds(),'hoan')" class="bg-orange-100 text-orange-700 px-3 py-1.5 rounded text-sm font-medium" title="Đơn ViettelPost đang 505 Yêu cầu chuyển hoàn: đồng ý cho hàng hoàn về">↩ Duyệt hoàn</button>
+    <button onclick="whVtpDuyet(getWhSelectedIds(),'phat_tiep')" class="bg-teal-100 text-teal-700 px-3 py-1.5 rounded text-sm font-medium" title="Đơn ViettelPost đang 505 Yêu cầu chuyển hoàn: yêu cầu bưu tá giao lại">🔁 Phát tiếp</button>
     <button onclick="whPrintSelected()" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium">🖨️ In phiếu giao</button>
     <button onclick="whBulkDoiSoat()" class="bg-emerald-600 text-white px-4 py-1.5 rounded text-sm font-medium">💰 Đối soát đã chọn</button>
     <button onclick="whBulkXuatHd()" class="bg-sky-600 text-white px-4 py-1.5 rounded text-sm font-medium">🧾 Xuất HĐ đã chọn</button>
@@ -2822,6 +2827,7 @@ async function loadWhView() {
   document.getElementById('whStatQuaHan').textContent = whOrders.filter(whQuaHan).length;
   document.getElementById('whStatDoiSoat').textContent = chuaDS.length;
   document.getElementById('whCodChua').textContent = fmt(chuaDS.reduce((s,o)=>s+(Number(o.tong_tien)||0),0));
+  document.getElementById('whStatVtpDuyet').textContent = whOrders.filter(whChoDuyet).length;
   document.getElementById('whStatHoan').textContent = whOrders.filter(o=>o.trang_thai==='Hoàn thành công' && !o.da_nhan_hoan).length;
   const chuaHd = whOrders.filter(o=>o.trang_thai==='Ship thành công' && Number(o.da_xuat_hd)!==1);
   document.getElementById('whStatChuaHd').textContent = chuaHd.length;
@@ -2859,6 +2865,7 @@ async function loadWhView() {
   if (whFilterTT) filtered = filtered.filter(o => o.trang_thai === whFilterTT);
   if (whFilterVC) filtered = filtered.filter(o => (o.trang_thai_vc || '(Chưa có)') === whFilterVC);
   if (whSpecial === 'quahan') filtered = filtered.filter(whQuaHan);
+  if (whSpecial === 'vtpduyet') filtered = filtered.filter(whChoDuyet);
   if (whSpecial === 'doisoat') filtered = filtered.filter(o => o.trang_thai==='Ship thành công' && !o.da_doi_soat);
   if (whSpecial === 'hoan') filtered = filtered.filter(o => o.trang_thai==='Hoàn thành công' && !o.da_nhan_hoan);
   if (whSpecial === 'chuahd') filtered = filtered.filter(o => o.trang_thai==='Ship thành công' && Number(o.da_xuat_hd)!==1);
@@ -2883,12 +2890,17 @@ function renderWhOrders(page) {
     const vc = o.ma_van_don ? `
         <div class="flex items-center gap-1 flex-wrap"><span class="badge badge-shipping">${esc(o.don_vi_vc)}</span><code class="text-xs font-mono text-blue-900 select-all">${esc(o.ma_van_don)}</code></div>
         ${o.trang_thai_vc?`<div class="text-xs text-gray-500 mt-0.5">📋 ${esc(o.trang_thai_vc)}</div>`:''}
+        ${whChoDuyet(o)?'<div class="text-xs font-semibold text-orange-700 bg-orange-50 rounded px-1.5 py-0.5 mt-0.5">↩ Chờ duyệt hoàn / phát tiếp</div>'
+          :Number(o.vtp_status)===505&&o.vtp_duyet?`<div class="text-xs text-gray-500 mt-0.5">✔ Đã gửi ${o.vtp_duyet==='hoan'?'duyệt hoàn':'phát tiếp'}</div>`:''}
         ${o.nguoi_giao?`<div class="text-xs text-gray-500">🛵 ${esc(o.nguoi_giao)}</div>`:''}
         <div class="text-[10px] text-gray-400">MĐH: <code class="font-mono">${esc(o.ma_don_hang||'')}</code></div>`
       : `${planLine(o) || (o.trang_thai==='Đã chốt' ? '<div class="text-xs text-amber-700 bg-amber-50 rounded-lg px-2 py-1 mb-2">⚠ Chưa chọn đơn vị giao — bấm ✏️ Sửa</div>' : '')}
         <div class="text-[10px] text-gray-400">MĐH: <code class="font-mono">${esc(o.ma_don_hang||'(tự sinh)')}</code>
           <button onclick="whChangeOrderCode(${o.id})" class="text-blue-600 hover:underline">✏️ Đổi mã</button></div>`;
     const act = o.ma_van_don ? `
+        ${Number(o.vtp_status)===505 && o.don_vi_vc==='VTP' && o.trang_thai==='Đang ship'?`
+          <button onclick="whVtpDuyet([${o.id}],'hoan')" class="${btn} bg-orange-500 text-white hover:bg-orange-600">↩ Duyệt hoàn</button>
+          <button onclick="whVtpDuyet([${o.id}],'phat_tiep')" class="${btn} bg-teal-600 text-white hover:bg-teal-700">🔁 Phát tiếp</button>`:''}
         ${['GHTK','VTP'].includes(o.don_vi_vc) && o.trang_thai==='Đang ship'?`<button onclick="whHuyDang([${o.id}])" class="${btn} bg-red-100 text-red-700 hover:bg-red-200">❌ Huỷ đăng</button>`:''}
         ${isTC(o) && o.trang_thai==='Đang ship'?`
           <button onclick="whKetQuaTC(${o.id},'giao')" class="${btn} bg-green-600 text-white">✅ Đã giao</button>
@@ -2916,6 +2928,28 @@ function renderWhOrders(page) {
       <td class="p-2" style="min-width:180px"><div class="flex flex-wrap gap-1">${act}</div></td>
     </tr>`;
   }).join('');
+}
+
+// ViettelPost 505 "Yêu cầu chuyển hoàn" chưa gửi lệnh duyệt
+function whChoDuyet(o){ return o.don_vi_vc==='VTP' && o.trang_thai==='Đang ship' && Number(o.vtp_status)===505 && !o.vtp_duyet; }
+// Duyệt hoàn / Phát tiếp đơn ViettelPost 505 (UpdateOrder TYPE 2 / 3), thay cho duyệt trên app ViettelPost
+async function whVtpDuyet(ids, hd){
+  const ok = ids.filter(id=>{const o=whOrders.find(x=>x.id===id); return o && o.don_vi_vc==='VTP' && o.trang_thai==='Đang ship' && Number(o.vtp_status)===505;});
+  if(!ok.length) return alert('Chọn đơn ViettelPost đang "505 Yêu cầu chuyển hoàn" (ô ↩ VTP chờ duyệt hoàn).\nViettelPost chỉ cho duyệt hoàn / phát tiếp ở trạng thái này.');
+  const bo = ids.length - ok.length;
+  const ten = hd==='hoan' ? 'DUYỆT HOÀN (hàng sẽ hoàn về)' : 'PHÁT TIẾP (bưu tá giao lại)';
+  const note = prompt(`${ten} ${ok.length} đơn ViettelPost${bo?` (bỏ ${bo} đơn không ở trạng thái 505)`:''}.\n\nGhi chú cho bưu tá (tối đa 150 ký tự, có thể để trống):`,
+    hd==='phat_tiep' ? 'Khách đồng ý nhận, giao lại giúp shop' : '');
+  if(note===null) return;
+  const info=document.getElementById('whSelectedInfo'); info.textContent='⏳ Đang gửi ViettelPost...';
+  try{
+    const r=await fetch(API+'/kho/vtp-duyet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:ok,hanh_dong:hd,note:note.slice(0,150)})});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.error||r.status);
+    const loi=(d.results||[]).filter(x=>!x.ok);
+    alert(`${hd==='hoan'?'Duyệt hoàn':'Phát tiếp'}: ${(d.results||[]).length-loi.length} đơn thành công${loi.length?`, ${loi.length} lỗi:\n`+loi.map(x=>`#${x.id}: ${x.error}`).join('\n'):''}`);
+  }catch(e){ alert('Lỗi: '+e.message); }
+  info.textContent=''; loadWhView();
 }
 
 // Dòng tác nghiệp kho: hạn gửi, đóng gói, đối soát, hàng hoàn

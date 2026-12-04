@@ -284,7 +284,9 @@ async function ensureTablesNow(pool) {
     "vtp_dich_vu VARCHAR(20) DEFAULT ''",    // ViettelPost ORDER_SERVICE của đơn ('' = theo mặc định của kho / cấu hình chung)
     // ---- Webhook ViettelPost (/oms/vtp/webhook): mã ORDER_STATUS + thời điểm của bản tin mới nhất đã áp dụng ----
     "vtp_status INT DEFAULT 0",
-    "vtp_status_at DATETIME NULL",       // nhãn đơn hàng (nội bộ, hiện trên thẻ kho)         // 3 = Tỉnh/Quận/Phường (cũ), 2 = Tỉnh/Phường (sau sáp nhập 7/2025, quan trống)
+    "vtp_status_at DATETIME NULL",
+    "vtp_duyet VARCHAR(20) DEFAULT ''",   // đơn 505 (yêu cầu chuyển hoàn) đã gửi lệnh: hoan | phat_tiep ('' = chờ duyệt); bản tin 505 mới → xoá
+    "vtp_duyet_at DATETIME NULL",       // nhãn đơn hàng (nội bộ, hiện trên thẻ kho)         // 3 = Tỉnh/Quận/Phường (cũ), 2 = Tỉnh/Phường (sau sáp nhập 7/2025, quan trống)
   ];
   for (const col of addCols) {
     try { await pool.query(`ALTER TABLE oms_orders ADD COLUMN ${col}`); } catch(e) {}
@@ -2217,6 +2219,17 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const [r2] = await db("SELECT config_value FROM oms_config WHERE config_key='vtp_webhook_secret'");
     return r2?.config_value || v;
   }
+  // Báo đơn cần duyệt hoàn / phát tiếp (thay cho bưu tá gọi điện): thông báo đẩy (người xem được đơn) + nhóm Telegram kho
+  const VTP_CHO_DUYET = 505;
+  async function vtpBaoChoDuyet(id, ma, ten, ghiChu) {
+    const [o] = await db('SELECT ten_kh, sdt, san_pham, so_luong FROM oms_orders WHERE id=?', [id]);
+    const body = `Đơn #${id} ${o?.ten_kh || ''} · ${ma}: ${ghiChu || ten}. Vào OMS → Kho → "Chờ duyệt hoàn" để Duyệt hoàn / Phát tiếp.`;
+    try { await sendPushToAll('↩ ViettelPost yêu cầu chuyển hoàn', body, id); } catch (e) {}
+    if (typeof global.__khoNotify === 'function') {
+      const h = v => String(v ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+      await global.__khoNotify(`↩ <b>ViettelPost yêu cầu chuyển hoàn</b>\nĐơn #${id} · ${h(o?.ten_kh)} · ${h(o?.sdt)}\n${h(o?.san_pham)} × ${o?.so_luong || 1}\nMã VĐ: <code>${h(ma)}</code>\n${h(ghiChu || ten)}\n→ OMS tab Kho → "Chờ duyệt hoàn": Duyệt hoàn hoặc Phát tiếp`);
+    }
+  }
   async function vtpApply(d) {
     const ma = String(d.ORDER_NUMBER || '').trim();
     const st = parseInt(d.ORDER_STATUS, 10);
@@ -2244,12 +2257,14 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     let tt = 'Đang ship';
     if (VTP_DA_GIAO.has(st)) tt = 'Ship thành công';
     else if (VTP_DA_HOAN.has(st)) tt = 'Hoàn thành công';
-    const r = await db(`UPDATE oms_orders SET trang_thai=?, trang_thai_vc=?, vtp_status=?, vtp_status_at=? WHERE id=? AND trang_thai='Đang ship'`,
-      [tt, vc, st, at, o.id]);
+    // 505 = Yêu cầu chuyển hoàn (khách từ chối…): chờ shop Duyệt hoàn / Phát tiếp → xoá lệnh duyệt cũ (lần chuyển hoàn mới)
+    const r = await db(`UPDATE oms_orders SET trang_thai=?, trang_thai_vc=?, vtp_status=?, vtp_status_at=?,
+      vtp_duyet=IF(?=505, '', vtp_duyet) WHERE id=? AND trang_thai='Đang ship'`, [tt, vc, st, at, st, o.id]);
     if (!r.affectedRows) return 'đơn vừa đổi trạng thái, bỏ qua';
     if (tt !== 'Đang ship') logOrder(o.id, 'ViettelPost', 'Đổi trạng thái', `Đang ship → ${tt} (${chiTiet})`);
     else if (st === VTP_TIEU_HUY || [505, 506, 507, 515].includes(st)) logOrder(o.id, 'ViettelPost', 'Cảnh báo vận chuyển', chiTiet);
     if (tt === 'Ship thành công') { try { await pushToMisa(o.id); } catch (e) {} }
+    if (st === VTP_CHO_DUYET && Number(o.vtp_status) !== VTP_CHO_DUYET) vtpBaoChoDuyet(o.id, ma, ten, ghiChu).catch(() => {});
     return tt === 'Đang ship' ? 'cập nhật chữ VC' : tt;
   }
   app.post('/oms/vtp/webhook', jsonParser, async (req, res) => {
@@ -2799,6 +2814,47 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
         await db(`UPDATE oms_orders SET don_vi_vc='', ma_van_don='', ma_don_hang=?, nguoi_giao=IF(?, '', nguoi_giao), trang_thai='Đã chốt',
           trang_thai_vc=?, da_dong_goi=0, dang_vc_at=NULL WHERE id=? AND trang_thai='Đang ship'`, [newMaDH, tc ? 1 : 0, ttvc, id]);
         await logOrder(id, req.session.omsUser, 'Huỷ vận đơn', `${vc} ${o.ma_van_don}${boQua ? ' (bỏ qua API, không gọi hãng)' : ''}`);
+        results.push({ id, ok: true });
+      } catch (e) { results.push({ id, ok: false, error: e.message }); }
+    }
+    res.json({ results });
+  }));
+
+  // ===================== VIETTELPOST: DUYỆT HOÀN / PHÁT TIẾP (thay cho bưu tá gọi điện, app ViettelPost) =====================
+  // UpdateOrder TYPE 2 = duyệt hoàn, TYPE 3 = phát tiếp; ViettelPost chỉ nhận khi đơn đang 505 "Yêu cầu chuyển hoàn"
+  // (tài liệu partner2.viettelpost.vn, đọc 4/12/2026). NOTE ≤ 150 ký tự (ghi chú cho bưu tá khi phát tiếp).
+  // Không đổi trạng thái OMS: chờ webhook (515 duyệt hoàn → 504 hoàn thành công; 508/550 phát tiếp → 501 đã giao).
+  // ViettelPost không có API duyệt "giao hàng 1 phần" → việc đó vẫn làm trên app ViettelPost.
+  app.post('/oms/api/kho/vtp-duyet', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
+    const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))];
+    const hd = req.body?.hanh_dong;
+    if (!['hoan', 'phat_tiep'].includes(hd)) return res.status(400).json({ error: 'hanh_dong phải là hoan hoặc phat_tiep' });
+    if (!ids.length) return res.status(400).json({ error: 'Chưa chọn đơn' });
+    if (ids.length > 200) return res.status(400).json({ error: 'Tối đa 200 đơn mỗi lần' });
+    const note = String(req.body?.note || '').trim().slice(0, 150);
+    const lk = lockSql(req);
+    const rows = await db(`SELECT * FROM oms_orders WHERE id IN (${ids.map(() => '?').join(',')})${lk.sql}`, [...ids, ...lk.params]);
+    const byId = new Map(rows.map(o => [Number(o.id), o]));
+    const accs = new Map();
+    const results = [];
+    const tenHd = hd === 'hoan' ? 'Duyệt hoàn' : 'Phát tiếp';
+    for (const id of ids) {
+      const o = byId.get(id);
+      if (!o) { results.push({ id, ok: false, error: 'Không có đơn hoặc đơn thuộc chi nhánh khác' }); continue; }
+      if (o.don_vi_vc !== 'VTP' || !o.ma_van_don) { results.push({ id, ok: false, error: 'Không phải đơn ViettelPost đã đăng' }); continue; }
+      if (o.trang_thai !== 'Đang ship') { results.push({ id, ok: false, error: `Đơn đang "${o.trang_thai}"` }); continue; }
+      if (Number(o.vtp_status) !== VTP_CHO_DUYET) { results.push({ id, ok: false, error: `ViettelPost chỉ cho ${tenHd.toLowerCase()} đơn đang 505 "Yêu cầu chuyển hoàn" (đơn đang ${o.vtp_status || 'chưa có trạng thái'})` }); continue; }
+      try {
+        const khoId = Number(o.kho_id) || 0;
+        if (!accs.has(khoId)) accs.set(khoId, await vtpAccount(khoId));
+        const acc = accs.get(khoId);
+        if (!acc.token) { results.push({ id, ok: false, error: 'Chưa cấu hình Viettel Post' }); continue; }
+        const data = await vtpCall(acc, '/v2/order/UpdateOrder', {
+          TYPE: hd === 'hoan' ? 2 : 3, ORDER_NUMBER: o.ma_van_don, NOTE: note || (hd === 'hoan' ? 'Shop duyệt hoàn' : 'Shop yêu cầu phát tiếp') });
+        if (data.error || Number(data.status) !== 200) { results.push({ id, ok: false, error: 'ViettelPost: ' + (data.message || 'từ chối') }); continue; }
+        const vc = `${tenHd} (đã gửi ViettelPost, chờ cập nhật)${note ? ': ' + note : ''}`.slice(0, 250);
+        await db(`UPDATE oms_orders SET vtp_duyet=?, vtp_duyet_at=?, trang_thai_vc=? WHERE id=? AND vtp_status=?`, [hd, utcStr(), vc, id, VTP_CHO_DUYET]);
+        await logOrder(id, req.session.omsUser, tenHd + ' ViettelPost', `${o.ma_van_don}${note ? ' — ' + note : ''}`);
         results.push({ id, ok: true });
       } catch (e) { results.push({ id, ok: false, error: e.message }); }
     }
