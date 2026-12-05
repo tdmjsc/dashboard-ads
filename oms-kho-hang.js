@@ -24,6 +24,17 @@ export const ttTheoSo = (conLai, soLuong) => conLai <= 0 ? 'het' : conLai >= soL
 // Số mặc định khi quét thùng lúc kiểm kê: còn lại trên sổ; thùng sổ ghi hết / không thấy mà vẫn quét được → số trên tem
 export const soMacDinh = t => (t.trang_thai === 'nguyen' || t.trang_thai === 'mo') && t.con_lai > 0 ? t.con_lai : t.so_luong;
 
+// So tên SP của đơn (oms_orders.san_pham, chữ) với oms_products: không dấu, không phân biệt hoa thường, bỏ khoảng trắng thừa.
+// Trùng tên hoặc trùng mã SP → id; không có / nhiều SP trùng → 0 (người quét chọn tay).
+export const spKey = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd')
+  .toLowerCase().replace(/\s+/g, ' ').trim();
+export function khopSp(tenDon, sps) {
+  const k = spKey(tenDon);
+  if (!k) return 0;
+  const hit = sps.filter(p => spKey(p.ten_sp) === k || (p.ma_sp && spKey(p.ma_sp) === k));
+  return hit.length === 1 ? Number(hit[0].id) : 0;
+}
+
 // Tổng hợp phiên kiểm kê: mỗi SP số sổ sách / số đếm / chênh lệch; thùng còn trên sổ mà chưa quét.
 // tonMap: {product_id: số tồn}, dong: các dòng quét, thungSo: thùng kho này đang nguyên / mở trên sổ
 export function tongHopPhien(tonMap, dong, thungSo, phamVi = 'da_dem') {
@@ -73,7 +84,7 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
       cap_nhat_at VARCHAR(19) NOT NULL DEFAULT '',
       PRIMARY KEY (kho_id, product_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
-    // Mọi thay đổi tồn: loai = kiem_ke / nhap / huy_tem (đợt 2 thêm xuat_don / hoan / huy_dang)
+    // Mọi thay đổi tồn: loai = kiem_ke / nhap / huy_tem / hoan (quét nhận hoàn); đợt 2 thêm xuat_don / huy_dang
     await db(`CREATE TABLE IF NOT EXISTS oms_ton_log (
       id INT AUTO_INCREMENT PRIMARY KEY,
       kho_id INT NOT NULL, product_id INT NOT NULL,
@@ -148,6 +159,23 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
     if (!getPool()) return bad(res, 'OMS DB chưa cấu hình', 503);
     ensure().then(() => next(), e => bad(res, 'Lỗi tạo bảng tồn kho: ' + e.message, 500));
   });
+
+  // Nhận hàng hoàn (quét ở tab Kho, người dùng yêu cầu 5/12/2026): trong 1 giao dịch
+  // đánh dấu đơn đã nhận hoàn (chỉ khi chưa nhận → quét 2 lần không cộng 2 lần) + cộng tồn kho, ghi oms_ton_log loai 'hoan'.
+  // Đơn Đang ship (hàng về trước khi hãng báo hoàn) → chuyển luôn Hoàn thành công.
+  async function nhapHoan({ order, kho_id, product_id, so_luong, nguoi: ng, ly_do = '' }) {
+    await ensure();
+    return giaoDich(async conn => {
+      const at = utcStr();
+      const [r] = await conn.query(`UPDATE oms_orders SET da_nhan_hoan=1, nhan_hoan_at=?, trang_thai='Hoàn thành công'
+          ${ly_do ? ', ly_do_hoan=?' : ''} WHERE id=? AND (da_nhan_hoan IS NULL OR da_nhan_hoan=0) AND trang_thai IN ('Đang ship','Hoàn thành công')`,
+        ly_do ? [at, ly_do, order.id] : [at, order.id]);
+      if (!r.affectedRows) return { daNhan: true };
+      const t = await doiTon(conn, { kho_id, product_id, them: so_luong, loai: 'hoan', ref_id: order.id, nguoi: ng,
+        ghi_chu: `Nhận hoàn đơn #${order.id}${order.ma_van_don ? ' · ' + order.ma_van_don : ''}` });
+      return { ...t };
+    });
+  }
 
   // Kho + sản phẩm cho các ô chọn
   app.get('/oms/api/kho-hang/init', kho, wrap(async (req, res) => {
@@ -490,4 +518,6 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
       LEFT JOIN oms_products p ON p.id=l.product_id LEFT JOIN oms_warehouses w ON w.id=l.kho_id
       WHERE ${w.join(' AND ')} ORDER BY l.id DESC LIMIT 300`, p));
   }));
+
+  return { nhapHoan, ensure };
 }

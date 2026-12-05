@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { misaClient, buildInvoice, seriesInfo, isTokenError, isRetryError, MisaError } from './misa-invoice.js';
 import { omsDateBoundary } from './oms-date.js';
-import { mountKhoHang } from './oms-kho-hang.js';
+import { mountKhoHang, khopSp } from './oms-kho-hang.js';
 import { adRefFromUtm, hasUtm, findFbclid, adIdFromFbclid, utmFromUrl, landingKey, guessByLanding, landingCands, campLandings, addLandingHist, AD_REF_FROM } from './oms-ad-ref.js';
 
 // ---- Trạng thái đơn hàng hợp lệ ----
@@ -2659,7 +2659,47 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
 
   // Quét mã khi đóng gói: mã vận đơn / mã đơn hàng / #id → đánh dấu đã đóng gói
   // Tồn kho: tem thùng QR + kiểm kê bằng điện thoại (oms-kho-hang.js, trang /oms-kho-hang.html)
-  mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, viewCns, ensureBase: () => ensureTables(getPool()) });
+  const khoHang = mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, viewCns, ensureBase: () => ensureTables(getPool()) });
+
+  // Quét nhận hàng hoàn (người dùng yêu cầu 5/12/2026): mã vận đơn / mã đơn hàng / #id → đã nhận hoàn + cộng tồn kho.
+  // Đơn phải Đang ship hoặc Hoàn thành công, chưa nhận hoàn. SP lấy theo tên SP của đơn khớp bảng Sản phẩm (khopSp);
+  // không khớp → trả can_chon_sp để người quét chọn rồi gửi lại product_id. Kho = kho của đơn; đơn không có kho
+  // thì lấy kho duy nhất của chi nhánh đơn, nhiều kho → gửi kho_id.
+  app.post('/oms/api/kho/quet-hoan', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
+    const ma = String(req.body?.ma || '').trim();
+    if (!ma) return res.status(400).json({ error: 'Chưa có mã' });
+    const lk = lockSql(req);
+    const idNum = /^#?\d{1,9}$/.test(ma) ? Number(ma.replace('#', '')) : 0;
+    const [o] = await db(`SELECT * FROM oms_orders WHERE (ma_van_don=? OR ma_don_hang=? OR id=?)${lk.sql}
+      ORDER BY (trang_thai IN ('Đang ship','Hoàn thành công')) DESC, id DESC LIMIT 1`, [ma, ma, idNum, ...lk.params]);
+    if (!o) return res.status(404).json({ error: `Không thấy đơn có mã "${ma}" (hoặc đơn thuộc chi nhánh khác)` });
+    const info = { id: o.id, ten_kh: o.ten_kh, san_pham: o.san_pham, so_luong: Number(o.so_luong) || 1, ma_van_don: o.ma_van_don, trang_thai: o.trang_thai };
+    if (Number(o.da_nhan_hoan) === 1) return res.json({ ok: true, daNhan: true, ...info });
+    if (!['Đang ship', 'Hoàn thành công'].includes(o.trang_thai))
+      return res.status(400).json({ error: `Đơn #${o.id} đang "${o.trang_thai}", không phải đơn hoàn`, ...info });
+    // Kho nhận
+    let khoId = Number(req.body.kho_id) || Number(o.kho_id) || 0;
+    if (!khoId) {
+      const khos = await db('SELECT id FROM oms_warehouses WHERE active=1 AND chi_nhanh_id IN (0, ?)', [Number(o.chi_nhanh_id) || 1]);
+      if (khos.length === 1) khoId = khos[0].id;
+      else return res.status(400).json({ error: `Đơn #${o.id} chưa có kho — bấm ✏️ Sửa đơn để chọn kho rồi quét lại`, ...info });
+    }
+    // Sản phẩm
+    const sps = await db('SELECT id, ma_sp, ten_sp FROM oms_products WHERE active=1 ORDER BY ten_sp');
+    const pid = Number(req.body.product_id) || khopSp(o.san_pham, sps);
+    if (!pid || !sps.some(p => p.id === pid))
+      return res.status(409).json({ can_chon_sp: true, error: `Tên SP của đơn "${o.san_pham || ''}" chưa khớp sản phẩm nào — chọn sản phẩm để cộng tồn`,
+        sps: sps.map(p => ({ id: p.id, ten: p.ten_sp })), ...info });
+    const soLuong = Math.max(1, Math.round(Number(req.body.so_luong) || info.so_luong));
+    const nguoiQuet = actorName(req.session.omsUser);
+    const kq = await khoHang.nhapHoan({ order: o, kho_id: khoId, product_id: pid, so_luong: soLuong, nguoi: nguoiQuet.slice(0, 120),
+      ly_do: String(req.body.ly_do || '').trim().slice(0, 255) });
+    if (kq.daNhan) return res.json({ ok: true, daNhan: true, ...info });
+    const sp = sps.find(p => p.id === pid), [kh] = await db('SELECT ten_kho FROM oms_warehouses WHERE id=?', [khoId]);
+    await logOrder(o.id, req.session.omsUser, 'Nhận hàng hoàn', `Quét mã ${ma}` + (o.trang_thai === 'Đang ship' ? ' · Đang ship → Hoàn thành công' : '')
+      + ` · +${soLuong} ${sp?.ten_sp || ''} vào ${kh?.ten_kho || 'kho ' + khoId} (tồn ${kq.truoc} → ${kq.sau})`);
+    res.json({ ok: true, moi: true, ...info, so_luong: soLuong, ten_sp: sp?.ten_sp, ten_kho: kh?.ten_kho, ton_truoc: kq.truoc, ton_sau: kq.sau });
+  }));
 
   app.post('/oms/api/kho/quet', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
     const ma = String(req.body?.ma || '').trim();

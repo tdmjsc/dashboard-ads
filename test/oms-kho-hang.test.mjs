@@ -33,3 +33,13 @@ test('tổng hợp phiên: chỉ SP đã đếm / toàn kho, thùng chưa quét'
   assert.deepEqual(b.sp.find(s => s.product_id === 3), { product_id: 3, so_sach: 4, dem: 0, chenh: -4, so_thung: 0 });
   assert.deepEqual(b.thungThieu.map(t => t.id), [3, 9]);
 });
+
+test('khopSp: khớp tên SP của đơn với bảng Sản phẩm (không dấu, hoa thường, mã SP)', async () => {
+  const { khopSp } = await import('../oms-kho-hang.js');
+  const sps = [{ id: 1, ten_sp: 'Túi giữ lạnh Insulin', ma_sp: 'TGL01' }, { id: 2, ten_sp: 'Máy đo', ma_sp: '' }, { id: 3, ten_sp: 'máy  đo', ma_sp: '' }];
+  assert.equal(khopSp('tui giu lanh  INSULIN', sps), 1);
+  assert.equal(khopSp('tgl01', sps), 1);
+  assert.equal(khopSp('Máy đo', sps), 0); // 2 SP trùng tên → để người quét chọn
+  assert.equal(khopSp('', sps), 0);
+  assert.equal(khopSp('Không có', sps), 0);
+});

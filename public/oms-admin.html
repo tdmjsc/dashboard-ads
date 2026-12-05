@@ -584,7 +584,11 @@
     <button type="button" data-whchip="chuahd" onclick="whFilterSpecial('chuahd')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-sky-50 text-sky-800 border border-sky-200" title="Đã giao chưa có hoá đơn">🧾 Chưa có HĐ <span id="whHdLoi" class="text-red-600"></span><span class="wh-badge" id="whStatChuaHd">0</span></button>
   </div>
   <div class="bg-white rounded-xl p-3 shadow-sm mb-4 flex flex-wrap items-center gap-2">
-    <span class="text-sm font-medium">📷 Quét mã đóng gói</span>
+    <span class="text-sm font-medium">📷 Quét mã</span>
+    <div class="inline-flex rounded-lg border overflow-hidden text-sm" title="Đóng gói: đánh dấu đã đóng gói. Nhận hoàn: đơn đang hoàn / đã hoàn → Đã nhận hàng hoàn + cộng lại tồn kho">
+      <button type="button" id="whScanModeDong" onclick="whSetScanMode('dong')" class="px-3 py-1.5">📦 Đóng gói</button>
+      <button type="button" id="whScanModeHoan" onclick="whSetScanMode('hoan')" class="px-3 py-1.5">📥 Nhận hoàn</button>
+    </div>
     <input type="text" id="whScan" class="text-sm flex-1 min-w-[200px]" placeholder="Quét / gõ mã vận đơn, mã đơn hàng hoặc số đơn rồi Enter" onkeydown="if(event.key==='Enter'){event.preventDefault();whScanSubmit();}">
     <span id="whScanMsg" class="text-sm"></span>
     <a href="/oms-kho-hang.html" class="ml-auto bg-teal-600 text-white px-3 py-1.5 rounded text-sm font-medium whitespace-nowrap" title="In tem QR cho thùng hàng, kiểm kê bằng camera điện thoại, xem tồn kho">📦 Tồn kho & kiểm kê</a>
@@ -599,6 +603,9 @@
         <option value="">Tất cả</option>
         <option value="chua_dang">Chưa đăng VC</option>
         <option value="da_dang">Đã đăng VC</option>
+      </select>
+      <select id="whTT" class="text-sm" onchange="whFilterByTT(this.value)" title="Trạng thái đơn">
+        <option value="">Mọi trạng thái đơn</option>
       </select>
       <select id="whDvvc" class="text-sm" onchange="whPage=1;loadWhView()" title="Đơn đã đăng: theo đơn vị đã đăng; chưa đăng: theo đơn vị chọn lúc chốt đơn">
         <option value="">Mọi đơn vị giao hàng</option>
@@ -2566,10 +2573,47 @@ function dvvcOf(o){
   return o.dvvc_chon || '_chua';
 }
 const whQuaHan = o => o.trang_thai==='Đã chốt' && !o.ma_van_don && o.chot_at && phutTu(o.chot_at) > OPS.han_gui_gio*60;
+// Chế độ ô quét: dong = đóng gói, hoan = nhận hàng hoàn (+ cộng tồn kho). Nhớ theo trình duyệt.
+let whScanMode = localStorage.omsScanMode === 'hoan' ? 'hoan' : 'dong';
+function whSetScanMode(m){
+  whScanMode = m; localStorage.omsScanMode = m;
+  const on='bg-indigo-600 text-white', off='bg-white text-gray-600';
+  const a=document.getElementById('whScanModeDong'), b=document.getElementById('whScanModeHoan'); if(!a||!b) return;
+  a.className='px-3 py-1.5 '+(m==='dong'?on:off); b.className='px-3 py-1.5 '+(m==='hoan'?'bg-purple-600 text-white':off);
+  const el=document.getElementById('whScan');
+  el.placeholder = m==='hoan' ? 'Quét mã vận đơn / mã đơn hàng của gói hàng hoàn rồi Enter → Đã nhận hoàn + cộng tồn kho' : 'Quét / gõ mã vận đơn, mã đơn hàng hoặc số đơn rồi Enter';
+  el.classList.toggle('ring-2', m==='hoan'); el.classList.toggle('ring-purple-400', m==='hoan');
+  document.getElementById('whScanMsg').textContent=''; el.focus();
+}
+document.addEventListener('DOMContentLoaded', ()=>whSetScanMode(whScanMode));
+async function whScanHoan(ma, extra={}){
+  const el=document.getElementById('whScan'), msg=document.getElementById('whScanMsg');
+  msg.textContent='⏳ Nhận hoàn '+ma;
+  const r=await fetch(API+'/kho/quet-hoan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma,...extra})});
+  const d=await r.json().catch(()=>({}));
+  const ten = d.id ? `#${d.id} ${esc(d.ten_kh||'')} — ${esc(d.san_pham||'')} × ${d.so_luong||1}` : '';
+  if (r.status===409 && d.can_chon_sp) {
+    // Tên SP của đơn chưa khớp bảng Sản phẩm → chọn tay
+    window.__hoanMa = ma;
+    msg.innerHTML=`<span class="text-amber-700 font-semibold">⚠ ${ten}: chọn sản phẩm để cộng tồn</span>
+      <select id="whHoanSp" class="text-sm ml-1"><option value="">— Chọn SP —</option>${(d.sps||[]).map(p=>`<option value="${p.id}">${esc(p.ten)}</option>`).join('')}</select>
+      <input id="whHoanSl" type="number" min="1" value="${d.so_luong||1}" class="text-sm w-16 ml-1" title="Số lượng nhập lại kho">
+      <button type="button" class="ml-1 px-2 py-1 rounded bg-purple-600 text-white text-xs" onclick="(()=>{const v=document.getElementById('whHoanSp').value; if(!v) return alert('Chọn sản phẩm'); whScanHoan(window.__hoanMa,{product_id:Number(v),so_luong:Number(document.getElementById('whHoanSl').value)||1});})()">Nhận hoàn</button>`;
+    return;
+  }
+  if(!r.ok){ msg.innerHTML=`<span class="text-red-600 font-semibold">❌ ${esc(d.error||'Lỗi')}</span>`; el.focus(); return; }
+  msg.innerHTML = d.daNhan
+    ? `<span class="text-amber-700 font-semibold">⚠ Đã nhận hoàn trước đó: ${ten}</span>`
+    : `<span class="text-purple-700 font-semibold">📥 Đã nhận hoàn ${ten} → +${d.so_luong} ${esc(d.ten_sp||'')} vào ${esc(d.ten_kho||'kho')} (tồn ${d.ton_truoc} → ${d.ton_sau})</span>`;
+  const o=whOrders.find(x=>x.id===d.id); if(o && !d.daNhan){ o.da_nhan_hoan=1; o.trang_thai='Hoàn thành công'; }
+  el.focus();
+}
 async function whScanSubmit(){
   const el=document.getElementById('whScan'), msg=document.getElementById('whScanMsg');
   const ma=el.value.trim(); if(!ma) return;
-  el.value=''; msg.textContent='⏳ '+ma;
+  el.value='';
+  if (whScanMode==='hoan') return whScanHoan(ma);
+  msg.textContent='⏳ '+ma;
   const r=await fetch(API+'/kho/quet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma})});
   const d=await r.json().catch(()=>({}));
   if(!r.ok){ msg.innerHTML=`<span class="text-red-600 font-semibold">❌ ${esc(d.error||'Lỗi')}</span>`; return; }
@@ -2828,6 +2872,15 @@ async function loadWhView() {
   // Filter đăng VC
   if(whDK === 'chua_dang') whOrders = whOrders.filter(o => !o.ma_van_don);
   else if(whDK === 'da_dang') whOrders = whOrders.filter(o => !!o.ma_van_don);
+
+  // Ô chọn trạng thái đơn (số đơn từng trạng thái); dùng chung whFilterTT với các nút đếm
+  const ttSel = document.getElementById('whTT');
+  if (ttSel) {
+    const cntTT = {}; whOrders.forEach(o => { cntTT[o.trang_thai] = (cntTT[o.trang_thai]||0) + 1; });
+    const tts = [['Đã chốt','Đã chốt (chờ đăng / đóng gói)'],['Đang ship','Đang ship'],['Ship thành công','Ship thành công'],['Hoàn thành công','Hoàn thành công']];
+    ttSel.innerHTML = `<option value="">Mọi trạng thái đơn (${whOrders.length})</option>` + tts.map(([k,t]) => `<option value="${esc(k)}">${esc(t)} (${cntTT[k]||0})</option>`).join('');
+    ttSel.value = whFilterTT;
+  }
 
   // Lọc đơn vị giao hàng (ô chọn hiện số đơn từng đơn vị)
   const dvSel = document.getElementById('whDvvc'), whDV = dvSel?.value || '';
