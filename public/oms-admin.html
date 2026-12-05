@@ -532,31 +532,37 @@
       <button onclick="whReload(this)" class="bg-gray-200 px-3 py-1.5 rounded-lg text-sm font-medium">🔄 Tải lại</button>
     </div>
   </div>
-  <!-- Thẻ đếm tab Kho: nút nhỏ + số đỏ góc trên (như Sandbox "Thủ kho tác nghiệp") -->
+  <!-- Thẻ đếm tab Kho: ô gọn số trên / chữ dưới, 4 ô / hàng trên điện thoại (2 hàng), 8 ô / hàng trên máy tính (người dùng yêu cầu 5/12/2026) -->
   <style>
-    .wh-chip{transition:box-shadow .15s}
-    .wh-chip:hover{box-shadow:0 1px 4px rgba(0,0,0,.15)}
-    .wh-chip.wh-on{box-shadow:0 0 0 2px #fff,0 0 0 4px #2563eb}
-    .wh-badge{position:absolute;top:-9px;right:-9px;min-width:20px;height:20px;padding:0 5px;border-radius:9999px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:20px;text-align:center}
-    .wh-badge.wh-zero{background:#9ca3af}
+    .wh-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
+    @media (min-width:768px){.wh-chips{grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}}
+    .wh-chip{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;padding:5px 3px;border-radius:10px;
+      border-top:3px solid var(--c,#94a3b8);background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.06);transition:box-shadow .15s;text-align:center}
+    .wh-chip:hover{box-shadow:0 1px 6px rgba(0,0,0,.15)}
+    .wh-chip.wh-on{box-shadow:0 0 0 2px #2563eb}
+    .wh-chip .wh-badge{font-size:17px;font-weight:700;line-height:1.15;color:var(--c,#334155)}
+    .wh-chip .wh-badge.wh-zero{color:#9ca3af}
+    .wh-chip .wh-l{font-size:11px;line-height:1.2;color:#475569;font-weight:500}
+    .wh-chip .wh-s{font-size:10px;line-height:1.1;color:#64748b}
   </style>
-  <div class="flex flex-wrap gap-x-5 gap-y-4 mb-4 pt-3 pl-1">
-    <button type="button" data-whchip="" onclick="whFilterByTT('')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-sky-100 text-sky-800">Tất cả<span class="wh-badge" id="whStatTotal">0</span></button>
-    <button type="button" data-whchip="tt:Đã chốt" onclick="whFilterByTT('Đã chốt')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-orange-500 text-white">Chờ đóng gói<span class="wh-badge" id="whStatReady">0</span></button>
-    <button type="button" data-whchip="tt:Đang ship" onclick="whFilterByTT('Đang ship')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-lime-200 text-gray-800">Đang ship<span class="wh-badge" id="whStatShipping">0</span></button>
-    <button type="button" data-whchip="quahan" onclick="whFilterSpecial('quahan')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-red-100 text-red-700">⚠ Quá hạn gửi (<span id="whHanGio">24</span>h)<span class="wh-badge" id="whStatQuaHan">0</span></button>
-    <button type="button" data-whchip="vtpduyet" onclick="whFilterSpecial('vtpduyet')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-amber-100 text-amber-800" title="ViettelPost báo 505 Yêu cầu chuyển hoàn (khách từ chối…): Duyệt hoàn hoặc Phát tiếp ngay trên OMS thay vì chờ bưu tá gọi">↩ VTP chờ duyệt hoàn<span class="wh-badge" id="whStatVtpDuyet">0</span></button>
-    <button type="button" data-whchip="doisoat" onclick="whFilterSpecial('doisoat')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-emerald-100 text-emerald-800" title="Đã giao chưa đối soát">💰 Chưa đối soát · <span id="whCodChua">0đ</span><span class="wh-badge" id="whStatDoiSoat">0</span></button>
-    <button type="button" data-whchip="hoan" onclick="whFilterSpecial('hoan')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-purple-100 text-purple-800">📥 Hoàn chưa nhận<span class="wh-badge" id="whStatHoan">0</span></button>
-    <button type="button" data-whchip="chuahd" onclick="whFilterSpecial('chuahd')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-sky-50 text-sky-800 border border-sky-200" title="Đã giao chưa có hoá đơn">🧾 Chưa có HĐ <span id="whHdLoi" class="text-red-600"></span><span class="wh-badge" id="whStatChuaHd">0</span></button>
+  <div class="wh-chips">
+    <button type="button" data-whchip="" onclick="whFilterByTT('')" class="wh-chip" style="--c:#0284c7"><span class="wh-badge" id="whStatTotal">0</span><span class="wh-l">Tất cả</span></button>
+    <button type="button" data-whchip="tt:Đã chốt" onclick="whFilterByTT('Đã chốt')" class="wh-chip" style="--c:#ea580c"><span class="wh-badge" id="whStatReady">0</span><span class="wh-l">Chờ đóng gói</span></button>
+    <button type="button" data-whchip="tt:Đang ship" onclick="whFilterByTT('Đang ship')" class="wh-chip" style="--c:#65a30d"><span class="wh-badge" id="whStatShipping">0</span><span class="wh-l">Đang ship</span></button>
+    <button type="button" data-whchip="quahan" onclick="whFilterSpecial('quahan')" class="wh-chip" style="--c:#dc2626" title="Đơn đã chốt quá số giờ này chưa đăng vận đơn"><span class="wh-badge" id="whStatQuaHan">0</span><span class="wh-l">⚠ Quá hạn <span id="whHanGio">24</span>h</span></button>
+    <button type="button" data-whchip="vtpduyet" onclick="whFilterSpecial('vtpduyet')" class="wh-chip" style="--c:#d97706" title="ViettelPost báo 505 Yêu cầu chuyển hoàn (khách từ chối…): Duyệt hoàn hoặc Phát tiếp ngay trên OMS thay vì chờ bưu tá gọi"><span class="wh-badge" id="whStatVtpDuyet">0</span><span class="wh-l">VTP chờ duyệt</span></button>
+    <button type="button" data-whchip="doisoat" onclick="whFilterSpecial('doisoat')" class="wh-chip" style="--c:#059669" title="Đã giao chưa đối soát COD"><span class="wh-badge" id="whStatDoiSoat">0</span><span class="wh-l">Chưa đối soát</span><span class="wh-s" id="whCodChua">0đ</span></button>
+    <button type="button" data-whchip="hoan" onclick="whFilterSpecial('hoan')" class="wh-chip" style="--c:#9333ea" title="Đơn hoàn chưa nhận hàng về kho"><span class="wh-badge" id="whStatHoan">0</span><span class="wh-l">Hoàn chưa nhận</span></button>
+    <button type="button" data-whchip="chuahd" onclick="whFilterSpecial('chuahd')" class="wh-chip" style="--c:#0369a1" title="Đã giao chưa có hoá đơn"><span class="wh-badge" id="whStatChuaHd">0</span><span class="wh-l">Chưa có HĐ <span id="whHdLoi" class="text-red-600"></span></span></button>
   </div>
-  <div class="bg-white rounded-xl p-3 shadow-sm mb-4 flex flex-wrap items-center gap-2">
-    <span class="text-sm font-medium">📷 Quét mã</span>
-    <div class="inline-flex rounded-lg border overflow-hidden text-sm" title="Đóng gói: đánh dấu đã đóng gói. Nhận hoàn: đơn đang hoàn / đã hoàn → Đã nhận hàng hoàn + cộng lại tồn kho">
+  <div id="whScanBox" class="bg-white rounded-xl p-3 shadow-sm mb-4 flex flex-wrap items-center gap-2 border-2 border-transparent">
+    <span id="whScanTitle" class="text-sm font-medium">📷 Quét mã</span>
+    <div class="inline-flex rounded-lg border overflow-hidden text-sm whitespace-nowrap" style="flex:0 0 auto" title="Đóng gói: đánh dấu đã đóng gói. Nhận hoàn: đơn đang hoàn / đã hoàn → Đã nhận hàng hoàn + cộng lại tồn kho">
       <button type="button" id="whScanModeDong" onclick="whSetScanMode('dong')" class="px-3 py-1.5">📦 Đóng gói</button>
       <button type="button" id="whScanModeHoan" onclick="whSetScanMode('hoan')" class="px-3 py-1.5">📥 Nhận hoàn</button>
     </div>
     <input type="text" id="whScan" class="text-sm flex-1 min-w-[200px]" placeholder="Quét / gõ mã vận đơn, mã đơn hàng hoặc số đơn rồi Enter" onkeydown="if(event.key==='Enter'){event.preventDefault();whScanSubmit();}">
+    <div id="whScanHint" style="flex:1 1 100%" class="hidden text-xs text-purple-800 bg-purple-50 rounded-lg px-2 py-1.5 leading-snug">Quét mã vận đơn trên <b>gói hàng hoàn về kho</b> → đơn thành Hoàn thành công + Đã nhận hoàn + cộng lại tồn kho. <b>Duyệt hoàn VTP</b> (khách từ chối, hàng chưa về) không cần quét: bấm ô "↩ VTP chờ duyệt".</div>
     <span id="whScanMsg" class="text-sm"></span>
     <a href="/oms-kho-hang.html" class="ml-auto bg-teal-600 text-white px-3 py-1.5 rounded text-sm font-medium whitespace-nowrap" title="In tem QR cho thùng hàng, kiểm kê bằng camera điện thoại, xem tồn kho">📦 Tồn kho & kiểm kê</a>
   </div>
@@ -2515,8 +2521,11 @@ function whSetScanMode(m){
   const a=document.getElementById('whScanModeDong'), b=document.getElementById('whScanModeHoan'); if(!a||!b) return;
   a.className='px-3 py-1.5 '+(m==='dong'?on:off); b.className='px-3 py-1.5 '+(m==='hoan'?'bg-purple-600 text-white':off);
   const el=document.getElementById('whScan');
-  el.placeholder = m==='hoan' ? 'Quét mã vận đơn / mã đơn hàng của gói hàng hoàn rồi Enter → Đã nhận hoàn + cộng tồn kho' : 'Quét / gõ mã vận đơn, mã đơn hàng hoặc số đơn rồi Enter';
+  el.placeholder = m==='hoan' ? 'Quét mã vận đơn gói hàng hoàn rồi Enter' : 'Quét / gõ mã vận đơn, mã đơn hàng hoặc số đơn rồi Enter';
   el.classList.toggle('ring-2', m==='hoan'); el.classList.toggle('ring-purple-400', m==='hoan');
+  const box=document.getElementById('whScanBox'); box.classList.toggle('border-purple-400', m==='hoan'); box.classList.toggle('bg-purple-50/40', m==='hoan'); box.classList.toggle('border-transparent', m!=='hoan');
+  document.getElementById('whScanTitle').textContent = m==='hoan' ? '📥 Quét nhận hàng hoàn' : '📷 Quét đóng gói';
+  document.getElementById('whScanHint').classList.toggle('hidden', m!=='hoan');
   document.getElementById('whScanMsg').textContent=''; el.focus();
 }
 document.addEventListener('DOMContentLoaded', ()=>whSetScanMode(whScanMode));
@@ -2800,7 +2809,7 @@ async function loadWhView() {
   const [results, ops] = await Promise.all([Promise.all(promises), fetch(API+'/ops-config').then(r=>r.ok?r.json():null).catch(()=>null)]);
   if (stale('wh', seq)) return;
   if (ops) OPS = ops;
-  document.getElementById('whHanGio').textContent = OPS.han_gui_gio;
+  document.getElementById('whHanGio').textContent = OPS.han_gui_gio || 24;
   whOrders = results.flatMap(d => d.orders || []);
 
   // Filter đăng VC
