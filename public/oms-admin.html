@@ -592,6 +592,7 @@
   <!-- Shipping status filter -->
   <div class="bg-white rounded-xl p-3 shadow-sm mb-4">
     <div class="flex flex-wrap gap-3 items-center mb-2">
+      <div><label class="text-xs text-gray-500 block mb-1">Tìm đơn</label><input type="search" id="whQ" class="text-sm w-56" placeholder="SĐT, tên KH, mã vận đơn / mã đơn" title="Có nội dung tìm thì tìm trong mọi ngày (bỏ qua Từ ngày / Đến ngày). Xoá ô để về danh sách theo ngày." onkeydown="if(event.key==='Enter'){event.preventDefault();whPage=1;loadWhView();}" oninput="if(!this.value){whPage=1;loadWhView();}"></div>
       <div><label class="text-xs text-gray-500 block mb-1">Từ ngày</label><input type="date" id="whTu" class="text-sm"></div>
       <div><label class="text-xs text-gray-500 block mb-1">Đến ngày</label><input type="date" id="whDen" class="text-sm"></div>
       <select id="whDangKy" class="text-sm" onchange="loadWhView()">
@@ -2804,14 +2805,18 @@ async function loadWhView() {
   const whTu = document.getElementById('whTu')?.value || '';
   const whDen = document.getElementById('whDen')?.value || '';
   const whDK = document.getElementById('whDangKy')?.value || '';
+  // Ô tìm: SĐT (≥ 9 số, bỏ dấu cách / +84) → tìm theo 9 số cuối; còn lại tìm nguyên chuỗi. Có tìm thì bỏ lọc ngày.
+  const whQRaw = (document.getElementById('whQ')?.value || '').trim();
+  const whQDigits = whQRaw.replace(/[\s.+()-]/g, '');
+  const whQ = /^\d{9,}$/.test(whQDigits) ? whQDigits.slice(-9) : whQRaw;
 
   // Lấy tất cả đơn từ Đã chốt trở đi
   const statuses = ['Đã chốt','Đang ship','Ship thành công','Hoàn thành công'];
   const seq = loadSeq('wh');
   const promises = statuses.map(tt => {
     const p = cnParam(new URLSearchParams({limit:500, trang_thai:tt}));
-    if(whTu) p.set('tu', whTu);
-    if(whDen) p.set('den', whDen);
+    if (whQ) p.set('q', whQ);
+    else { if(whTu) p.set('tu', whTu); if(whDen) p.set('den', whDen); }
     return fetch(API+'/orders?'+p).then(r=>r.json());
   });
   const [results, ops] = await Promise.all([Promise.all(promises), fetch(API+'/ops-config').then(r=>r.ok?r.json():null).catch(()=>null)]);
