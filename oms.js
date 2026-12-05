@@ -1400,10 +1400,14 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
 
     if (tu) { where.push('ngay_ve >= ?'); params.push(omsDateBoundary(tu)); }
     if (den) { where.push('ngay_ve < ?'); params.push(omsDateBoundary(den, true)); }
-    if (trang_thai) { where.push('trang_thai = ?'); params.push(trang_thai); }
     if (nv) { where.push('nv_marketing = ?'); params.push(nv); }
     if (sale) { where.push('sale_phu_trach = ?'); params.push(sale); }
     if (q) { where.push('(ten_kh LIKE ? OR sdt LIKE ? OR ma_van_don LIKE ? OR ma_don_hang LIKE ?)'); params.push(`%${q}%`,`%${q}%`,`%${q}%`,`%${q}%`); }
+    // Trang Đơn hàng (gộp tab Sale 5/12/2026): lọc SP / nguồn (có chứa), đăng VC, chỉ đơn có hẹn gọi
+    if (req.query.sp) { where.push('san_pham LIKE ?'); params.push(`%${req.query.sp}%`); }
+    if (req.query.nguon) { where.push('nguon_du_lieu LIKE ?'); params.push(`%${req.query.nguon}%`); }
+    if (req.query.dang_ky === 'chua_dang') where.push("(ma_van_don IS NULL OR ma_van_don = '')");
+    else if (req.query.dang_ky === 'da_dang') where.push("ma_van_don IS NOT NULL AND ma_van_don <> ''");
     // Tìm theo SĐT (tab Marketing, như Sandbox: trang gửi kèm không lọc ngày → ra cả đơn cũ).
     // Đủ số (≥ 9) → so sdt_norm (+ 9 số cuối cho đơn chưa có sdt_norm). Một phần số chỉ cho người không bị che SĐT
     // (NV marketing thấy SĐT che giữa: tìm từng phần là dò ra số bị che).
@@ -1413,13 +1417,30 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       else if (user.role !== 'marketing') { where.push('sdt LIKE ?'); params.push(`%${sdtQ}%`); }
       else where.push('1=0');
     }
-
+    // Số đơn theo trạng thái (ô đếm trên trang): cùng bộ lọc, trừ lọc trạng thái / hẹn gọi
+    let counts = null;
+    const now = utcStr();
+    if (req.query.counts) {
+      const cr = await db(`SELECT trang_thai, COUNT(*) AS n, SUM(hen_goi_lai IS NOT NULL) AS hen,
+        SUM(hen_goi_lai IS NOT NULL AND hen_goi_lai <= ?) AS hen_toi
+        FROM oms_orders WHERE ${where.join(' AND ')} GROUP BY trang_thai`, [now, ...params]);
+      counts = { byTT: {}, hen: 0, henToi: 0, tong: 0 };
+      for (const c of cr) {
+        counts.byTT[c.trang_thai] = Number(c.n); counts.tong += Number(c.n);
+        counts.hen += Number(c.hen) || 0; counts.henToi += Number(c.hen_toi) || 0;
+      }
+    }
+    if (trang_thai) { where.push('trang_thai = ?'); params.push(trang_thai); }
+    if (req.query.hen === '1') where.push('hen_goi_lai IS NOT NULL');
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     const countRows = await db(`SELECT COUNT(*) as total FROM oms_orders WHERE ${where.join(' AND ')}`, params);
     const rows = await db(
-      `SELECT * FROM oms_orders WHERE ${where.join(' AND ')} ORDER BY ngay_ve DESC LIMIT ? OFFSET ?`,
-      [...params, parseInt(limit), offset]
+      `SELECT * FROM oms_orders WHERE ${where.join(' AND ')} ORDER BY `
+        // uu_tien_hen: đơn tới giờ hẹn gọi lên đầu (hẹn sớm trước), còn lại mới nhất trước
+        + (req.query.uu_tien_hen ? '(hen_goi_lai IS NOT NULL AND hen_goi_lai <= ?) DESC, CASE WHEN hen_goi_lai <= ? THEN hen_goi_lai END ASC, ' : '')
+        + 'ngay_ve DESC LIMIT ? OFFSET ?',
+      [...params, ...(req.query.uu_tien_hen ? [now, now] : []), parseInt(limit), offset]
     );
 
     // Trùng số / khách cũ: đếm đơn khác cùng SĐT (mọi chi nhánh), khách cũ = có đơn khác đã chốt trở đi
@@ -1442,7 +1463,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       }
     } catch (e) { console.error('[OMS] Đếm trùng số lỗi:', e.message); }
 
-    res.json({ orders: rows, total: countRows[0].total, page: parseInt(page), limit: parseInt(limit) });
+    res.json({ orders: rows, total: countRows[0].total, page: parseInt(page), limit: parseInt(limit), ...(counts ? { counts } : {}) });
   }));
 
   // ===================== THÊM ĐƠN THỦ CÔNG =====================

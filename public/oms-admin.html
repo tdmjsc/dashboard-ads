@@ -286,7 +286,6 @@
   <nav id="tabNav">
     <button class="tab-btn active" data-tab="overview"></button>
     <button class="tab-btn" data-tab="orders"></button>
-    <button class="tab-btn" data-tab="sale"></button>
     <button class="tab-btn" data-tab="marketing"></button>
     <button class="tab-btn" data-tab="warehouse"></button>
     <button class="tab-btn" data-tab="users"></button>
@@ -372,35 +371,53 @@
 <!-- TAB 2: ĐƠN HÀNG (Admin full) -->
 <!-- ============================================================ -->
 <div id="tab-orders" class="tab-content p-4 max-w-7xl mx-auto hidden">
+  <!-- Gộp tab Đơn hàng + Sale (5/12/2026): 1 bộ lọc, ô đếm theo trạng thái, xem dạng Bảng hoặc Thẻ (gọi điện) -->
   <div class="bg-white rounded-xl p-4 shadow-sm mb-4">
     <div class="flex flex-wrap gap-3 items-end">
-      <div><label class="text-xs text-gray-500 block mb-1">Tìm kiếm</label><input type="text" id="fSearch" placeholder="Tên, SĐT, mã vận đơn..." class="text-sm w-48"></div>
+      <div class="flex-1 min-w-[160px]"><label class="text-xs text-gray-500 block mb-1">Tìm kiếm</label><input type="text" id="fSearch" placeholder="Tên, SĐT, mã vận đơn..." class="text-sm w-full" onkeyup="if(event.key==='Enter')loadOrders()"></div>
       <div><label class="text-xs text-gray-500 block mb-1">Trạng thái</label>
-        <select id="fStatus" class="text-sm"><option value="">Tất cả</option>
+        <select id="fStatus" class="text-sm" onchange="loadOrders()"><option value="">Tất cả</option>
         <option>Đơn mới</option><option>Đã chốt</option><option>Đang ship</option>
         <option>Ship thành công</option><option>Hoàn thành công</option><option>Không mua</option>
         <option>KNM lần 1</option><option>KNM lần 2</option><option>KNM lần 3</option>
         <option>KNM lần 4</option><option>KNM lần 5</option><option>KNM lần 6</option></select></div>
+      <div id="saleFilterWrap"><label class="text-xs text-gray-500 block mb-1">Sale</label>
+        <select id="saleFilter" class="text-sm" onchange="loadOrders()"><option value="">Tất cả Sale</option></select></div>
       <div><label class="text-xs text-gray-500 block mb-1">Đăng VC</label>
-        <select id="fDangKy" class="text-sm"><option value="">Tất cả</option>
+        <select id="fDangKy" class="text-sm" onchange="loadOrders()"><option value="">Tất cả</option>
         <option value="chua_dang">Chưa đăng</option><option value="da_dang">Đã đăng</option></select></div>
+    </div>
+    <div class="flex flex-wrap gap-3 items-end mt-2">
       <div><label class="text-xs text-gray-500 block mb-1">Từ</label><input type="date" id="fTu" class="text-sm"></div>
       <div><label class="text-xs text-gray-500 block mb-1">Đến</label><input type="date" id="fDen" class="text-sm"></div>
-      <button onclick="loadOrders()" class="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">🔍 Lọc</button>
-      <button onclick="openAddOrder()" class="bg-green-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">+ Thêm đơn</button>
+      <div class="f-combo"><label class="text-xs text-gray-500 block mb-1">Sản phẩm</label>
+        <div class="ss-wrap"><input type="search" id="saleSp" data-combo="saleSpList" autocomplete="off" class="text-sm w-full" placeholder="🔍 Gõ tên sản phẩm" oninput="saleFilterInput()"><div class="ss-dropdown"></div></div></div>
+      <div class="f-combo"><label class="text-xs text-gray-500 block mb-1">Nguồn dữ liệu</label>
+        <div class="ss-wrap"><input type="search" id="saleNguon" data-combo="saleNguonList" autocomplete="off" class="text-sm w-full" placeholder="🔍 Gõ tên nguồn" oninput="saleFilterInput()"><div class="ss-dropdown"></div></div></div>
+      <button onclick="loadOrders()" class="f-btn bg-blue-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">🔍 Lọc</button>
     </div>
   </div>
-  <div class="flex gap-2 mb-3 flex-wrap">
-    <button onclick="bulkAssign()" class="bg-purple-600 text-white px-3 py-1 rounded text-sm">👤 Phân Sale</button>
-    <button onclick="autoAssign()" class="bg-indigo-600 text-white px-3 py-1 rounded text-sm">🔄 Tự động chia đều</button>
-    <button onclick="bulkPushGHTK()" class="bg-orange-500 text-white px-3 py-1 rounded text-sm">🚚 Đẩy GHTK</button>
-    <button onclick="bulkPushVTP()" class="bg-red-500 text-white px-3 py-1 rounded text-sm">🚚 Đẩy VTP</button>
-    <button onclick="openGiaoTC(getSelectedIds())" class="bg-indigo-600 text-white px-3 py-1 rounded text-sm">🛵 Giao thủ công</button>
-    <button onclick="openBulkEdit(getSelectedIds())" class="bg-amber-600 text-white px-3 py-1 rounded text-sm">✏️ Sửa hàng loạt</button>
-    <button onclick="syncShipping()" class="bg-teal-600 text-white px-3 py-1 rounded text-sm">🔄 Đồng bộ VC</button>
-    <span id="selectedCount" class="text-sm text-gray-500 leading-8"></span>
+  <!-- Ô đếm theo trạng thái (bấm để lọc) -->
+  <div id="saleStatsGrid" class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-2 mb-4"></div>
+  <!-- Thanh công cụ -->
+  <div class="flex gap-2 mb-3 flex-wrap items-center">
+    <div class="inline-flex rounded-lg border overflow-hidden text-sm">
+      <button id="viewBang" onclick="setOrdersView('bang')" class="px-3 py-1.5">☰ Bảng</button>
+      <button id="viewThe" onclick="setOrdersView('the')" class="px-3 py-1.5 border-l">▦ Thẻ</button>
+    </div>
+    <button onclick="saleSelectAll()" class="bg-gray-200 px-3 py-1.5 rounded text-sm font-medium">☑️ Chọn tất cả</button>
+    <button onclick="openAddOrder()" class="bg-green-600 text-white px-3 py-1.5 rounded text-sm font-medium">+ Thêm đơn</button>
+    <button onclick="openTransferSale()" class="bg-purple-600 text-white px-3 py-1.5 rounded text-sm font-medium">👤 Chuyển Sale</button>
+    <span class="admin-only-ord contents">
+      <button onclick="autoAssign()" class="bg-indigo-600 text-white px-3 py-1.5 rounded text-sm font-medium" title="Đơn đã chọn, hoặc mọi đơn mới chưa có sale">🔄 Chia đều Sale</button>
+      <button onclick="openBulkEdit(getSelectedIds())" class="bg-amber-600 text-white px-3 py-1.5 rounded text-sm font-medium">✏️ Sửa hàng loạt</button>
+      <button onclick="saleBulkDelete()" class="bg-red-500 text-white px-3 py-1.5 rounded text-sm font-medium">🗑️ Xóa đơn</button>
+    </span>
+    <button onclick="saleReload(this)" class="bg-gray-200 px-3 py-1.5 rounded text-sm font-medium">🔄 Tải lại</button>
+    <span id="saleSelectedInfo" class="text-sm text-gray-500 ml-1"></span>
   </div>
-  <div class="bg-white rounded-xl shadow-sm overflow-x-auto">
+  <!-- Dạng bảng -->
+  <div id="ordersBang" class="bg-white rounded-xl shadow-sm overflow-x-auto">
     <table class="w-full text-sm">
       <thead><tr class="bg-gray-50 text-gray-600">
         <th class="p-2 w-8"><input type="checkbox" id="chkAll" onchange="toggleAll()"></th>
@@ -412,65 +429,15 @@
       <tbody id="orderTable"></tbody>
     </table>
   </div>
+  <!-- Dạng thẻ (gọi điện, hợp điện thoại) -->
+  <div id="saleOrderList" class="space-y-3 hidden"></div>
   <div class="flex flex-wrap justify-center items-center gap-2 mt-4 text-sm">
-    <span class="text-gray-500">Hiện</span>
+    <span id="ordersTotal" class="text-gray-500"></span>
+    <span class="text-gray-500">· Hiện</span>
     <select id="ordersPageSize" class="text-sm" onchange="setPageSize('orders', this.value)"></select>
     <span class="text-gray-500">đơn / trang</span>
   </div>
   <div id="pagination" class="flex flex-wrap justify-center gap-2 mt-2"></div>
-</div>
-
-<!-- ============================================================ -->
-<!-- TAB 3: SALE VIEW (Admin xem góc nhìn Sale) -->
-<!-- ============================================================ -->
-<div id="tab-sale" class="tab-content p-4 max-w-5xl mx-auto hidden">
-  <div class="flex items-center justify-between mb-4">
-    <div class="flex items-center gap-2">
-      <div class="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-bold text-sm">S</div>
-      <h2 class="text-lg font-semibold text-gray-800">Góc nhìn Sale — Trực đơn</h2>
-    </div>
-    <div class="flex gap-2">
-      <button onclick="autoAssignFromSale()" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium">🔄 Chia đều Sale</button>
-      <button onclick="saleReload(this)" class="bg-gray-200 px-3 py-1.5 rounded-lg text-sm font-medium">🔄 Tải lại</button>
-    </div>
-  </div>
-  <!-- Chọn Sale -->
-  <div class="bg-white rounded-xl p-4 shadow-sm mb-4">
-    <div class="flex flex-wrap gap-3 items-center">
-      <div><label class="text-xs text-gray-500 block mb-1">Xem theo Sale</label>
-        <select id="saleFilter" class="text-sm" onchange="loadSaleView()">
-          <option value="">Tất cả Sale</option>
-        </select>
-      </div>
-      <input type="text" id="saleSearch" placeholder="🔍 Tìm tên, SĐT..." class="text-sm flex-1 min-w-[120px]" onkeyup="if(event.key==='Enter')loadSaleView()">
-      <select id="saleStatusFilter" class="text-sm" onchange="loadSaleView()">
-        <option value="">Tất cả TT</option><option value="Đơn mới">Đơn mới</option>
-        <option value="Đã chốt">Đã chốt</option><option value="Không mua">Không mua</option>
-        <option value="KNM lần 1">KNM lần 1</option><option value="KNM lần 2">KNM lần 2</option>
-        <option value="KNM lần 3">KNM lần 3</option><option value="KNM lần 4">KNM lần 4</option>
-        <option value="KNM lần 5">KNM lần 5</option><option value="KNM lần 6">KNM lần 6</option>
-      </select>
-    </div>
-    <div class="flex flex-wrap gap-3 items-center mt-2">
-      <div><label class="text-xs text-gray-500 block mb-1">Từ ngày</label><input type="date" id="saleTu" class="text-sm"></div>
-      <div><label class="text-xs text-gray-500 block mb-1">Đến ngày</label><input type="date" id="saleDen" class="text-sm"></div>
-      <div class="f-combo"><label class="text-xs text-gray-500 block mb-1">Sản phẩm</label>
-        <div class="ss-wrap"><input type="search" id="saleSp" data-combo="saleSpList" autocomplete="off" class="text-sm w-full" placeholder="🔍 Gõ tên sản phẩm" oninput="saleFilterInput()"><div class="ss-dropdown"></div></div></div>
-      <div class="f-combo"><label class="text-xs text-gray-500 block mb-1">Nguồn dữ liệu</label>
-        <div class="ss-wrap"><input type="search" id="saleNguon" data-combo="saleNguonList" autocomplete="off" class="text-sm w-full" placeholder="🔍 Gõ tên nguồn" oninput="saleFilterInput()"><div class="ss-dropdown"></div></div></div>
-      <button onclick="loadSaleView()" class="f-btn bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Lọc</button>
-    </div>
-  </div>
-  <!-- Stats -->
-  <div id="saleStatsGrid" class="grid grid-cols-3 md:grid-cols-5 gap-2 mb-4"></div>
-  <!-- Bulk actions -->
-  <div class="flex gap-2 mb-3 flex-wrap items-center">
-    <button onclick="saleSelectAll()" class="bg-gray-200 px-3 py-1.5 rounded text-sm font-medium">☑️ Chọn tất cả</button>
-    <button onclick="openTransferSale()" class="bg-purple-600 text-white px-3 py-1.5 rounded text-sm font-medium">🔄 Chuyển Sale</button>
-    <span id="saleBulkAdmin"></span>
-    <span id="saleSelectedInfo" class="text-sm text-gray-500 ml-2"></span>
-  </div>
-  <div id="saleOrderList" class="space-y-3"></div>
 </div>
 
 <!-- ============================================================ -->
@@ -1289,7 +1256,6 @@ function onCnFilterChange(){
   const tab = currentTab;
   // Tab Đơn hàng không tự tải lại khi mở → đổi chi nhánh ở tab khác cũng phải tải lại danh sách đơn
   if (NAV_ALLOWED.includes('orders')) loadOrders();
-  if (tab === 'sale') loadSaleView();
   if (tab === 'marketing') loadMktView();
   if (tab === 'warehouse') loadWhView();
 }
@@ -1443,8 +1409,8 @@ function onLoggedIn() {
   // ---- PHÂN QUYỀN TAB theo role ----
   const role = currentUser?.role || 'admin';
   const tabPerms = {
-    admin: ['overview','orders','sale','warehouse','marketing','users','products','links','config'],
-    sale: ['sale','overview'],
+    admin: ['overview','orders','warehouse','marketing','users','products','links','config'],
+    sale: ['orders','overview'],
     marketing: ['overview','marketing','links'],
     warehouse: ['warehouse'],
   };
@@ -1453,7 +1419,7 @@ function onLoggedIn() {
   const firstTab = allowed[0];
   goTab(firstTab, false);
   const firstLoad = () => {
-    if(firstTab==='sale') loadSaleView();
+    if(firstTab==='orders') loadOrders();
     if(firstTab==='marketing') loadMktView();
     if(firstTab==='warehouse') loadWhView();
   };
@@ -1488,10 +1454,10 @@ const NAV_ICO = {
   config: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   more: '<circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/>',
 };
-const NAV_NAME = { overview:'Tổng quan', orders:'Đơn hàng', sale:'Sale', marketing:'Marketing', warehouse:'Kho',
+const NAV_NAME = { overview:'Tổng quan', orders:'Đơn hàng', marketing:'Marketing', warehouse:'Kho',
   users:'Tài khoản', products:'Sản phẩm', links:'Đăng ký link', config:'Cấu hình' };
 const NAV_SHORT = { links:'Link' };
-const PAGE_TITLE = { sale:'Sale — Trực đơn', warehouse:'Kho — Đóng gói & Vận chuyển', marketing:'Marketing', links:'Đăng ký link Landing Page' };
+const PAGE_TITLE = { orders:'Đơn hàng — Trực đơn', warehouse:'Kho — Đóng gói & Vận chuyển', marketing:'Marketing', links:'Đăng ký link Landing Page' };
 const navIco = k => `<svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${NAV_ICO[k]||''}</svg>`;
 let NAV_ALLOWED = Object.keys(NAV_NAME);
 let currentTab = 'overview';
@@ -1527,7 +1493,7 @@ function goTab(tab, load = true){
   window.scrollTo({ top: 0 });
   if (!load) return;
   // Tải dữ liệu khi mở tab
-  if (tab === 'sale') loadSaleView();
+  if (tab === 'orders') loadOrders(currentPage);
   if (tab === 'marketing') loadMktView();
   if (tab === 'warehouse') loadWhView();
   if (tab === 'products') loadProducts();
@@ -1595,146 +1561,125 @@ async function loadStats() {
 }
 
 // ========== TAB 2: ĐƠN HÀNG (Admin full) ==========
+// ========== TAB ĐƠN HÀNG (gộp tab Sale 5/12/2026) ==========
+// Một bộ lọc + ô đếm theo trạng thái; xem dạng Bảng (máy tính) hoặc Thẻ (gọi điện, điện thoại).
+// Máy chủ lọc / đếm / phân trang (sale chỉ nhận đơn của mình), đơn tới giờ hẹn gọi lên đầu.
+let saleHenOnly = false, saleFilterTimer = null;
+function saleFilterInput() { clearTimeout(saleFilterTimer); saleFilterTimer = setTimeout(() => loadOrders(), 400); }
+const ordersView = () => { const v = lsGet('omsOrdersView'); return v === 'bang' || v === 'the' ? v : (innerWidth < 1024 ? 'the' : 'bang'); };
+function setOrdersView(v) { lsSet('omsOrdersView', v); renderOrders(); }
+const isAdminU = () => currentUser?.role === 'admin';
+const ORD_STATS = [
+  {key:'Đơn mới', label:'Chưa gọi', icon:'📞', c:'#3a9e9e'},
+  {key:'Đã chốt', label:'Chốt OK', icon:'✅', c:'#10b981'},
+  {key:'Đang ship', label:'Đang ship', icon:'🚚', c:'#6366f1'},
+  {key:'Ship thành công', label:'Ship TC', icon:'🎉', c:'#059669'},
+  {key:'Hoàn thành công', label:'Hoàn', icon:'↩️', c:'#a855f7'},
+  {key:'Không mua', label:'Không mua', icon:'❌', c:'#94a3b8'},
+  {key:'KNM lần 1', label:'KNM L1', icon:'📵', c:'#f97316'},
+  {key:'KNM lần 2', label:'KNM L2', icon:'📵', c:'#f97316'},
+  {key:'KNM lần 3', label:'KNM L3', icon:'📵', c:'#eab308'},
+  {key:'KNM lần 4', label:'KNM L4', icon:'📵', c:'#eab308'},
+  {key:'KNM lần 5', label:'KNM L5', icon:'📵', c:'#ef4444'},
+  {key:'KNM lần 6', label:'KNM L6', icon:'📵', c:'#ef4444'},
+];
+function setOrdStatus(tt){ saleHenOnly = false; document.getElementById('fStatus').value = tt; loadOrders(); }
 async function loadOrders(page) {
   currentPage = page||1;
-  const params = cnParam(new URLSearchParams({page:currentPage,limit:pageSizeOf('orders')}));
-  const q=document.getElementById('fSearch').value, tt=document.getElementById('fStatus').value;
-  const tu=document.getElementById('fTu').value, den=document.getElementById('fDen').value;
-  const dk=document.getElementById('fDangKy')?.value||'';
-  if(q)params.set('q',q); if(tt)params.set('trang_thai',tt); if(tu)params.set('tu',tu); if(den)params.set('den',den);
-  if(dk)params.set('dang_ky',dk);
+  const params = cnParam(new URLSearchParams({page:currentPage, limit:pageSizeOf('orders'), counts:1, uu_tien_hen:1}));
+  const val = id => document.getElementById(id)?.value || '';
+  const set = (k, v) => { if (v) params.set(k, v); };
+  set('q', val('fSearch')); set('trang_thai', val('fStatus')); set('tu', val('fTu')); set('den', val('fDen'));
+  set('dang_ky', val('fDangKy')); set('sale', val('saleFilter')); set('sp', val('saleSp').trim()); set('nguon', val('saleNguon').trim());
+  if (saleHenOnly) params.set('hen', '1');
   const seq = loadSeq('orders');
-  const r = await fetch(API+'/orders?'+params); const d = await r.json();
+  let d = {};
+  try { d = await (await fetch(API+'/orders?'+params)).json(); } catch(e) {}
   if (stale('orders', seq)) return;
-  allOrders = d.orders||[];
-
-  // Client-side filter đăng VC (backup nếu backend chưa hỗ trợ)
-  let displayOrders = allOrders;
-  if(dk === 'chua_dang') displayOrders = allOrders.filter(o => !o.ma_van_don);
-  else if(dk === 'da_dang') displayOrders = allOrders.filter(o => !!o.ma_van_don);
-
-  document.getElementById('orderTable').innerHTML = displayOrders.map(o=>`
+  allOrders = saleOrders = d.orders || [];
+  ordersTotal = d.total || 0;
+  ordersCounts = d.counts || null;
+  // Gợi ý ô SP / nguồn: SP OMS + giá trị trong trang đang xem
+  fillDatalist('saleSpList', [...allOrders, ...(typeof allProducts!=='undefined'&&Array.isArray(allProducts)?allProducts:[]).map(p => ({san_pham: p.ten_sp}))], 'san_pham');
+  fillDatalist('saleNguonList', allOrders, 'nguon_du_lieu');
+  renderOrders();
+}
+let ordersTotal = 0, ordersCounts = null;
+function renderOrders() {
+  const tt = document.getElementById('fStatus').value, view = ordersView();
+  document.getElementById('viewBang').className = 'px-3 py-1.5 ' + (view==='bang' ? 'bg-blue-600 text-white' : 'bg-white');
+  document.getElementById('viewThe').className = 'px-3 py-1.5 border-l ' + (view==='the' ? 'bg-blue-600 text-white' : 'bg-white');
+  document.querySelectorAll('.admin-only-ord').forEach(el => el.classList.toggle('hidden', !isAdminU()));
+  document.getElementById('saleFilterWrap').classList.toggle('hidden', currentUser?.role === 'sale');
+  // Ô đếm
+  const c = ordersCounts || { byTT:{}, hen:0, henToi:0, tong:0 };
+  const chip = (on, color, num, label, click) => `<div class="bg-white rounded-xl p-3 shadow-sm text-center cursor-pointer hover:shadow-md ${on?'ring-2 ring-blue-500':''}" style="border-top:3px solid ${color}" onclick="${click}">
+      <div class="text-xl font-bold">${num}</div><div class="text-[10px] text-gray-500 leading-tight">${label}</div></div>`;
+  document.getElementById('saleStatsGrid').innerHTML =
+    chip(!tt && !saleHenOnly, '#64748b', c.tong, '📋 Tất cả', "setOrdStatus('')") +
+    chip(saleHenOnly, '#f59e0b', c.hen + (c.henToi ? ` <span class="text-xs text-red-600">(${c.henToi} tới giờ)</span>` : ''), '⏰ Hẹn gọi lại', 'saleHenOnly=!saleHenOnly;loadOrders()') +
+    ORD_STATS.filter(s => (c.byTT[s.key]||0) || tt === s.key || !s.key.startsWith('KNM'))
+      .map(s => chip(tt === s.key, s.c, c.byTT[s.key]||0, s.icon+' '+s.label, `setOrdStatus('${s.key}')`)).join('');
+  const tp = Math.ceil(ordersTotal/pageSizeOf('orders'));
+  document.getElementById('ordersTotal').textContent = ordersTotal + ' đơn';
+  document.getElementById('pagination').innerHTML = pagerHtml(currentPage, tp, 'loadOrders');
+  document.getElementById('ordersBang').classList.toggle('hidden', view !== 'bang');
+  document.getElementById('saleOrderList').classList.toggle('hidden', view !== 'the');
+  document.getElementById('chkAll').checked = false;
+  updateSaleSelected();
+  if (view === 'bang') {
+    document.getElementById('saleOrderList').innerHTML = '';
+    document.getElementById('orderTable').innerHTML = allOrders.map(o=>`
     <tr class="border-t hover:bg-gray-50">
-      <td class="p-2 text-center"><input type="checkbox" class="chkOrder" value="${o.id}"></td>
+      <td class="p-2 text-center"><input type="checkbox" class="chkOrder" value="${o.id}" onchange="updateSaleSelected()"></td>
       <td class="p-2 font-mono text-xs">${o.id}<div>${cnTag(o)}</div></td><td class="p-2 text-xs">${fmtDate(o.ngay_ve)}</td>
-      <td class="p-2 font-medium">${esc(o.ten_kh)}</td><td class="p-2">${esc(o.sdt)}</td>
+      <td class="p-2 font-medium">${esc(o.ten_kh)}${opsBadges(o)}</td><td class="p-2 whitespace-nowrap"><a href="tel:${esc(o.sdt||'')}" class="text-blue-700">${esc(o.sdt)}</a></td>
       <td class="p-2 text-xs max-w-[180px] truncate" title="${esc(o.dia_chi_full)}">${esc(o.dia_chi_full||'')}</td>
       <td class="p-2 text-xs">${esc(o.san_pham||'')}</td><td class="p-2 text-right font-medium">${fmt(o.tong_tien)}</td>
       <td class="p-2 text-xs">${esc(o.nv_marketing||'')}</td><td class="p-2 text-xs">${esc(o.sale_phu_trach||'')}</td>
       <td class="p-2 text-center">${badgeTT(o.trang_thai)}</td><td class="p-2 text-xs font-mono">${esc(o.ma_van_don||'')}</td>
-      <td class="p-2 text-center"><button onclick="openEditOrder(${o.id})" class="text-blue-600 text-xs hover:underline">Sửa</button> <button onclick="deleteOrder(${o.id})" class="text-red-500 text-xs hover:underline">Xóa</button></td>
-    </tr>`).join('')||'<tr><td colspan="13" class="p-6 text-center text-gray-400">Chưa có đơn</td></tr>';
-
-  const tp=Math.ceil((d.total||0)/(d.limit||pageSizeOf('orders')));
-  document.getElementById('pagination').innerHTML = pagerHtml(currentPage, tp, 'loadOrders');
+      <td class="p-2 text-center whitespace-nowrap"><div class="inline-flex gap-1 items-center">
+        <div class="relative">${saleMenuBtn(o, 'px-2 py-1 text-xs')}</div>
+        <button onclick="openHistory(${o.id})" class="bg-gray-100 px-2 py-1 rounded text-xs" title="Lịch sử tác nghiệp + đơn cùng SĐT">🕘</button>
+        ${isAdminU()?`<button onclick="openEditOrder(${o.id})" class="text-blue-600 text-xs hover:underline">Sửa</button>`:''}
+      </div></td>
+    </tr>`).join('')||'<tr><td colspan="13" class="p-6 text-center text-gray-400">Không có đơn nào</td></tr>';
+    return;
+  }
+  document.getElementById('orderTable').innerHTML = '';
+  if(!allOrders.length){ document.getElementById('saleOrderList').innerHTML='<div class="text-center text-gray-400 py-8">Không có đơn nào</div>'; return; }
+  document.getElementById('saleOrderList').innerHTML = allOrders.map(saleCardHtml).join('');
 }
-function toggleAll(){ const c=document.getElementById('chkAll').checked; document.querySelectorAll('.chkOrder').forEach(cb=>cb.checked=c); }
-function getSelectedIds(){ return [...document.querySelectorAll('.chkOrder:checked')].map(cb=>parseInt(cb.value)); }
-
-// ========== TAB 3: SALE VIEW ==========
-let saleHenOnly = false, saleFilterTimer = null;
-function saleFilterInput() { clearTimeout(saleFilterTimer); saleFilterTimer = setTimeout(loadSaleView, 400); }
-async function loadSaleView() {
-  const sale = document.getElementById('saleFilter').value;
-  const q = document.getElementById('saleSearch').value;
-  const tt = document.getElementById('saleStatusFilter').value;
-  const saleTu = document.getElementById('saleTu').value;
-  const saleDen = document.getElementById('saleDen').value;
-
-  // 1) Fetch ALL orders (không filter trạng thái) để đếm stats
-  const seq = loadSeq('sale');
-  const allParams = cnParam(new URLSearchParams({limit:1000}));
-  if(sale) allParams.set('sale', sale);
-  if(q) allParams.set('q', q);
-  if(saleTu) allParams.set('tu', saleTu);
-  if(saleDen) allParams.set('den', saleDen);
-  let allForStats = [];
-  try {
-    const rAll = await fetch(API+'/orders?'+allParams);
-    const dAll = await rAll.json();
-    allForStats = dAll.orders || [];
-  } catch(e) {}
-
-  // 2) Fetch đơn theo filter trạng thái để hiển thị
-  const params = cnParam(new URLSearchParams({limit:500}));
-  if(sale) params.set('sale', sale);
-  if(q) params.set('q', q);
-  if(tt) params.set('trang_thai', tt);
-  if(saleTu) params.set('tu', saleTu);
-  if(saleDen) params.set('den', saleDen);
-  try {
-    const r = await fetch(API+'/orders?'+params);
-    const d = await r.json();
-    if (stale('sale', seq)) return;
-    saleOrders = d.orders || [];
-  } catch(e) { if (stale('sale', seq)) return; saleOrders = []; }
-  // Đơn tới giờ hẹn gọi lên đầu (giờ hẹn sớm trước), rồi các đơn còn lại theo thứ tự cũ
-  const henDue = o => o.hen_goi_lai && new Date(o.hen_goi_lai) <= new Date();
-  saleOrders = saleOrders.map((o,i)=>({o,i})).sort((a,b)=>(henDue(b.o)-henDue(a.o)) || (henDue(a.o)&&henDue(b.o) ? new Date(a.o.hen_goi_lai)-new Date(b.o.hen_goi_lai) : a.i-b.i)).map(x=>x.o);
-  if (saleHenOnly) saleOrders = saleOrders.filter(o => o.hen_goi_lai);
-
-  // Stats — đếm trên TẤT CẢ đơn
-  const statDefs = [
-    {key:'Đơn mới', label:'Chưa gọi', icon:'📞', color:'blue'},
-    {key:'Đã chốt', label:'Chốt OK', icon:'✅', color:'green'},
-    {key:'Không mua', label:'Không mua', icon:'❌', color:'gray'},
-    {key:'KNM lần 1', label:'KNM L1', icon:'📵', color:'orange'},
-    {key:'KNM lần 2', label:'KNM L2', icon:'📵', color:'orange'},
-    {key:'KNM lần 3', label:'KNM L3', icon:'📵', color:'yellow'},
-    {key:'KNM lần 4', label:'KNM L4', icon:'📵', color:'yellow'},
-    {key:'KNM lần 5', label:'KNM L5', icon:'📵', color:'red'},
-    {key:'KNM lần 6', label:'KNM L6', icon:'📵', color:'red'},
-  ];
-  // Lọc SP / nguồn (ô gõ) trên đơn đã tải: áp cho cả số đếm và danh sách
-  fillDatalist('saleSpList', allForStats, 'san_pham');
-  fillDatalist('saleNguonList', allForStats, 'nguon_du_lieu');
-  const saleSpQ = document.getElementById('saleSp')?.value || '', saleNguonQ = document.getElementById('saleNguon')?.value || '';
-  const spNguonOk = o => textMatch(o.san_pham, saleSpQ) && textMatch(o.nguon_du_lieu, saleNguonQ);
-  allForStats = allForStats.filter(spNguonOk);
-  saleOrders = saleOrders.filter(spNguonOk);
-  const allCounts = {};
-  allForStats.forEach(o => { allCounts[o.trang_thai] = (allCounts[o.trang_thai]||0)+1; });
-
-  const henCount = allForStats.filter(o => o.hen_goi_lai).length;
-  const henDueCount = allForStats.filter(o => o.hen_goi_lai && new Date(o.hen_goi_lai) <= new Date()).length;
-  document.getElementById('saleStatsGrid').innerHTML = `<div class="bg-white rounded-xl p-3 shadow-sm text-center cursor-pointer hover:shadow-md ${saleHenOnly?'ring-2 ring-amber-500':''}" style="border-top:3px solid #f59e0b" onclick="saleHenOnly=!saleHenOnly;loadSaleView()">
-      <div class="text-xl font-bold">${henCount}${henDueCount?` <span class="text-xs text-red-600">(${henDueCount} tới giờ)</span>`:''}</div>
-      <div class="text-[10px] text-gray-500 leading-tight">⏰ Hẹn gọi lại</div></div>` + statDefs.map(s => {
-    const cnt = allCounts[s.key]||0;
-    const isActive = tt === s.key;
-    const ring = isActive ? 'ring-2 ring-blue-500' : '';
-    const TOP = {blue:'#3a9e9e',green:'#10b981',gray:'#94a3b8',orange:'#f97316',yellow:'#eab308',red:'#ef4444'};
-    return `<div class="bg-white rounded-xl p-3 shadow-sm text-center cursor-pointer hover:shadow-md ${ring}" style="border-top:3px solid ${TOP[s.color]||'#cbd5e1'}"
-      onclick="document.getElementById('saleStatusFilter').value='${s.key}';loadSaleView()">
-      <div class="text-xl font-bold">${cnt}</div>
-      <div class="text-[10px] text-gray-500 leading-tight">${s.icon} ${s.label}</div>
+// Nút "Cập nhật ▾" + menu (dùng chung bảng và thẻ; menu phải nằm ngay sau nút: toggleSaleMenu lấy toạ độ nút)
+function saleMenuBtn(o, cls) {
+  const item = (fn, cl, label) => `<div onclick="${fn}" class="px-3 py-2 text-sm cursor-pointer text-left ${cl}">${label}</div>`;
+  const knm = [1,2,3,4,5,6].map(i => item(`saleUpdateStatus(${o.id},'KNM lần ${i}')`, 'hover:bg-orange-50', '📵 KNM lần '+i)).join('');
+  const truocGiao = ['Đơn mới','Đã chốt','Không mua'].includes(o.trang_thai) || String(o.trang_thai||'').startsWith('KNM');
+  return `<button onclick="toggleSaleMenu(${o.id})" class="bg-emerald-600 text-white rounded font-medium ${cls||'px-3 py-1.5 text-sm'}">Cập nhật ▾</button>
+    <div id="saleMenu-${o.id}" class="hidden absolute right-0 bottom-full mb-1 bg-white border rounded-lg shadow-xl z-50 w-48 py-1" style="max-height:300px;overflow-y:auto">
+      ${truocGiao ? `${item(`openChotDon(${o.id});closeSaleMenu(${o.id})`, 'hover:bg-green-50 text-green-700 font-medium', '✅ Chốt thành công')}
+      ${item(`openHen(${o.id});closeSaleMenu(${o.id})`, 'hover:bg-amber-50 text-amber-700', '⏰ Hẹn gọi lại')}
+      ${item(`saleUpdateStatus(${o.id},'Không mua')`, 'hover:bg-red-50 text-red-600', '❌ Không mua')}
+      <hr class="my-1">${knm}
+      ${o.trang_thai!=='Đơn mới'?`<hr class="my-1">${item(`saleUpdateStatus(${o.id},'Đơn mới')`, 'hover:bg-yellow-50 text-yellow-700', '↩️ Quay lại Đơn mới')}`:''}`
+      : `<div class="px-3 py-2 text-xs text-gray-500">Đơn đã đăng vận chuyển: xử lý ở tab Kho</div>
+      ${item(`openChotDon(${o.id});closeSaleMenu(${o.id})`, 'hover:bg-gray-50', '👁 Xem thông tin đơn')}`}
+      ${isAdminU()?`<hr class="my-1">${item(`saleDeleteOne(${o.id})`, 'hover:bg-red-50 text-red-600 font-medium', '🗑️ Xóa đơn')}`:''}
     </div>`;
-  }).join('');
-
-  if(!saleOrders.length){ document.getElementById('saleOrderList').innerHTML='<div class="text-center text-gray-400 py-8">Không có đơn nào</div>'; return; }
-
-  // Show admin-only bulk delete button
-  const adminEl = document.getElementById('saleBulkAdmin');
-  if(adminEl) adminEl.innerHTML = currentUser?.role==='admin' ? '<button onclick="saleBulkDelete()" class="bg-red-500 text-white px-3 py-1.5 rounded text-sm font-medium">🗑️ Xóa đơn</button>' : '';
-
-  document.getElementById('saleOrderList').innerHTML = saleOrders.map(o => {
-    const borderColor = o.trang_thai==='Đơn mới'?'border-blue-500':o.trang_thai==='Đã chốt'?'border-green-500':o.trang_thai.startsWith('KNM')?'border-orange-400':'border-gray-300';
-    const badgeCls = o.trang_thai==='Đơn mới'?'badge-new':o.trang_thai==='Đã chốt'?'badge-confirmed':o.trang_thai.startsWith('KNM')?'badge-shipping':'badge-cancel';
-    const isAdmin = currentUser?.role === 'admin';
-    // Marketing: mask middle 3 digits
-    const isMkt = currentUser?.role === 'marketing';
-    const displayPhone = isMkt && o.sdt?.length >= 7 ? o.sdt.slice(0,o.sdt.length-7) + o.sdt.slice(o.sdt.length-7,o.sdt.length-7+Math.floor((o.sdt.length-4)/2)) + '***' + o.sdt.slice(-4) : o.sdt;
-    return `
+}
+function saleCardHtml(o) {
+  const borderColor = o.trang_thai==='Đơn mới'?'border-blue-500':['Đã chốt','Ship thành công'].includes(o.trang_thai)?'border-green-500':o.trang_thai==='Đang ship'?'border-indigo-400':String(o.trang_thai).startsWith('KNM')?'border-orange-400':'border-gray-300';
+  return `
     <div class="order-card bg-white rounded-xl p-4 shadow-sm border-l-4 ${borderColor}">
       <div class="flex justify-between items-start gap-2 mb-2">
         <div class="flex items-center gap-2 flex-wrap min-w-0">
-          <input type="checkbox" class="saleChk" value="${o.id}" onchange="updateSaleSelected()">
+          <input type="checkbox" class="chkOrder" value="${o.id}" onchange="updateSaleSelected()">
           <span class="font-bold text-gray-900 text-[15px]">${esc(o.ten_kh)}</span>${cnTag(o)}
           <span class="text-xs text-gray-400">#${o.id}</span>
         </div>
-        <span class="badge ${badgeCls} shrink-0">${esc(o.trang_thai)}</span>
+        <span class="shrink-0">${badgeTT(o.trang_thai)}</span>
       </div>
-      <a href="tel:${isMkt?'':o.sdt}" class="call-btn inline-flex items-center gap-1.5 rounded-full text-sm mb-2">📞 ${esc(displayPhone||'')}</a>
+      <a href="tel:${esc(o.sdt||'')}" class="call-btn inline-flex items-center gap-1.5 rounded-full text-sm mb-2">📞 ${esc(o.sdt||'')}</a>
       <div class="text-sm text-gray-600 mb-2">
         <div>📍 ${esc(o.dia_chi_full||'Chưa có')}</div>
         <div class="flex flex-wrap gap-x-4 gap-y-1 mt-1">
@@ -1743,36 +1688,25 @@ async function loadSaleView() {
         </div>
         ${o.nv_marketing?`<div class="text-xs text-gray-400 mt-1">MKT: ${esc(o.nv_marketing)}</div>`:''}
         ${o.sale_phu_trach?`<div class="text-xs text-purple-500 mt-1">👤 Sale: ${esc(o.sale_phu_trach)}</div>`:''}
+        ${o.ma_van_don?`<div class="text-xs text-gray-500 mt-1">🚚 ${esc(o.don_vi_vc||'')} ${esc(o.ma_van_don)}${o.trang_thai_vc?' · '+esc(o.trang_thai_vc):''}</div>`:''}
         ${opsBadges(o)}
         ${(o.tin_nhan_goc||o.dia_chi_full||'')?`<div class="text-xs bg-yellow-50 rounded px-2 py-1 mt-1 break-words">💬 ${esc(o.tin_nhan_goc||o.dia_chi_full||'')}</div>`:''}
       </div>
       <div class="flex gap-2 items-end mt-3">
         <textarea id="snote-${o.id}" class="flex-1 text-sm" rows="1" placeholder="Ghi chú cuộc gọi...">${esc((o.ghi_chu||'').startsWith('http')?'':o.ghi_chu||'')}</textarea>
         <div class="flex gap-1 flex-wrap">
-          <div class="relative">
-            <button onclick="toggleSaleMenu(${o.id})" class="bg-emerald-600 text-white px-3 py-1.5 rounded text-sm font-medium">Cập nhật ▾</button>
-            <div id="saleMenu-${o.id}" class="hidden absolute right-0 bottom-full mb-1 bg-white border rounded-lg shadow-xl z-50 w-48 py-1" style="max-height:300px;overflow-y:auto">
-              <div onclick="openChotDon(${o.id});closeSaleMenu(${o.id})" class="px-3 py-2 text-sm hover:bg-green-50 cursor-pointer text-green-700 font-medium">✅ Chốt thành công</div>
-              <div onclick="openHen(${o.id});closeSaleMenu(${o.id})" class="px-3 py-2 text-sm hover:bg-amber-50 cursor-pointer text-amber-700">⏰ Hẹn gọi lại</div>
-              <div onclick="saleUpdateStatus(${o.id},'Không mua')" class="px-3 py-2 text-sm hover:bg-red-50 cursor-pointer text-red-600">❌ Không mua</div>
-              <hr class="my-1">
-              <div onclick="saleUpdateStatus(${o.id},'KNM lần 1')" class="px-3 py-2 text-sm hover:bg-orange-50 cursor-pointer">📵 KNM lần 1</div>
-              <div onclick="saleUpdateStatus(${o.id},'KNM lần 2')" class="px-3 py-2 text-sm hover:bg-orange-50 cursor-pointer">📵 KNM lần 2</div>
-              <div onclick="saleUpdateStatus(${o.id},'KNM lần 3')" class="px-3 py-2 text-sm hover:bg-orange-50 cursor-pointer">📵 KNM lần 3</div>
-              <div onclick="saleUpdateStatus(${o.id},'KNM lần 4')" class="px-3 py-2 text-sm hover:bg-orange-50 cursor-pointer">📵 KNM lần 4</div>
-              <div onclick="saleUpdateStatus(${o.id},'KNM lần 5')" class="px-3 py-2 text-sm hover:bg-orange-50 cursor-pointer">📵 KNM lần 5</div>
-              <div onclick="saleUpdateStatus(${o.id},'KNM lần 6')" class="px-3 py-2 text-sm hover:bg-orange-50 cursor-pointer">📵 KNM lần 6</div>
-              ${o.trang_thai!=='Đơn mới'?`<hr class="my-1"><div onclick="saleUpdateStatus(${o.id},'Đơn mới')" class="px-3 py-2 text-sm hover:bg-yellow-50 cursor-pointer text-yellow-700">↩️ Quay lại Đơn mới</div>`:''}
-              ${isAdmin?`<hr class="my-1"><div onclick="saleDeleteOne(${o.id})" class="px-3 py-2 text-sm hover:bg-red-50 cursor-pointer text-red-600 font-medium">🗑️ Xóa đơn</div>`:''}
-            </div>
-          </div>
+          <div class="relative">${saleMenuBtn(o)}</div>
           <button onclick="saleSaveNote(${o.id})" class="bg-blue-500 text-white px-3 py-1.5 rounded text-sm font-medium" title="Lưu ghi chú">💾</button>
           <button onclick="openHistory(${o.id})" class="bg-gray-100 px-2 py-1.5 rounded text-sm" title="Lịch sử tác nghiệp + đơn cùng SĐT">🕘</button>
+          ${isAdminU()?`<button onclick="openEditOrder(${o.id})" class="bg-gray-100 px-2 py-1.5 rounded text-sm" title="Sửa đơn">✏️</button>`:''}
         </div>
       </div>
     </div>`;
-  }).join('');
 }
+function toggleAll(){ const c=document.getElementById('chkAll').checked; document.querySelectorAll('.chkOrder').forEach(cb=>cb.checked=c); updateSaleSelected(); }
+function getSelectedIds(){ return [...document.querySelectorAll('.chkOrder:checked')].map(cb=>parseInt(cb.value)); }
+// Tên cũ (tab Sale đã gộp vào Đơn hàng)
+function loadSaleView(){ return loadOrders(currentPage); }
 
 function toggleSaleMenu(id){
   const el = document.getElementById('saleMenu-'+id);
@@ -1821,10 +1755,10 @@ async function whSyncReload(btn){
 }
 
 // ---- Sale bulk helpers ----
-function getSaleSelectedIds(){ return [...document.querySelectorAll('.saleChk:checked')].map(cb=>parseInt(cb.value)); }
+function getSaleSelectedIds(){ return getSelectedIds(); }
 function updateSaleSelected(){ document.getElementById('saleSelectedInfo').textContent = getSaleSelectedIds().length+' đơn đã chọn'; }
 function saleSelectAll(){
-  const boxes=document.querySelectorAll('.saleChk');
+  const boxes=document.querySelectorAll('.chkOrder');
   const allChecked=[...boxes].every(b=>b.checked);
   boxes.forEach(b=>b.checked=!allChecked);
   updateSaleSelected();
@@ -3916,7 +3850,7 @@ function showOrderToast(o) {
   const toast = document.createElement('div');
   toast.className = 'oms-toast';
   toast.innerHTML = '<div><div class="text-sm font-bold text-green-700">\U0001f6d2 ' + esc(o.san_pham||'SP') + ' \u2014 C\u00f3 \u0111\u01a1n m\u1edbi!</div><div class="text-xs text-gray-600">' + esc(o.ten_kh) + '</div></div><span class="toast-close" onclick="this.parentElement.remove()">\u00d7</span>';
-  toast.onclick = (e) => { if(e.target.classList.contains('toast-close')) return; document.querySelector('[data-tab="sale"]')?.click(); loadSaleView(); toast.remove(); };
+  toast.onclick = (e) => { if(e.target.classList.contains('toast-close')) return; goTab('orders'); toast.remove(); };
   container.appendChild(toast);
   setTimeout(()=>{ if(toast.parentElement) toast.remove(); }, 8000);
 }
