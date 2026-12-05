@@ -190,6 +190,8 @@
     html body #saleStatsGrid > div > div:first-child { font-size: 17px !important; line-height: 1.2 !important; }
     html body #saleStatsGrid > div > div:last-child { font-size: 11px !important; line-height: 1.25 !important; margin-top: 1px; }
     html body #omsToastContainer { left: 12px; right: 12px; max-width: none; top: 64px; }
+    /* Không cho cả trang trượt ngang (bảng rộng đã có thanh cuộn riêng) */
+    html, html body { overflow-x: clip; }
   }
   .ship-box { border: 1px solid var(--line); border-radius: 12px; background: #fff; }
   .ship-box-h { padding: 10px 16px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; }
@@ -561,7 +563,8 @@
       <button type="button" id="whScanModeDong" onclick="whSetScanMode('dong')" class="px-3 py-1.5">📦 Đóng gói</button>
       <button type="button" id="whScanModeHoan" onclick="whSetScanMode('hoan')" class="px-3 py-1.5">📥 Nhận hoàn</button>
     </div>
-    <input type="text" id="whScan" class="text-sm flex-1 min-w-[200px]" placeholder="Quét / gõ mã vận đơn, mã đơn hàng hoặc số đơn rồi Enter" onkeydown="if(event.key==='Enter'){event.preventDefault();whScanSubmit();}">
+    <button type="button" onclick="whCamStart()" class="bg-gray-900 text-white px-3 py-1.5 rounded text-sm font-medium whitespace-nowrap" style="flex:0 0 auto" title="Quét mã vạch / QR trên phiếu bằng camera điện thoại">📷 Camera</button>
+    <input type="text" id="whScan" class="text-sm flex-1 min-w-[180px]" placeholder="Quét / gõ mã vận đơn, mã đơn hàng hoặc số đơn rồi Enter" onkeydown="if(event.key==='Enter'){event.preventDefault();whScanSubmit();}">
     <div id="whScanHint" style="flex:1 1 100%" class="hidden text-xs text-purple-800 bg-purple-50 rounded-lg px-2 py-1.5 leading-snug">Quét mã vận đơn trên <b>gói hàng hoàn về kho</b> → đơn thành Hoàn thành công + Đã nhận hoàn + cộng lại tồn kho. <b>Duyệt hoàn VTP</b> (khách từ chối, hàng chưa về) không cần quét: bấm ô "↩ VTP chờ duyệt".</div>
     <span id="whScanMsg" class="text-sm"></span>
     <a href="/oms-kho-hang.html" class="ml-auto bg-teal-600 text-white px-3 py-1.5 rounded text-sm font-medium whitespace-nowrap" title="In tem QR cho thùng hàng, kiểm kê bằng camera điện thoại, xem tồn kho">📦 Tồn kho & kiểm kê</a>
@@ -2551,6 +2554,98 @@ async function whScanHoan(ma, extra={}){
   const o=whOrders.find(x=>x.id===d.id); if(o && !d.daNhan){ o.da_nhan_hoan=1; o.trang_thai='Hoàn thành công'; }
   el.focus();
 }
+// ---- Camera quét mã (tab Kho): đọc mã vạch CODE128 / QR trên phiếu GHTK, VTP, phiếu giao OMS ----
+// Android Chrome: BarcodeDetector. iPhone / trình duyệt khác: ZXing để sẵn ở /vendor (không phụ thuộc CDN).
+// Đọc được mã → điền ô quét + gửi như bấm Enter (theo chế độ Đóng gói / Nhận hoàn đang chọn), camera vẫn mở để quét tiếp.
+let whCam = { on:false, stream:null, det:null, zx:null, cv:null, last:'', lastAt:0, busy:false, torch:false };
+let whZxReady = null;
+function whLoadZx(){
+  if (!whZxReady) whZxReady = new Promise((ok, err) => {
+    const s = document.createElement('script'); s.src = '/vendor/zxing.min.js';
+    s.onload = ok; s.onerror = () => { whZxReady = null; err(new Error('Không tải được thư viện đọc mã vạch')); };
+    document.head.appendChild(s);
+  });
+  return whZxReady;
+}
+async function whCamStart(){
+  const m = document.getElementById('whCamModal'), msg = document.getElementById('whCamMsg');
+  document.getElementById('whCamTitle').textContent = whScanMode==='hoan' ? '📥 Quét nhận hàng hoàn' : '📦 Quét đóng gói';
+  msg.textContent = 'Đang mở camera…'; m.classList.remove('hidden');
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Trình duyệt không cho dùng camera (cần mở bằng https)');
+    whCam.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    const v = document.getElementById('whCamVideo'); v.srcObject = whCam.stream; await v.play();
+    whCam.det = null;
+    if ('BarcodeDetector' in window) {
+      try {
+        const want = ['code_128','qr_code','code_39','ean_13','itf','data_matrix'];
+        const fm = (await BarcodeDetector.getSupportedFormats()).filter(f => want.includes(f));
+        if (fm.includes('code_128')) whCam.det = new BarcodeDetector({ formats: fm });
+      } catch(e) {}
+    }
+    if (!whCam.det && !whCam.zx) {
+      await whLoadZx();
+      const Z = window.ZXing, hints = new Map();
+      hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.ITF]);
+      hints.set(Z.DecodeHintType.TRY_HARDER, true);
+      whCam.zx = new Z.MultiFormatReader(); whCam.zx.setHints(hints);
+    }
+    const tr = whCam.stream.getVideoTracks()[0];
+    document.getElementById('whCamTorch').classList.toggle('hidden', !(tr?.getCapabilities?.().torch));
+    whCam.on = true; whCam.last = ''; msg.textContent = 'Đưa mã vạch vào khung. Đọc được là tự gửi, quét tiếp mã khác được.';
+    whCamLoop();
+  } catch(e) { whCamStop(); alert('Không bật được camera: ' + e.message); }
+}
+function whCamStop(){
+  whCam.on = false; whCam.torch = false;
+  if (whCam.stream) whCam.stream.getTracks().forEach(t => t.stop()); whCam.stream = null;
+  document.getElementById('whCamModal').classList.add('hidden');
+  document.getElementById('whCamVideo').srcObject = null;
+}
+async function whCamTorch(){
+  const tr = whCam.stream?.getVideoTracks()[0]; if (!tr) return;
+  whCam.torch = !whCam.torch;
+  try { await tr.applyConstraints({ advanced: [{ torch: whCam.torch }] }); } catch(e) {}
+}
+// Đọc 1 khung hình: chỉ vùng giữa (khung trắng), thu nhỏ cho nhanh
+function whCamRead(v){
+  if (whCam.det) return whCam.det.detect(v).then(r => r[0]?.rawValue || '');
+  const W = v.videoWidth, H = v.videoHeight; if (!W || !H) return '';
+  // Cả chiều ngang khung hình (video hiển thị dạng cover nên mép bị cắt: mã vạch thấy trong khung vẫn nằm trọn), giữa 50% chiều cao
+  const cw = W, ch = H * 0.5, sx = 0, sy = (H - ch) / 2, k = Math.min(1, 1920 / cw);
+  const cv = whCam.cv = whCam.cv || document.createElement('canvas');
+  cv.width = Math.round(cw * k); cv.height = Math.round(ch * k);
+  cv.getContext('2d', { willReadFrequently: true }).drawImage(v, sx, sy, cw, ch, 0, 0, cv.width, cv.height);
+  const Z = window.ZXing;
+  try { return whCam.zx.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText() || ''; }
+  catch(e) { return ''; } finally { try { whCam.zx.reset(); } catch(e) {} }
+}
+async function whCamLoop(){
+  if (!whCam.on) return;
+  const v = document.getElementById('whCamVideo');
+  try {
+    if (v.readyState >= 2 && !whCam.busy) {
+      const code = String(await whCamRead(v) || '').trim();
+      // Cùng mã, thấy lại trong 4 giây = vẫn đang chĩa vào phiếu vừa quét → bỏ qua (mốc trượt theo lần thấy gần nhất)
+      if (code && code === whCam.last && Date.now() - whCam.lastAt < 4000) whCam.lastAt = Date.now();
+      else if (code) {
+        whCam.busy = true; whCam.last = code; whCam.lastAt = Date.now();
+        try { navigator.vibrate?.(80); } catch(e) {}
+        const msg = document.getElementById('whCamMsg');
+        msg.textContent = '⏳ ' + code;
+        document.getElementById('whScan').value = code;
+        try { await whScanSubmit(); } catch(e) {}
+        const pageMsg = document.getElementById('whScanMsg');
+        // Nhận hoàn cần chọn SP tay → đóng camera để chọn trên trang
+        if (pageMsg.querySelector('select')) { whCamStop(); pageMsg.scrollIntoView({ block:'center' }); return; }
+        msg.innerHTML = `<div class="text-[11px] text-gray-400">Mã: ${esc(code)}</div>` + pageMsg.innerHTML;
+        whCam.lastAt = Date.now(); whCam.busy = false;
+      }
+    }
+  } catch(e) { whCam.busy = false; }
+  setTimeout(whCamLoop, whCam.det ? 150 : 250);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && whCam.on) whCamStop(); });
 async function whScanSubmit(){
   const el=document.getElementById('whScan'), msg=document.getElementById('whScanMsg');
   const ma=el.value.trim(); if(!ma) return;
@@ -3868,5 +3963,19 @@ function showOrderToast(o) {
 checkAuth();
 </script>
 <script src="/oms-remember.js"></script>
+<!-- Camera quét mã ở tab Kho (người dùng yêu cầu 5/12/2026): BarcodeDetector (Android) hoặc ZXing (/vendor/zxing.min.js, iPhone) -->
+<div id="whCamModal" class="hidden fixed inset-0 bg-black flex flex-col" style="z-index:90">
+  <div class="flex items-center gap-2 px-3 py-2 text-white" style="padding-top:calc(8px + env(safe-area-inset-top))">
+    <span id="whCamTitle" class="font-semibold flex-1">📷 Quét mã</span>
+    <button type="button" id="whCamTorch" onclick="whCamTorch()" class="hidden px-3 py-1.5 rounded bg-white/20 text-sm">🔦</button>
+    <button type="button" onclick="whCamStop()" class="px-3 py-1.5 rounded bg-white text-gray-900 text-sm font-semibold">✕ Đóng</button>
+  </div>
+  <div class="relative flex-1 overflow-hidden">
+    <video id="whCamVideo" playsinline muted class="absolute inset-0 w-full h-full object-cover"></video>
+    <div class="absolute left-[6%] right-[6%] top-[30%] bottom-[30%] border-2 border-white/90 rounded-xl" style="box-shadow:0 0 0 100vmax rgba(0,0,0,.35)"></div>
+    <div class="absolute left-0 right-0 top-[22%] text-center text-white text-sm">Đưa mã vạch / QR trên phiếu vào khung, cách 15–25 cm</div>
+  </div>
+  <div id="whCamMsg" class="bg-white text-sm px-3 py-3 min-h-[56px]" style="padding-bottom:calc(12px + env(safe-area-inset-bottom))">Đang mở camera…</div>
+</div>
 </body>
 </html>
