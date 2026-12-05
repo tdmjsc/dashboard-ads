@@ -2084,6 +2084,8 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const lk = lockSql(req);
     const orders = await db(`SELECT * FROM oms_orders WHERE id IN (${ids.map(()=>'?').join(',')})${lk.sql}`, [...ids, ...lk.params]);
     const results = [];
+    // Đơn không đọc được (không thuộc chi nhánh mình xem được / không tồn tại) → báo lỗi thay vì bỏ qua im lặng
+    for (const id of ids) if (!orders.some(o => String(o.id) === String(id))) results.push({ id, ok: false, error: 'Không tìm thấy đơn hoặc không có quyền với chi nhánh của đơn' });
     const accs = new Map(); // kho_id → tài khoản VTP (đăng nhập 1 lần / lượt)
 
     for (const o of orders) {
@@ -2124,15 +2126,22 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
 
         const data = await vtpCall(acc, apiUrl, body);
 
-        if (data.status === 200 && data.data) {
+        // Phản hồi gốc của VTP (rút gọn) để xem lại trong lịch sử đơn khi hãng không thấy đơn
+        const goc = (() => { try { return JSON.stringify(data).slice(0, 1200); } catch { return String(data); } })();
+        const maVd = String(data?.data?.ORDER_NUMBER || '').trim();
+        // Chỉ coi là thành công khi VTP trả status 200, không báo error và có mã vận đơn
+        // (trước đây status 200 + data là đủ → có thể ghi "Đang ship" khi VTP không tạo đơn)
+        if (Number(data?.status) === 200 && data?.error !== true && maVd) {
           // Phí VC dịch vụ: MONEY_TOTAL của VTP (chưa đối chiếu với đơn thật)
           const fee = Math.round(Number(data.data.MONEY_TOTAL) || 0);
-          logOrder(o.id, req.session.omsUser, 'Đăng vận đơn', 'VTP ' + (data.data.ORDER_NUMBER || '') + ` · ${dichVu}` + (fee ? ` · phí ${fee}` : ''));
+          logOrder(o.id, req.session.omsUser, 'Đăng vận đơn', `VTP ${maVd} · ${dichVu}` + (fee ? ` · phí ${fee}` : '') + ` · tài khoản ${acc.ten} · mã đơn gửi ${maDonHang}\nPhản hồi VTP: ${goc}`);
           await db(`UPDATE oms_orders SET don_vi_vc='VTP', ma_van_don=?, trang_thai='Đang ship', dang_vc_at=?, phi_vc_dv=IF(?>0, ?, phi_vc_dv) WHERE id=?`,
-            [data.data.ORDER_NUMBER || '', utcStr(), fee, fee, o.id]);
-          results.push({ id: o.id, ok: true, label: data.data.ORDER_NUMBER });
+            [maVd, utcStr(), fee, fee, o.id]);
+          results.push({ id: o.id, ok: true, label: maVd, tai_khoan: acc.ten });
         } else {
-          results.push({ id: o.id, ok: false, error: data.message || 'ViettelPost từ chối' });
+          const loi = (data?.message || 'ViettelPost không trả mã vận đơn') + ` (${acc.ten})`;
+          logOrder(o.id, req.session.omsUser, 'Đăng vận đơn lỗi', `VTP ${dichVu} · ${loi}\nPhản hồi VTP: ${goc}`);
+          results.push({ id: o.id, ok: false, error: loi });
         }
       } catch(e) {
         results.push({ id: o.id, ok: false, error: e.message });

@@ -565,33 +565,23 @@
       <button onclick="whReload(this)" class="bg-gray-200 px-3 py-1.5 rounded-lg text-sm font-medium">🔄 Tải lại</button>
     </div>
   </div>
-  <div class="grid grid-cols-3 gap-3 mb-4">
-    <div class="bg-white rounded-xl p-4 shadow-sm text-center border-l-4 border-green-500 cursor-pointer hover:shadow-md" onclick="whFilterByTT('Đã chốt')">
-      <div class="text-2xl font-bold text-green-600" id="whStatReady">0</div><div class="text-xs text-gray-500">Chờ đóng gói</div>
-    </div>
-    <div class="bg-white rounded-xl p-4 shadow-sm text-center border-l-4 border-yellow-500 cursor-pointer hover:shadow-md" onclick="whFilterByTT('Đang ship')">
-      <div class="text-2xl font-bold text-yellow-600" id="whStatShipping">0</div><div class="text-xs text-gray-500">Đang ship</div>
-    </div>
-    <div class="bg-white rounded-xl p-4 shadow-sm text-center border-l-4 border-blue-500 cursor-pointer hover:shadow-md" onclick="whFilterByTT('')">
-      <div class="text-2xl font-bold text-blue-600" id="whStatTotal">0</div><div class="text-xs text-gray-500">Tổng</div>
-    </div>
-  </div>
-  <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
-    <div class="bg-white rounded-xl p-3 shadow-sm text-center border-l-4 border-orange-500 cursor-pointer hover:shadow-md" onclick="whFilterSpecial('vtpduyet')" title="ViettelPost báo 505 Yêu cầu chuyển hoàn (khách từ chối…): Duyệt hoàn hoặc Phát tiếp ngay trên OMS thay vì chờ bưu tá gọi">
-      <div class="text-xl font-bold text-orange-600" id="whStatVtpDuyet">0</div><div class="text-xs text-gray-500">↩ VTP chờ duyệt hoàn</div>
-    </div>
-    <div class="bg-white rounded-xl p-3 shadow-sm text-center border-l-4 border-red-500 cursor-pointer hover:shadow-md" onclick="whFilterSpecial('quahan')">
-      <div class="text-xl font-bold text-red-600" id="whStatQuaHan">0</div><div class="text-xs text-gray-500">⚠ Quá hạn gửi (<span id="whHanGio">24</span>h)</div>
-    </div>
-    <div class="bg-white rounded-xl p-3 shadow-sm text-center border-l-4 border-emerald-500 cursor-pointer hover:shadow-md" onclick="whFilterSpecial('doisoat')">
-      <div class="text-xl font-bold text-emerald-600" id="whStatDoiSoat">0</div><div class="text-xs text-gray-500">💰 Đã giao chưa đối soát · <span id="whCodChua">0đ</span></div>
-    </div>
-    <div class="bg-white rounded-xl p-3 shadow-sm text-center border-l-4 border-purple-500 cursor-pointer hover:shadow-md" onclick="whFilterSpecial('hoan')">
-      <div class="text-xl font-bold text-purple-600" id="whStatHoan">0</div><div class="text-xs text-gray-500">📥 Hoàn chưa nhận hàng</div>
-    </div>
-    <div class="bg-white rounded-xl p-3 shadow-sm text-center border-l-4 border-sky-500 cursor-pointer hover:shadow-md" onclick="whFilterSpecial('chuahd')">
-      <div class="text-xl font-bold text-sky-600" id="whStatChuaHd">0</div><div class="text-xs text-gray-500">🧾 Đã giao chưa có HĐ <span id="whHdLoi" class="text-red-600"></span></div>
-    </div>
+  <!-- Thẻ đếm tab Kho: nút nhỏ + số đỏ góc trên (như Sandbox "Thủ kho tác nghiệp") -->
+  <style>
+    .wh-chip{transition:box-shadow .15s}
+    .wh-chip:hover{box-shadow:0 1px 4px rgba(0,0,0,.15)}
+    .wh-chip.wh-on{box-shadow:0 0 0 2px #fff,0 0 0 4px #2563eb}
+    .wh-badge{position:absolute;top:-9px;right:-9px;min-width:20px;height:20px;padding:0 5px;border-radius:9999px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:20px;text-align:center}
+    .wh-badge.wh-zero{background:#9ca3af}
+  </style>
+  <div class="flex flex-wrap gap-x-5 gap-y-4 mb-4 pt-3 pl-1">
+    <button type="button" data-whchip="" onclick="whFilterByTT('')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-sky-100 text-sky-800">Tất cả<span class="wh-badge" id="whStatTotal">0</span></button>
+    <button type="button" data-whchip="tt:Đã chốt" onclick="whFilterByTT('Đã chốt')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-orange-500 text-white">Chờ đóng gói<span class="wh-badge" id="whStatReady">0</span></button>
+    <button type="button" data-whchip="tt:Đang ship" onclick="whFilterByTT('Đang ship')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-lime-200 text-gray-800">Đang ship<span class="wh-badge" id="whStatShipping">0</span></button>
+    <button type="button" data-whchip="quahan" onclick="whFilterSpecial('quahan')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-red-100 text-red-700">⚠ Quá hạn gửi (<span id="whHanGio">24</span>h)<span class="wh-badge" id="whStatQuaHan">0</span></button>
+    <button type="button" data-whchip="vtpduyet" onclick="whFilterSpecial('vtpduyet')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-amber-100 text-amber-800" title="ViettelPost báo 505 Yêu cầu chuyển hoàn (khách từ chối…): Duyệt hoàn hoặc Phát tiếp ngay trên OMS thay vì chờ bưu tá gọi">↩ VTP chờ duyệt hoàn<span class="wh-badge" id="whStatVtpDuyet">0</span></button>
+    <button type="button" data-whchip="doisoat" onclick="whFilterSpecial('doisoat')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-emerald-100 text-emerald-800" title="Đã giao chưa đối soát">💰 Chưa đối soát · <span id="whCodChua">0đ</span><span class="wh-badge" id="whStatDoiSoat">0</span></button>
+    <button type="button" data-whchip="hoan" onclick="whFilterSpecial('hoan')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-purple-100 text-purple-800">📥 Hoàn chưa nhận<span class="wh-badge" id="whStatHoan">0</span></button>
+    <button type="button" data-whchip="chuahd" onclick="whFilterSpecial('chuahd')" class="wh-chip relative px-4 py-1.5 rounded-lg text-sm font-medium bg-sky-50 text-sky-800 border border-sky-200" title="Đã giao chưa có hoá đơn">🧾 Chưa có HĐ <span id="whHdLoi" class="text-red-600"></span><span class="wh-badge" id="whStatChuaHd">0</span></button>
   </div>
   <div class="bg-white rounded-xl p-3 shadow-sm mb-4 flex flex-wrap items-center gap-2">
     <span class="text-sm font-medium">📷 Quét mã đóng gói</span>
@@ -608,6 +598,9 @@
         <option value="">Tất cả</option>
         <option value="chua_dang">Chưa đăng VC</option>
         <option value="da_dang">Đã đăng VC</option>
+      </select>
+      <select id="whDvvc" class="text-sm" onchange="whPage=1;loadWhView()" title="Đơn đã đăng: theo đơn vị đã đăng; chưa đăng: theo đơn vị chọn lúc chốt đơn">
+        <option value="">Mọi đơn vị giao hàng</option>
       </select>
       <button onclick="loadWhView()" class="bg-amber-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Lọc</button>
     </div>
@@ -2564,6 +2557,13 @@ let whFiltered = [], whPage = 1;
 function whFilterByTT(tt) { whPage = 1; whFilterTT = tt; whFilterVC = ''; whSpecial = ''; loadWhView(); }
 function whFilterByVC(vc) { whPage = 1; whFilterVC = vc; whFilterTT = ''; whSpecial = ''; loadWhView(); }
 function whFilterSpecial(k) { whPage = 1; whSpecial = whSpecial === k ? '' : k; whFilterTT = ''; whFilterVC = ''; loadWhView(); }
+// Đơn vị giao hàng của đơn: đã đăng → đơn vị đã đăng (don_vi_vc), chưa đăng → đơn vị chọn lúc chốt (dvvc_chon)
+const DVVC_OPTS = [['ghtk','GHTK'],['vtp','ViettelPost'],['ship_ngoai','Ship ngoài'],['khach_lay','Khách đến lấy'],['_chua','Chưa chọn']];
+function dvvcOf(o){
+  const d = String(o.don_vi_vc||'').trim();
+  if (o.ma_van_don && d) return d==='GHTK'?'ghtk':d==='VTP'?'vtp':d==='Ship ngoài'?'ship_ngoai':d==='Khách lấy'?'khach_lay':d;
+  return o.dvvc_chon || '_chua';
+}
 const whQuaHan = o => o.trang_thai==='Đã chốt' && !o.ma_van_don && o.chot_at && phutTu(o.chot_at) > OPS.han_gui_gio*60;
 async function whScanSubmit(){
   const el=document.getElementById('whScan'), msg=document.getElementById('whScanMsg');
@@ -2634,12 +2634,17 @@ async function whBulkDangDon(){
   const out = [];
   for (const [k, ids] of Object.entries(groups)) {
     if (k==='ghtk' || k==='vtp') {
-      const r = await fetch(API+(k==='ghtk'?'/push-ghtk':'/push-vtp'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});
-      out.push(...((await r.json().catch(()=>({}))).results||[]));
+      const r = await fetch(API+(k==='ghtk'?'/push-ghtk':'/push-vtp'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})}).catch(e=>({ok:false,status:0,json:async()=>({error:e.message})}));
+      const d = await r.json().catch(()=>({}));
+      const got = d.results||[];
+      out.push(...got);
+      // Máy chủ lỗi / không trả kết quả cho đơn nào → báo lỗi từng đơn (trước đây hiện "✅ 0/1 đơn" như thành công)
+      ids.filter(id=>!got.some(x=>x.id===id)).forEach(id=>out.push({id, ok:false, error:(d.error||(r.ok?'Máy chủ không trả kết quả cho đơn này':'HTTP '+r.status))+` (${DVVC_TEN[k]})`}));
     } else out.push(...await giaoTheoPlan(ids, k));
   }
-  const fail = out.filter(x=>!x.ok);
-  alert(`✅ ${out.length-fail.length}/${n} đơn` + (fail.length ? '\n❌ Lỗi:\n' + fail.map(f=>`#${f.id}: ${f.error}`).join('\n') : ''));
+  const fail = out.filter(x=>!x.ok), okL = out.filter(x=>x.ok && x.label);
+  alert(`${fail.length?(out.length>fail.length?'⚠️':'❌'):'✅'} Đăng thành công ${out.length-fail.length}/${n} đơn` + (okL.length ? '\n' + okL.map(x=>`#${x.id} → ${x.label}${x.tai_khoan?' · '+x.tai_khoan:''}`).join('\n') : '')
+    + (fail.length ? '\n❌ Lỗi:\n' + fail.map(f=>`#${f.id}: ${f.error}`).join('\n') : ''));
   loadWhView();
 }
 
@@ -2819,6 +2824,16 @@ async function loadWhView() {
   if(whDK === 'chua_dang') whOrders = whOrders.filter(o => !o.ma_van_don);
   else if(whDK === 'da_dang') whOrders = whOrders.filter(o => !!o.ma_van_don);
 
+  // Lọc đơn vị giao hàng (ô chọn hiện số đơn từng đơn vị)
+  const dvSel = document.getElementById('whDvvc'), whDV = dvSel?.value || '';
+  if (dvSel) {
+    const cnt = {}; whOrders.forEach(o => { const k = dvvcOf(o); cnt[k] = (cnt[k]||0) + 1; });
+    const opts = [...DVVC_OPTS]; Object.keys(cnt).forEach(k => { if (!opts.some(x=>x[0]===k)) opts.push([k, k]); });
+    dvSel.innerHTML = `<option value="">Mọi đơn vị giao hàng (${whOrders.length})</option>` + opts.map(([k,t]) => `<option value="${esc(k)}">${esc(t)} (${cnt[k]||0})</option>`).join('');
+    dvSel.value = whDV;
+  }
+  if (whDV) whOrders = whOrders.filter(o => dvvcOf(o) === whDV);
+
   const ready = whOrders.filter(o=>o.trang_thai==='Đã chốt').length;
   const shipping = whOrders.filter(o=>o.trang_thai==='Đang ship').length;
   document.getElementById('whStatReady').textContent = ready;
@@ -2872,6 +2887,10 @@ async function loadWhView() {
   if (whSpecial === 'chuahd') filtered = filtered.filter(o => o.trang_thai==='Ship thành công' && Number(o.da_xuat_hd)!==1);
 
   whFiltered = filtered;
+  // Đánh dấu nút đang lọc + số 0 màu xám
+  const curChip = whSpecial || (whFilterTT ? 'tt:'+whFilterTT : (whFilterVC ? '#' : ''));
+  document.querySelectorAll('[data-whchip]').forEach(b => b.classList.toggle('wh-on', b.dataset.whchip === curChip));
+  document.querySelectorAll('.wh-badge').forEach(x => x.classList.toggle('wh-zero', x.textContent.trim()==='0'));
   renderWhOrders();
 }
 
@@ -2998,7 +3017,7 @@ async function whBulkPush(carrier){
     const d=await r.json(); const ok=(d.results||[]).filter(x=>x.ok).length;
     const fail=(d.results||[]).filter(x=>!x.ok);
     let msg=`✅ Đẩy thành công ${ok}/${ids.length} đơn sang ${name}`;
-    if(ok>0) msg+='\n\nMã vận đơn:\n'+(d.results||[]).filter(x=>x.ok).map(x=>`#${x.id} → ${x.label}`).join('\n');
+    if(ok>0) msg+='\n\nMã vận đơn:\n'+(d.results||[]).filter(x=>x.ok).map(x=>`#${x.id} → ${x.label}${x.tai_khoan?' · '+x.tai_khoan:''}`).join('\n');
     if(fail.length) msg+='\n\n❌ Lỗi:\n'+fail.map(f=>`#${f.id}: ${f.error}`).join('\n');
     alert(msg);
   }catch(e){ alert('❌ Lỗi kết nối: '+e.message); }
@@ -3012,8 +3031,8 @@ async function whPushSingle(id,carrier,btn){
   try{
     const r=await fetch(API+ep,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:[id]})});
     const d=await r.json(); const res=d.results?.[0];
-    if(res?.ok) alert(`✅ Đã đẩy đơn #${id} sang ${name} thành công!\n\nMã vận đơn: ${res.label||'(chờ)'}`);
-    else alert('❌ Lỗi đẩy đơn #'+id+':\n'+(res?.error||'Lỗi không xác định'));
+    if(res?.ok) alert(`✅ Đã đẩy đơn #${id} sang ${name} thành công!\n\nMã vận đơn: ${res.label||'(chờ)'}${res.tai_khoan?'\nTài khoản: '+res.tai_khoan:''}`);
+    else alert('❌ Lỗi đẩy đơn #'+id+':\n'+(res?.error||d.error||'Máy chủ không trả kết quả'));
   }catch(e){ alert('❌ Lỗi kết nối: '+e.message); }
   loadWhView();
 }
@@ -3111,7 +3130,7 @@ async function bulkPushGHTK(){
     const d=await r.json();
     const ok=(d.results||[]).filter(x=>x.ok); const fail=(d.results||[]).filter(x=>!x.ok);
     let msg=`✅ Đẩy thành công ${ok.length}/${ids.length} đơn`;
-    if(ok.length) msg+='\n\nMã vận đơn:\n'+ok.map(x=>`#${x.id} → ${x.label}`).join('\n');
+    if(ok.length) msg+='\n\nMã vận đơn:\n'+ok.map(x=>`#${x.id} → ${x.label}${x.tai_khoan?' · '+x.tai_khoan:''}`).join('\n');
     if(fail.length) msg+='\n\n❌ Lỗi:\n'+fail.map(f=>`#${f.id}: ${f.error}`).join('\n');
     alert(msg);
   }catch(e){ alert('❌ Lỗi kết nối: '+e.message); }
@@ -3125,7 +3144,7 @@ async function bulkPushVTP(){
     const d=await r.json();
     const ok=(d.results||[]).filter(x=>x.ok); const fail=(d.results||[]).filter(x=>!x.ok);
     let msg=`✅ Đẩy thành công ${ok.length}/${ids.length} đơn`;
-    if(ok.length) msg+='\n\nMã vận đơn:\n'+ok.map(x=>`#${x.id} → ${x.label}`).join('\n');
+    if(ok.length) msg+='\n\nMã vận đơn:\n'+ok.map(x=>`#${x.id} → ${x.label}${x.tai_khoan?' · '+x.tai_khoan:''}`).join('\n');
     if(fail.length) msg+='\n\n❌ Lỗi:\n'+fail.map(f=>`#${f.id}: ${f.error}`).join('\n');
     alert(msg);
   }catch(e){ alert('❌ Lỗi kết nối: '+e.message); }
