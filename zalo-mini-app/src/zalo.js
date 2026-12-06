@@ -1,0 +1,44 @@
+// Gọi máy chủ OMS + Zalo SDK. Ngoài Zalo (trình duyệt máy tính khi `npm start`) các hàm SDK báo lỗi → bỏ qua.
+import {
+  getAccessToken, getUserInfo, getPhoneNumber, followOA, openChat, openPhone, getRouteParams, setNavigationBarTitle,
+} from 'zmp-sdk/apis';
+
+export const API = (import.meta.env.VITE_API_BASE || 'https://ads.tdmjsc.com').replace(/\/$/, '');
+
+async function call(path, { body, token } = {}) {
+  const r = await fetch(API + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'X-Zalo-Token': token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let j = null; try { j = await r.json(); } catch {}
+  if (!r.ok) throw new Error(j?.error || 'Lỗi kết nối, vui lòng thử lại');
+  return j;
+}
+
+export const loadShop = () => call('/oms/zalo/api/shop');
+export const datHang = body => call('/oms/zalo/api/dat-hang', { body });
+export const donCuaToi = token => call('/oms/zalo/api/don-cua-toi', { token });
+export const ghiKhach = body => call('/oms/zalo/api/khach', { body });
+
+const safe = async (fn, def = null) => { try { return await fn(); } catch { return def; } };
+
+export const accessToken = () => safe(() => getAccessToken(), '');
+// Không xin quyền tên / ảnh (Nghị định 13): chỉ lấy id, idByOA, followedOA. hoiQuyen = true khi khách bấm "Dùng thông tin Zalo".
+export const userInfo = (hoiQuyen = false) => safe(async () => (await getUserInfo({ autoRequestPermission: hoiQuyen })).userInfo, null);
+export const phoneToken = () => safe(async () => (await getPhoneNumber()).token || '', '');
+export const theoDoiOA = id => safe(async () => { await followOA({ id }); return true; }, false);
+export const chatOA = (id, message) => safe(() => openChat({ type: 'oa', id, message }));
+export const goiDien = phoneNumber => safe(() => openPhone({ phoneNumber }));
+export const datTieuDe = title => safe(() => setNavigationBarTitle({ title }));
+
+// Tham số trong link mở app (QR): ?nguon=hop-hang&sp=12&km=3. Dùng cả location.search khi chạy ngoài Zalo.
+export function thamSo() {
+  let p = {};
+  try { p = getRouteParams() || {}; } catch {}
+  const q = new URLSearchParams(location.search);
+  for (const k of ['nguon', 'sp', 'km']) if (!p[k] && q.get(k)) p[k] = q.get(k);
+  return p;
+}
+
+export const money = v => (Number(v) || 0).toLocaleString('vi-VN') + 'đ';

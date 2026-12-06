@@ -1,0 +1,493 @@
+// =====================================================================
+//  ZALO MINI APP — oms-zalo.js (người dùng yêu cầu 6/12/2026)
+//  Khách quét QR → mở Zalo Mini App của shop → xem sản phẩm (lấy từ bảng Sản phẩm OMS) → đặt hàng → đơn Mới về OMS
+//  (nguồn "Zalo Mini App", chi nhánh theo từng SP, tự chia sale như đơn Ladipage). Mini app ghi nhận khách
+//  (Zalo ID, idByOA, quan tâm OA, SĐT nếu khách đồng ý) để sau gửi khuyến mại qua Zalo OA (tin Truyền thông).
+//  Mã nguồn mini app: thư mục zalo-mini-app/. Trang quản lý: /oms-zalo.html (admin OMS).
+//
+//  API công khai (mini app gọi, CORS *, không cookie): /oms/zalo/api/*
+//  API quản lý (admin OMS):                           /oms/api/zalo/*
+//  Mount từ mountOMS (oms.js), dữ liệu ở MySQL OMS.
+// =====================================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+export const NGUON_ZALO = 'Zalo Mini App';
+
+// Giá bán trên mini app: giá KM (nếu > 0 và < giá gốc) ngược lại giá gốc
+export function giaOf(p) {
+  const g = Number(p.gia_ban) || 0, km = Number(p.gia_km) || 0;
+  return km > 0 && (!g || km < g) ? km : g;
+}
+
+// Dữ liệu đặt hàng từ mini app: kiểm tra + chuẩn hoá. Trả { error } hoặc { ok, ten, sdt, dia_chi, so_luong, ghi_chu }
+export function checkDatHang(b, normPhone) {
+  const ten = String(b?.ten || '').trim().slice(0, 120);
+  const sdt = normPhone(b?.sdt);
+  const dia_chi = String(b?.dia_chi || '').trim().slice(0, 500);
+  const so_luong = Math.floor(Number(b?.so_luong) || 1);
+  const ghi_chu = String(b?.ghi_chu || '').trim().slice(0, 500);
+  if (!ten) return { error: 'Vui lòng nhập họ tên' };
+  if (!/^0\d{9}$/.test(sdt)) return { error: 'Số điện thoại không đúng (10 số)' };
+  if (dia_chi.length < 5) return { error: 'Vui lòng nhập địa chỉ nhận hàng' };
+  if (so_luong < 1 || so_luong > 99) return { error: 'Số lượng 1–99' };
+  return { ok: true, ten, sdt, dia_chi, so_luong, ghi_chu };
+}
+
+// Nội dung tin Truyền thông (promotion) Zalo OA API v3 cho 1 khuyến mại.
+// CHƯA KIỂM CHỨNG với Zalo thật (6/12/2026 không đọc được tài liệu developers.zalo.me từ máy dev): cấu trúc theo
+// mẫu "template_type: promotion" (banner / header / text + nút mở link). Lỗi thì trang hiện nguyên phản hồi của Zalo.
+export function promotionBody(km, userId, link) {
+  const elements = [];
+  if (km.anh) elements.push({ image_url: km.anh, type: 'banner' });
+  elements.push({ type: 'header', content: String(km.tieu_de || '').slice(0, 100) });
+  if (km.noi_dung) elements.push({ type: 'text', align: 'left', content: String(km.noi_dung).slice(0, 1000) });
+  return {
+    recipient: { user_id: String(userId) },
+    message: {
+      attachment: {
+        type: 'template',
+        payload: {
+          template_type: 'promotion',
+          language: 'VI',
+          elements,
+          buttons: link ? [{ title: (km.nut || 'Xem ngay').slice(0, 35), image_icon: '', type: 'oa.open.url', payload: { url: link } }] : [],
+        },
+      },
+    },
+  };
+}
+
+// Link mở mini app (QR, nút trong tin OA): https://zalo.me/s/<mini app id>/?k=v
+export function miniLink(appId, params = {}) {
+  if (!appId) return '';
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== '' && v !== null)).toString();
+  return `https://zalo.me/s/${encodeURIComponent(appId)}/${q ? '?' + q : ''}`;
+}
+
+export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase, pickSale, logOrder, normPhone, parseAddress, utcStr, push }) {
+  const admin = requireRole('admin');
+  const DATA_DIR = process.env.DATA_DIR || '/home/u422036594/data';
+  const IMG_DIR = path.join(DATA_DIR, 'zalo-img');
+
+  let ready = null;
+  const ensure = () => (ready ||= ensureNow().catch(e => { ready = null; throw e; }));
+  async function ensureNow() {
+    await ensureBase();
+    // Cài đặt SP trên mini app (SP gốc ở oms_products). hien = 1 mới hiện. chi_nhanh_id = chi nhánh nhận đơn.
+    await db(`CREATE TABLE IF NOT EXISTS oms_zalo_sp (
+      product_id INT PRIMARY KEY, hien TINYINT NOT NULL DEFAULT 0, chi_nhanh_id INT NOT NULL DEFAULT 1,
+      thu_tu INT NOT NULL DEFAULT 0, gia_km BIGINT NOT NULL DEFAULT 0, nhan VARCHAR(40) NOT NULL DEFAULT '',
+      ten_hien VARCHAR(255) NOT NULL DEFAULT '', mo_ta TEXT NULL, anh VARCHAR(500) NOT NULL DEFAULT '',
+      cap_nhat_at VARCHAR(19) NOT NULL DEFAULT ''
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // Khách đã mở mini app. id_by_oa = ID theo OA (gửi tin OA), có khi mini app đã liên kết OA + khách quan tâm OA.
+    await db(`CREATE TABLE IF NOT EXISTS oms_zalo_khach (
+      zalo_id VARCHAR(64) PRIMARY KEY, id_by_oa VARCHAR(64) NOT NULL DEFAULT '',
+      ten VARCHAR(120) NOT NULL DEFAULT '', avatar VARCHAR(500) NOT NULL DEFAULT '', sdt VARCHAR(20) NOT NULL DEFAULT '',
+      quan_tam TINYINT NOT NULL DEFAULT 0, nguon VARCHAR(120) NOT NULL DEFAULT '',
+      lan_dau_at VARCHAR(19) NOT NULL, lan_cuoi_at VARCHAR(19) NOT NULL, so_lan_mo INT NOT NULL DEFAULT 1,
+      so_don INT NOT NULL DEFAULT 0, ngung_nhan TINYINT NOT NULL DEFAULT 0,
+      INDEX idx_oa (id_by_oa), INDEX idx_sdt (sdt)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    await db(`CREATE TABLE IF NOT EXISTS oms_zalo_don (
+      order_id INT PRIMARY KEY, zalo_id VARCHAR(64) NOT NULL DEFAULT '', product_id INT NOT NULL DEFAULT 0,
+      nguon VARCHAR(120) NOT NULL DEFAULT '', at VARCHAR(19) NOT NULL, INDEX idx_zalo (zalo_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // Khuyến mại: hiện banner trong mini app (hien, trong hạn) + gửi tin OA
+    await db(`CREATE TABLE IF NOT EXISTS oms_zalo_km (
+      id INT AUTO_INCREMENT PRIMARY KEY, tieu_de VARCHAR(200) NOT NULL, noi_dung TEXT NULL,
+      anh VARCHAR(500) NOT NULL DEFAULT '', product_id INT NOT NULL DEFAULT 0, nut VARCHAR(40) NOT NULL DEFAULT '',
+      tu_ngay VARCHAR(10) NOT NULL DEFAULT '', den_ngay VARCHAR(10) NOT NULL DEFAULT '', hien TINYINT NOT NULL DEFAULT 1,
+      nguoi VARCHAR(120) NOT NULL DEFAULT '', tao_at VARCHAR(19) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // Mỗi lượt gửi khuyến mại: tiến độ ghi dần (trang quản lý đọc lại)
+    await db(`CREATE TABLE IF NOT EXISTS oms_zalo_gui (
+      id INT AUTO_INCREMENT PRIMARY KEY, km_id INT NOT NULL, nguoi VARCHAR(120) NOT NULL DEFAULT '',
+      at VARCHAR(19) NOT NULL, xong_at VARCHAR(19) NULL, trang_thai VARCHAR(10) NOT NULL DEFAULT 'dang',
+      tong INT NOT NULL DEFAULT 0, ok INT NOT NULL DEFAULT 0, loi INT NOT NULL DEFAULT 0, chi_tiet MEDIUMTEXT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  }
+
+  // ---------------- Cấu hình (oms_config) ----------------
+  const CFG_KEYS = ['zalo_mini_app_id', 'zalo_app_id', 'zalo_app_secret', 'zalo_oa_id', 'zalo_oa_access_token',
+    'zalo_oa_refresh_token', 'zalo_oa_token_at', 'zalo_ten_shop', 'zalo_hotline', 'zalo_gioi_thieu'];
+  const SECRET = new Set(['zalo_app_secret', 'zalo_oa_access_token', 'zalo_oa_refresh_token']);
+  async function cfg() {
+    const rows = await db(`SELECT config_key, config_value FROM oms_config WHERE config_key IN (${CFG_KEYS.map(() => '?').join(',')})`, CFG_KEYS);
+    const o = Object.fromEntries(CFG_KEYS.map(k => [k, '']));
+    for (const r of rows) o[r.config_key] = r.config_value || '';
+    return o;
+  }
+  const setCfg = (k, v) => db('INSERT INTO oms_config (config_key, config_value) VALUES (?,?) ON DUPLICATE KEY UPDATE config_value=VALUES(config_value)', [k, String(v ?? '')]);
+
+  // ---------------- Gọi Zalo ----------------
+  async function zFetch(url, opt = {}) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await fetch(url, { ...opt, signal: ctl.signal });
+      const txt = await r.text();
+      let j; try { j = JSON.parse(txt); } catch { j = { raw: txt.slice(0, 500) }; }
+      return { status: r.status, j };
+    } finally { clearTimeout(t); }
+  }
+
+  // Xác thực khách: access token của khách (getAccessToken ở mini app) → Graph API /me → Zalo ID thật.
+  // Không tin zalo_id do mini app tự gửi (ai cũng gửi được) — "Đơn của tôi" có địa chỉ / SĐT.
+  // CHƯA KIỂM CHỨNG với Zalo thật: graph.zalo.me/v2.0/me, header access_token (+ appsecret_proof nếu có secret).
+  const meCache = new Map();
+  async function zaloMe(token) {
+    token = String(token || '').trim();
+    if (!token || token.length > 2000) return null;
+    const c = meCache.get(token);
+    if (c && c.exp > Date.now()) return c.me;
+    const { zalo_app_secret: sec } = await cfg();
+    const headers = { access_token: token };
+    if (sec) headers.appsecret_proof = crypto.createHmac('sha256', sec).update(token).digest('hex');
+    const { j } = await zFetch('https://graph.zalo.me/v2.0/me?fields=id,name,picture', { headers });
+    if (!j?.id) { console.warn('[Zalo] /me lỗi:', JSON.stringify(j).slice(0, 300)); return null; }
+    const me = { id: String(j.id), name: j.name || '', avatar: j.picture?.data?.url || '' };
+    meCache.set(token, { me, exp: Date.now() + 10 * 60000 });
+    if (meCache.size > 5000) meCache.delete(meCache.keys().next().value);
+    return me;
+  }
+
+  // Token SĐT (getPhoneNumber) → số. Mỗi token dùng 1 lần, hạn 2 phút (theo zmp-sdk 2.54).
+  // CHƯA KIỂM CHỨNG: GET graph.zalo.me/v2.0/me/info, header access_token (của khách) + code (token SĐT) + secret_key.
+  async function zaloPhone(accessToken, code) {
+    const { zalo_app_secret: sec } = await cfg();
+    if (!sec || !accessToken || !code) return '';
+    const { j } = await zFetch('https://graph.zalo.me/v2.0/me/info', { headers: { access_token: accessToken, code, secret_key: sec } });
+    const n = j?.data?.number;
+    if (!n) console.warn('[Zalo] đổi token SĐT lỗi:', JSON.stringify(j).slice(0, 300));
+    return n ? normPhone(n) : '';
+  }
+
+  // Access token OA (gửi tin). Hết hạn ~25 giờ; refresh token dùng 1 lần → nhiều tiến trình làm mới cùng lúc sẽ
+  // làm hỏng nhau, nên giành khoá MySQL GET_LOCK. Làm mới khi token > 20 giờ hoặc Zalo báo token sai.
+  // CHƯA KIỂM CHỨNG: POST oauth.zaloapp.com/v4/oa/access_token, header secret_key, form refresh_token/app_id/grant_type.
+  async function oaToken(force = false) {
+    let c = await cfg();
+    const tuoi = Date.now() - (Number(c.zalo_oa_token_at) || 0);
+    if (c.zalo_oa_access_token && !force && tuoi < 20 * 3600000) return c.zalo_oa_access_token;
+    if (!c.zalo_oa_refresh_token || !c.zalo_app_id || !c.zalo_app_secret) {
+      if (c.zalo_oa_access_token) return c.zalo_oa_access_token;
+      throw new Error('Chưa có access token / refresh token OA (tab Cấu hình)');
+    }
+    const conn = await getPool().getConnection();
+    try {
+      const [[lk]] = await conn.query("SELECT GET_LOCK('oms_zalo_oa_refresh', 20) AS ok");
+      if (!lk?.ok) throw new Error('Đang có tiến trình khác làm mới token OA, thử lại sau');
+      c = await cfg(); // tiến trình khác có thể vừa làm mới xong
+      if (c.zalo_oa_access_token && Date.now() - (Number(c.zalo_oa_token_at) || 0) < 60000) return c.zalo_oa_access_token;
+      const body = new URLSearchParams({ refresh_token: c.zalo_oa_refresh_token, app_id: c.zalo_app_id, grant_type: 'refresh_token' });
+      const { j } = await zFetch('https://oauth.zaloapp.com/v4/oa/access_token', {
+        method: 'POST', headers: { secret_key: c.zalo_app_secret, 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+      if (!j?.access_token) throw new Error('Làm mới token OA lỗi: ' + JSON.stringify(j).slice(0, 300));
+      await setCfg('zalo_oa_access_token', j.access_token);
+      if (j.refresh_token) await setCfg('zalo_oa_refresh_token', j.refresh_token);
+      await setCfg('zalo_oa_token_at', Date.now());
+      return j.access_token;
+    } finally {
+      try { await conn.query("SELECT RELEASE_LOCK('oms_zalo_oa_refresh')"); } catch {}
+      conn.release();
+    }
+  }
+  async function oaSend(body) {
+    const url = 'https://openapi.zalo.me/v3.0/oa/message/promotion';
+    const call = async tk => zFetch(url, { method: 'POST', headers: { access_token: tk, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    let r = await call(await oaToken());
+    if (r.j?.error === -216 || r.j?.error === -124) r = await call(await oaToken(true)); // token sai / hết hạn → làm mới 1 lần
+    return r.j;
+  }
+
+  // ---------------- API công khai cho mini app ----------------
+  app.use('/oms/zalo', (req, res, next) => {
+    res.set('Access-Control-Allow-Origin', '*');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, X-Zalo-Token');
+    res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
+
+  const vnDay = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+  async function spList(onlyId) {
+    return db(`SELECT p.id, p.ten_sp, p.gia_ban, p.mo_ta, p.hinh_anh, p.danh_muc,
+        z.ten_hien, z.mo_ta AS z_mo_ta, z.anh, z.gia_km, z.nhan, z.thu_tu, z.chi_nhanh_id
+      FROM oms_zalo_sp z JOIN oms_products p ON p.id=z.product_id
+      WHERE z.hien=1 AND p.active=1${onlyId ? ' AND p.id=?' : ''} ORDER BY z.thu_tu, p.ten_sp`, onlyId ? [onlyId] : []);
+  }
+  const spOut = p => ({
+    id: p.id, ten: p.ten_hien || p.ten_sp, gia_goc: Number(p.gia_ban) || 0, gia: giaOf(p),
+    anh: p.anh || p.hinh_anh || '', mo_ta: p.z_mo_ta || p.mo_ta || '', danh_muc: p.danh_muc || '', nhan: p.nhan || '',
+  });
+
+  app.get('/oms/zalo/api/shop', wrap(async (req, res) => {
+    if (!getPool()) return res.status(503).json({ error: 'Chưa cấu hình' });
+    await ensure();
+    const c = await cfg(), d = vnDay();
+    const km = await db(`SELECT id, tieu_de, noi_dung, anh, product_id FROM oms_zalo_km
+      WHERE hien=1 AND (tu_ngay='' OR tu_ngay<=?) AND (den_ngay='' OR den_ngay>=?) ORDER BY id DESC LIMIT 10`, [d, d]);
+    res.set('Cache-Control', 'no-store').json({
+      ten_shop: c.zalo_ten_shop, hotline: c.zalo_hotline, gioi_thieu: c.zalo_gioi_thieu, oa_id: c.zalo_oa_id,
+      khuyen_mai: km, san_pham: (await spList()).map(spOut),
+    });
+  }));
+
+  // Khách mở app: ghi nhận (Zalo ID lấy từ access token, không tin id mini app gửi). phone_token → SĐT.
+  app.post('/oms/zalo/api/khach', jsonParser, wrap(async (req, res) => {
+    await ensure();
+    const b = req.body || {};
+    const me = await zaloMe(b.access_token);
+    if (!me) return res.status(401).json({ error: 'Không xác thực được tài khoản Zalo' });
+    const now = utcStr();
+    const sdt = b.phone_token ? await zaloPhone(b.access_token, String(b.phone_token)) : '';
+    const ten = String(b.ten || me.name || '').slice(0, 120), avatar = String(b.avatar || me.avatar || '').slice(0, 500);
+    const idByOA = String(b.id_by_oa || '').slice(0, 64), nguon = String(b.nguon || '').slice(0, 120);
+    const quanTam = b.quan_tam === undefined ? null : (b.quan_tam ? 1 : 0);
+    await db(`INSERT INTO oms_zalo_khach (zalo_id, id_by_oa, ten, avatar, sdt, quan_tam, nguon, lan_dau_at, lan_cuoi_at)
+      VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE
+        id_by_oa=IF(VALUES(id_by_oa)<>'', VALUES(id_by_oa), id_by_oa), ten=IF(VALUES(ten)<>'', VALUES(ten), ten),
+        avatar=IF(VALUES(avatar)<>'', VALUES(avatar), avatar), sdt=IF(VALUES(sdt)<>'', VALUES(sdt), sdt),
+        quan_tam=${quanTam === null ? 'quan_tam' : 'VALUES(quan_tam)'}, lan_cuoi_at=VALUES(lan_cuoi_at),
+        so_lan_mo=so_lan_mo+${b.mo_app ? 1 : 0}`,
+      [me.id, idByOA, ten, avatar, sdt, quanTam ?? 0, nguon, now, now]);
+    const [k] = await db('SELECT sdt FROM oms_zalo_khach WHERE zalo_id=?', [me.id]);
+    res.json({ ok: true, sdt: k?.sdt || '' });
+  }));
+
+  // Đặt hàng: 1 SP / đơn (như đơn Ladipage). Bấm 2 lần / gửi lại trong 10 phút cùng SĐT + SP → trả đơn cũ.
+  const rate = new Map(); // ip → [thời điểm]; giới hạn 10 đơn / giờ / IP (mỗi tiến trình)
+  app.post('/oms/zalo/api/dat-hang', jsonParser, wrap(async (req, res) => {
+    if (!getPool()) return res.status(503).json({ error: 'Chưa cấu hình' });
+    await ensure();
+    const b = req.body || {};
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+    const ts = (rate.get(ip) || []).filter(t => t > Date.now() - 3600000);
+    if (ts.length >= 10) return res.status(429).json({ error: 'Bạn đặt quá nhiều đơn, vui lòng gọi hotline' });
+    const v = checkDatHang(b, normPhone);
+    if (v.error) return res.status(400).json({ error: v.error });
+    const [p] = await spList(Number(b.product_id) || 0);
+    if (!p) return res.status(404).json({ error: 'Sản phẩm không còn bán' });
+    const me = b.access_token ? await zaloMe(b.access_token) : null;
+    const nguon = String(b.nguon || '').slice(0, 120);
+    const ten = p.ten_hien || p.ten_sp, gia = giaOf(p), cn = Number(p.chi_nhanh_id) || 1;
+
+    const [dup] = await db(`SELECT o.id FROM oms_orders o JOIN oms_zalo_don z ON z.order_id=o.id
+      WHERE o.sdt_norm=? AND z.product_id=? AND o.ngay_ve>=? ORDER BY o.id DESC LIMIT 1`, [v.sdt, p.id, utcStr(Date.now() - 10 * 60000)]);
+    if (dup) return res.json({ ok: true, id: dup.id, trung: true });
+
+    ts.push(Date.now()); rate.set(ip, ts);
+    const now = utcStr(), addr = parseAddress(v.dia_chi);
+    const ghiChu = [v.ghi_chu, Number(p.gia_km) > 0 && gia < Number(p.gia_ban) ? `Giá KM Zalo ${gia.toLocaleString('vi-VN')}đ (gốc ${Number(p.gia_ban).toLocaleString('vi-VN')}đ)` : '']
+      .filter(Boolean).join(' · ');
+    const r = await db(`INSERT INTO oms_orders
+      (ngay_ve, nv_marketing, ten_kh, sdt, dia_chi_full, tinh, quan, phuong, dia_chi, trang_thai, san_pham, so_luong, gia_ban, tong_tien,
+       utm_source, utm_campaign, ghi_chu, tin_nhan_goc, nguon_du_lieu, chi_nhanh_id, sdt_norm)
+      VALUES (?,?,?,?,?,?,?,?,?,'Đơn mới',?,?,?,?,?,?,?,?,?,?,?)`,
+      [now, '', v.ten, v.sdt, v.dia_chi, addr.tinh, addr.quan, addr.phuong, addr.diaChi, ten, v.so_luong, gia, gia * v.so_luong,
+       'zalo_mini_app', nguon, ghiChu, `Zalo Mini App${me ? ' · Zalo: ' + (me.name || me.id) : ''}${nguon ? ' · QR: ' + nguon : ''}`,
+       NGUON_ZALO, cn, v.sdt]);
+    const id = r.insertId;
+    await db('INSERT INTO oms_zalo_don (order_id, zalo_id, product_id, nguon, at) VALUES (?,?,?,?,?)', [id, me?.id || '', p.id, nguon, now]);
+    if (me) await db('UPDATE oms_zalo_khach SET so_don=so_don+1, sdt=IF(sdt=\'\', ?, sdt) WHERE zalo_id=?', [v.sdt, me.id]);
+    logOrder(id, 'Zalo Mini App', 'Đơn về', `Zalo Mini App${nguon ? ' (QR ' + nguon + ')' : ''}`);
+    try {
+      const sale = await pickSale(cn);
+      if (sale) {
+        await db('UPDATE oms_orders SET sale_phu_trach=?, sale_nhan_at=? WHERE id=?', [sale, utcStr(), id]);
+        logOrder(id, 'Hệ thống', 'Chia sale', sale);
+      }
+    } catch (e) { console.error('[Zalo] chia sale lỗi:', e.message); }
+    try { push?.(`${ten} — Đơn Zalo Mini App!`, `${v.ten} — ${ten}`, id); } catch {}
+    res.status(201).json({ ok: true, id });
+  }));
+
+  // Đơn của khách (đã xác thực bằng access token)
+  app.get('/oms/zalo/api/don-cua-toi', wrap(async (req, res) => {
+    await ensure();
+    const me = await zaloMe(req.get('X-Zalo-Token'));
+    if (!me) return res.status(401).json({ error: 'Không xác thực được tài khoản Zalo' });
+    const rows = await db(`SELECT o.id, o.ngay_ve, o.san_pham, o.so_luong, o.tong_tien, o.phi_ship, o.trang_thai, o.ma_van_don, o.don_vi_vc
+      FROM oms_zalo_don z JOIN oms_orders o ON o.id=z.order_id WHERE z.zalo_id=? ORDER BY o.id DESC LIMIT 30`, [me.id]);
+    // Trạng thái nội bộ (KNM, Không mua…) → chữ cho khách
+    const tt = s => ({ 'Đơn mới': 'Chờ xác nhận', 'Đã chốt': 'Đã xác nhận', 'Đang ship': 'Đang giao', 'Ship thành công': 'Đã giao',
+      'Hoàn thành công': 'Đã huỷ', 'Không mua': 'Đã huỷ', 'Huỷ': 'Đã huỷ' }[s] || (String(s).startsWith('KNM') ? 'Chờ xác nhận' : s));
+    res.json(rows.map(o => ({ id: o.id, ngay: o.ngay_ve, san_pham: o.san_pham, so_luong: o.so_luong,
+      tong: (Number(o.tong_tien) || 0) + (Number(o.phi_ship) || 0), trang_thai: tt(o.trang_thai), ma_van_don: o.ma_van_don || '', dvvc: o.don_vi_vc || '' })));
+  }));
+
+  // Ảnh tải lên (DATA_DIR/zalo-img). Lưu ý: backupDataDir chỉ chép .json → ảnh không có trong backup.
+  app.get('/oms/zalo/img/:f', (req, res) => {
+    const f = path.basename(req.params.f);
+    if (!/^[\w-]+\.(jpg|png|webp)$/.test(f)) return res.sendStatus(404);
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.sendFile(path.join(IMG_DIR, f), e => e && !res.headersSent && res.sendStatus(404));
+  });
+
+  // ---------------- API quản lý (admin OMS) ----------------
+  app.get('/oms/api/zalo/config', admin, wrap(async (req, res) => {
+    await ensure();
+    const c = await cfg();
+    const out = {};
+    for (const k of CFG_KEYS) out[k] = SECRET.has(k) ? (c[k] ? '••••' : '') : c[k];
+    out.co_token_oa = !!c.zalo_oa_access_token;
+    out.token_oa_at = Number(c.zalo_oa_token_at) || 0;
+    out.api_base = `${req.protocol}://${req.get('host')}`;
+    res.json(out);
+  }));
+  app.post('/oms/api/zalo/config', admin, jsonParser, wrap(async (req, res) => {
+    const b = req.body || {};
+    for (const k of CFG_KEYS) {
+      if (b[k] === undefined || k === 'zalo_oa_token_at') continue;
+      const v = String(b[k]).trim();
+      if (SECRET.has(k) && (v === '••••' || !v)) continue; // ô mật để trống / chưa sửa = giữ nguyên
+      await setCfg(k, v.slice(0, 2000));
+      if (k === 'zalo_oa_access_token') await setCfg('zalo_oa_token_at', Date.now());
+    }
+    res.json({ ok: true });
+  }));
+  app.post('/oms/api/zalo/oa-test', admin, wrap(async (req, res) => {
+    try {
+      const tk = await oaToken();
+      const { j } = await zFetch('https://openapi.zalo.me/v2.0/oa/getoa', { headers: { access_token: tk } });
+      res.json({ ok: !j?.error, zalo: j });
+    } catch (e) { res.json({ ok: false, error: e.message }); }
+  }));
+
+  app.get('/oms/api/zalo/sp', admin, wrap(async (req, res) => {
+    await ensure();
+    res.json(await db(`SELECT p.id, p.ma_sp, p.ten_sp, p.gia_ban, p.hinh_anh, p.danh_muc, p.active, p.mo_ta,
+        IFNULL(z.hien,0) AS hien, IFNULL(z.chi_nhanh_id,1) AS chi_nhanh_id, IFNULL(z.thu_tu,0) AS thu_tu,
+        IFNULL(z.gia_km,0) AS gia_km, IFNULL(z.nhan,'') AS nhan, IFNULL(z.ten_hien,'') AS ten_hien,
+        IFNULL(z.mo_ta,'') AS z_mo_ta, IFNULL(z.anh,'') AS anh
+      FROM oms_products p LEFT JOIN oms_zalo_sp z ON z.product_id=p.id ORDER BY IFNULL(z.hien,0) DESC, IFNULL(z.thu_tu,0), p.ten_sp`));
+  }));
+  app.post('/oms/api/zalo/sp', admin, jsonParser, wrap(async (req, res) => {
+    await ensure();
+    const b = req.body || {}, id = Number(b.product_id) || 0;
+    const [p] = await db('SELECT id FROM oms_products WHERE id=?', [id]);
+    if (!p) return res.status(404).json({ error: 'Không có sản phẩm' });
+    const [br] = await db('SELECT id FROM oms_branches WHERE id=?', [Number(b.chi_nhanh_id) || 1]);
+    if (!br) return res.status(400).json({ error: 'Chi nhánh không tồn tại' });
+    await db(`INSERT INTO oms_zalo_sp (product_id, hien, chi_nhanh_id, thu_tu, gia_km, nhan, ten_hien, mo_ta, anh, cap_nhat_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE hien=VALUES(hien), chi_nhanh_id=VALUES(chi_nhanh_id),
+        thu_tu=VALUES(thu_tu), gia_km=VALUES(gia_km), nhan=VALUES(nhan), ten_hien=VALUES(ten_hien), mo_ta=VALUES(mo_ta),
+        anh=VALUES(anh), cap_nhat_at=VALUES(cap_nhat_at)`,
+      [id, b.hien ? 1 : 0, br.id, Math.round(Number(b.thu_tu) || 0), Math.max(0, Math.round(Number(b.gia_km) || 0)),
+       String(b.nhan || '').trim().slice(0, 40), String(b.ten_hien || '').trim().slice(0, 255), String(b.mo_ta || '').slice(0, 5000),
+       String(b.anh || '').trim().slice(0, 500), utcStr()]);
+    res.json({ ok: true });
+  }));
+  // Tải ảnh: trình duyệt thu nhỏ (≤ 1000px, JPEG) rồi gửi base64
+  app.post('/oms/api/zalo/anh', admin, express_json_big(), wrap(async (req, res) => {
+    const m = String(req.body?.data || '').match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return res.status(400).json({ error: 'Ảnh không hợp lệ' });
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 3 * 1024 * 1024) return res.status(400).json({ error: 'Ảnh > 3 MB' });
+    fs.mkdirSync(IMG_DIR, { recursive: true });
+    const f = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
+    fs.writeFileSync(path.join(IMG_DIR, f), buf);
+    res.json({ ok: true, url: `${req.protocol}://${req.get('host')}/oms/zalo/img/${f}` });
+  }));
+
+  app.get('/oms/api/zalo/khach', admin, wrap(async (req, res) => {
+    await ensure();
+    const q = String(req.query.q || '').trim();
+    const where = q ? 'WHERE ten LIKE ? OR sdt LIKE ? OR nguon LIKE ?' : '';
+    const ps = q ? [`%${q}%`, `%${q}%`, `%${q}%`] : [];
+    const rows = await db(`SELECT * FROM oms_zalo_khach ${where} ORDER BY lan_cuoi_at DESC LIMIT 500`, ps);
+    const [t] = await db(`SELECT COUNT(*) AS tong, SUM(quan_tam=1) AS quan_tam, SUM(id_by_oa<>'' AND ngung_nhan=0) AS nhan_duoc,
+      SUM(sdt<>'') AS co_sdt, SUM(so_don>0) AS co_don FROM oms_zalo_khach`);
+    const nguon = await db(`SELECT nguon, COUNT(*) AS khach, SUM(so_don) AS don FROM oms_zalo_khach GROUP BY nguon ORDER BY khach DESC LIMIT 50`);
+    res.json({ rows, tong: t, nguon });
+  }));
+  app.post('/oms/api/zalo/khach/ngung', admin, jsonParser, wrap(async (req, res) => {
+    await db('UPDATE oms_zalo_khach SET ngung_nhan=? WHERE zalo_id=?', [req.body?.ngung ? 1 : 0, String(req.body?.zalo_id || '')]);
+    res.json({ ok: true });
+  }));
+
+  app.get('/oms/api/zalo/km', admin, wrap(async (req, res) => {
+    await ensure();
+    res.json({
+      km: await db('SELECT * FROM oms_zalo_km ORDER BY id DESC LIMIT 200'),
+      gui: await db('SELECT id, km_id, nguoi, at, xong_at, trang_thai, tong, ok, loi FROM oms_zalo_gui ORDER BY id DESC LIMIT 100'),
+    });
+  }));
+  app.post('/oms/api/zalo/km', admin, jsonParser, wrap(async (req, res) => {
+    await ensure();
+    const b = req.body || {}, u = req.session.omsUser;
+    const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+    const f = [String(b.tieu_de || '').trim().slice(0, 200), String(b.noi_dung || '').slice(0, 2000), String(b.anh || '').trim().slice(0, 500),
+      Number(b.product_id) || 0, String(b.nut || '').trim().slice(0, 40), day(b.tu_ngay), day(b.den_ngay), b.hien ? 1 : 0];
+    if (!f[0]) return res.status(400).json({ error: 'Thiếu tiêu đề' });
+    if (b.id) await db('UPDATE oms_zalo_km SET tieu_de=?, noi_dung=?, anh=?, product_id=?, nut=?, tu_ngay=?, den_ngay=?, hien=? WHERE id=?', [...f, Number(b.id)]);
+    else await db('INSERT INTO oms_zalo_km (tieu_de, noi_dung, anh, product_id, nut, tu_ngay, den_ngay, hien, nguoi, tao_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [...f, String(u?.ho_ten || u?.username || ''), utcStr()]);
+    res.json({ ok: true });
+  }));
+  app.post('/oms/api/zalo/km/xoa', admin, jsonParser, wrap(async (req, res) => {
+    await db('DELETE FROM oms_zalo_km WHERE id=?', [Number(req.body?.id) || 0]);
+    res.json({ ok: true });
+  }));
+
+  // Gửi khuyến mại qua OA. thu = true: chỉ gửi cho 1 id_by_oa (thử). Còn lại: mọi khách có id_by_oa, chưa ngừng nhận.
+  // Chạy nền trong tiến trình nhận request, ghi tiến độ vào oms_zalo_gui (trang đọc lại). 1 lượt / lúc.
+  app.post('/oms/api/zalo/km/gui', admin, jsonParser, wrap(async (req, res) => {
+    await ensure();
+    const b = req.body || {}, u = req.session.omsUser;
+    const [km] = await db('SELECT * FROM oms_zalo_km WHERE id=?', [Number(b.id) || 0]);
+    if (!km) return res.status(404).json({ error: 'Không có khuyến mại' });
+    const c = await cfg();
+    const link = miniLink(c.zalo_mini_app_id, { km: km.id, sp: km.product_id || undefined, nguon: 'oa-km-' + km.id });
+    if (b.thu) {
+      const uid = String(b.thu).trim();
+      try { const j = await oaSend(promotionBody(km, uid, link)); return res.json({ ok: !j?.error, zalo: j }); }
+      catch (e) { return res.json({ ok: false, error: e.message }); }
+    }
+    const [dang] = await db("SELECT id FROM oms_zalo_gui WHERE trang_thai='dang' AND at>?", [utcStr(Date.now() - 3 * 3600000)]);
+    if (dang) return res.status(409).json({ error: `Lượt gửi #${dang.id} đang chạy` });
+    const ds = await db("SELECT zalo_id, id_by_oa FROM oms_zalo_khach WHERE id_by_oa<>'' AND ngung_nhan=0");
+    if (!ds.length) return res.status(400).json({ error: 'Chưa có khách nào nhận được tin OA (cần khách quan tâm OA)' });
+    const r = await db('INSERT INTO oms_zalo_gui (km_id, nguoi, at, tong) VALUES (?,?,?,?)', [km.id, String(u?.ho_ten || u?.username || ''), utcStr(), ds.length]);
+    const gid = r.insertId;
+    res.json({ ok: true, id: gid, tong: ds.length });
+    (async () => {
+      let ok = 0, loi = 0; const loiMau = {};
+      for (const k of ds) {
+        try {
+          const j = await oaSend(promotionBody(km, k.id_by_oa, link));
+          if (j?.error) { loi++; const m = `${j.error}: ${j.message || ''}`; loiMau[m] = (loiMau[m] || 0) + 1; } else ok++;
+        } catch (e) { loi++; loiMau[e.message] = (loiMau[e.message] || 0) + 1; }
+        if ((ok + loi) % 20 === 0) await db('UPDATE oms_zalo_gui SET ok=?, loi=?, chi_tiet=? WHERE id=?', [ok, loi, JSON.stringify(loiMau), gid]);
+        await new Promise(s => setTimeout(s, 300));
+      }
+      await db("UPDATE oms_zalo_gui SET ok=?, loi=?, chi_tiet=?, trang_thai='xong', xong_at=? WHERE id=?", [ok, loi, JSON.stringify(loiMau), utcStr(), gid]);
+    })().catch(e => db("UPDATE oms_zalo_gui SET trang_thai='loi', chi_tiet=? WHERE id=?", [e.message, gid]).catch(() => {}));
+  }));
+  app.get('/oms/api/zalo/gui/:id', admin, wrap(async (req, res) => {
+    const [g] = await db('SELECT * FROM oms_zalo_gui WHERE id=?', [Number(req.params.id) || 0]);
+    res.json(g || null);
+  }));
+
+  // Thống kê đơn từ mini app theo nguồn QR
+  app.get('/oms/api/zalo/don', admin, wrap(async (req, res) => {
+    await ensure();
+    const since = String(req.query.since || utcStr(Date.now() - 30 * 86400000)).slice(0, 10);
+    res.json(await db(`SELECT z.nguon, COUNT(*) AS don, SUM(o.trang_thai IN ('Đã chốt','Đang ship','Ship thành công')) AS chot,
+        SUM(IF(o.trang_thai IN ('Đã chốt','Đang ship','Ship thành công'), o.tong_tien, 0)) AS doanh_thu
+      FROM oms_zalo_don z JOIN oms_orders o ON o.id=z.order_id WHERE z.at>=? GROUP BY z.nguon ORDER BY don DESC`, [since]));
+  }));
+
+  console.log('[OMS] Zalo Mini App: /oms/zalo/api/*, quản lý /oms-zalo.html');
+}
+
+// express.json giới hạn lớn cho ảnh base64 (import express ở đây gây vòng phụ thuộc → tự parse)
+function express_json_big() {
+  return (req, res, next) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > 6 * 1024 * 1024) { res.status(413).end(); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { req.body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); next(); } catch { res.status(400).json({ error: 'JSON lỗi' }); } });
+  };
+}

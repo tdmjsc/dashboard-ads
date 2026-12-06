@@ -1,0 +1,12 @@
+{
+  "app": {
+    "title": "Cửa hàng",
+    "headerColor": "#0068ff",
+    "textColor": "white",
+    "statusBarColor": "#0068ff",
+    "leftButton": "back"
+  },
+  "listCSS": [],
+  "listSyncJS": [],
+  "listAsyncJS": []
+}

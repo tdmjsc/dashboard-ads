@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="vi" data-ui="tw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OMS — Zalo Mini App</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="/vendor/qrcode-generator.js"></script>
+<style>
+  body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #eef5f2; }
+  input, select, textarea { border: 1px solid #d1d5db; border-radius: 8px; padding: 7px 9px; font-size: 15px; background: #fff; }
+  .tab { padding: 10px 8px; font-weight: 600; color: #66807f; border-bottom: 3px solid transparent; white-space: nowrap; }
+  .tab.on { color: #0068ff; border-color: #0068ff; }
+  .btn { border-radius: 8px; padding: 7px 12px; font-weight: 600; font-size: 14px; }
+  .card { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); padding: 14px; }
+  td, th { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid #eef2f1; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .hidden { display: none !important; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 10px; }
+  .modal > div { background: #fff; width: 100%; max-width: 560px; border-radius: 14px; padding: 18px; max-height: 92vh; overflow: auto; }
+  label.f { display: block; font-size: 13px; color: #4d6463; margin-top: 8px; }
+  label.f > input, label.f > select, label.f > textarea { display: block; width: 100%; margin-top: 3px; }
+  .muted { color: #66807f; font-size: 13px; }
+  @media print { body > *:not(#printArea) { display: none !important; } #printArea { display: block !important; } }
+</style>
+<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script>
+</head>
+<body class="text-gray-800">
+<header class="bg-white border-b sticky top-0 z-30">
+  <div class="max-w-6xl mx-auto px-3 py-2 flex items-center gap-2">
+    <a href="/oms-admin.html" class="text-sm text-blue-600 whitespace-nowrap">← OMS</a>
+    <h1 class="font-bold flex-1 truncate">Zalo Mini App</h1>
+  </div>
+  <nav class="max-w-6xl mx-auto flex overflow-x-auto px-2">
+    <button class="tab on" data-tab="sp">🛍️ Sản phẩm</button>
+    <button class="tab" data-tab="km">🎁 Khuyến mại</button>
+    <button class="tab" data-tab="khach">👥 Khách</button>
+    <button class="tab" data-tab="qr">🔳 Mã QR</button>
+    <button class="tab" data-tab="cfg">⚙️ Cấu hình</button>
+  </nav>
+</header>
+
+<main class="max-w-6xl mx-auto p-3 space-y-3">
+  <div id="loginBox" class="card hidden max-w-sm mx-auto space-y-2">
+    <h2 class="font-bold">Đăng nhập OMS (admin)</h2>
+    <input id="lgUser" placeholder="Tài khoản" class="w-full" autocomplete="username">
+    <input id="lgPass" type="password" placeholder="Mật khẩu" class="w-full" autocomplete="current-password">
+    <button id="lgBtn" class="btn bg-blue-600 text-white w-full">Đăng nhập</button>
+    <div id="lgMsg" class="text-sm text-red-600"></div>
+  </div>
+
+  <section id="tab-sp" class="space-y-3">
+    <div class="card">
+      <div class="flex flex-wrap gap-2 items-center">
+        <input id="spQ" placeholder="Tìm sản phẩm…" class="flex-1 min-w-[180px]">
+        <label class="text-sm"><input type="checkbox" id="spChiHien"> Chỉ SP đang hiện</label>
+      </div>
+      <p class="muted mt-2">Sản phẩm lấy từ bảng Sản phẩm OMS. Bật "Hiện" để đưa lên mini app; mỗi SP chọn chi nhánh nhận đơn. Tên / mô tả / ảnh để trống thì dùng của bảng Sản phẩm.</p>
+    </div>
+    <div class="card overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-500">
+      <th>Ảnh</th><th>Sản phẩm</th><th class="num">Giá</th><th class="num">Giá KM</th><th>Chi nhánh</th><th>Hiện</th><th></th>
+    </tr></thead><tbody id="spBody"></tbody></table></div>
+  </section>
+
+  <section id="tab-km" class="space-y-3 hidden">
+    <div class="card flex flex-wrap items-center gap-2">
+      <button class="btn bg-blue-600 text-white" onclick="kmEdit()">+ Khuyến mại mới</button>
+      <p class="muted flex-1">Khuyến mại đang trong hạn + bật "Hiện" xuất hiện thành banner trong mini app. Nút "Gửi" gửi tin Truyền thông qua Zalo OA cho mọi khách đã quan tâm OA (Zalo tính phí từng tin; nên "Gửi thử" cho chính mình trước).</p>
+    </div>
+    <div id="kmList" class="grid gap-3 md:grid-cols-2"></div>
+    <div class="card"><h3 class="font-bold mb-2">Lịch sử gửi</h3><div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-500">
+      <th>#</th><th>Khuyến mại</th><th>Lúc</th><th>Người gửi</th><th class="num">Tổng</th><th class="num">Thành công</th><th class="num">Lỗi</th><th>Trạng thái</th></tr></thead>
+      <tbody id="guiBody"></tbody></table></div></div>
+  </section>
+
+  <section id="tab-khach" class="space-y-3 hidden">
+    <div class="card"><div id="khTong" class="flex flex-wrap gap-4 text-sm"></div>
+      <input id="khQ" placeholder="Tìm tên / SĐT / nguồn QR…" class="w-full mt-2"></div>
+    <div class="card overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-500">
+      <th>Khách</th><th>SĐT</th><th>Quan tâm OA</th><th>Nguồn QR</th><th class="num">Lần mở</th><th class="num">Đơn</th><th>Lần đầu</th><th>Gần nhất</th><th>Nhận KM</th>
+    </tr></thead><tbody id="khBody"></tbody></table></div>
+    <div class="card"><h3 class="font-bold mb-2">Đơn theo nguồn QR (30 ngày)</h3><table class="w-full text-sm"><thead><tr class="text-gray-500">
+      <th>Nguồn</th><th class="num">Đơn</th><th class="num">Chốt</th><th class="num">Doanh thu chốt</th></tr></thead><tbody id="donNguon"></tbody></table></div>
+  </section>
+
+  <section id="tab-qr" class="space-y-3 hidden">
+    <div class="card space-y-2">
+      <p class="muted">Mỗi chỗ đặt QR (tờ rơi, hộp hàng, quầy, bài Facebook…) nên dùng 1 "nguồn" riêng để biết khách đến từ đâu (tab Khách). Có thể mở thẳng 1 sản phẩm.</p>
+      <div class="flex flex-wrap gap-2">
+        <label class="f flex-1 min-w-[160px]">Nguồn (không dấu, vd <code>hop-hang</code>)<input id="qrNguon" value="hop-hang"></label>
+        <label class="f flex-1 min-w-[200px]">Mở sản phẩm (tuỳ chọn)<select id="qrSp"><option value="">— Trang chủ —</option></select></label>
+        <label class="f w-28">Cỡ (cm)<input id="qrCm" type="number" value="5" min="2" max="20"></label>
+      </div>
+      <div class="flex gap-2"><button class="btn bg-blue-600 text-white" onclick="qrMake()">Tạo QR</button><button class="btn bg-gray-200" onclick="window.print()">🖨️ In</button></div>
+      <div id="qrMsg" class="text-sm text-red-600"></div>
+      <div id="qrOut" class="flex flex-col items-center gap-2"></div>
+    </div>
+  </section>
+
+  <section id="tab-cfg" class="space-y-3 hidden">
+    <div class="card space-y-1 max-w-2xl">
+      <h3 class="font-bold">Thông tin shop (hiện trong mini app)</h3>
+      <label class="f">Tên shop<input id="c_zalo_ten_shop"></label>
+      <label class="f">Hotline<input id="c_zalo_hotline"></label>
+      <label class="f">Giới thiệu ngắn<textarea id="c_zalo_gioi_thieu" rows="2"></textarea></label>
+      <h3 class="font-bold pt-3">Zalo</h3>
+      <label class="f">Mini App ID (trong link <code>zalo.me/s/&lt;ID&gt;</code>, dùng tạo QR + nút trong tin OA)<input id="c_zalo_mini_app_id"></label>
+      <label class="f">Zalo App ID (developers.zalo.me → ứng dụng)<input id="c_zalo_app_id"></label>
+      <label class="f">Zalo App Secret Key (đổi token SĐT, làm mới token OA)<input id="c_zalo_app_secret" type="password" placeholder="để trống = giữ nguyên"></label>
+      <label class="f">OA ID (nút "Quan tâm OA" trong mini app)<input id="c_zalo_oa_id"></label>
+      <label class="f">OA Access Token (gửi tin; lấy ở API Explorer của Zalo)<input id="c_zalo_oa_access_token" type="password" placeholder="để trống = giữ nguyên"></label>
+      <label class="f">OA Refresh Token (máy chủ tự làm mới access token mỗi ~20 giờ)<input id="c_zalo_oa_refresh_token" type="password" placeholder="để trống = giữ nguyên"></label>
+      <div class="flex gap-2 pt-2"><button class="btn bg-blue-600 text-white" onclick="cfgSave()">Lưu</button><button class="btn bg-gray-200" onclick="oaTest()">Kiểm tra OA</button></div>
+      <pre id="cfgMsg" class="text-xs whitespace-pre-wrap"></pre>
+      <p class="muted pt-2">Địa chỉ API cho mini app (biến <code>VITE_API_BASE</code> trong <code>zalo-mini-app/.env</code>, và thêm tên miền này vào danh sách tên miền được phép của mini app trên trang quản lý Zalo Mini App): <b id="apiBase"></b></p>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden"><div id="modalBody"></div></div>
+<div id="printArea" class="hidden"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = v => (Number(v) || 0).toLocaleString('vi-VN');
+const fmtT = v => v ? new Date(String(v).replace(' ', 'T') + 'Z').toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+let SP = [], BR = [], CFG = {}, KM = [];
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, method: opt.method || (opt.body ? 'POST' : 'GET'), headers: opt.body ? { 'Content-Type': 'application/json' } : undefined,
+    body: opt.body ? JSON.stringify(opt.body) : undefined });
+  let j = null; try { j = await r.json(); } catch {}
+  if (r.status === 401 || r.status === 403) { showLogin(r.status === 403 ? 'Cần tài khoản admin OMS' : ''); throw new Error('Chưa đăng nhập'); }
+  if (!r.ok) throw new Error(j?.error || ('Lỗi ' + r.status));
+  return j;
+}
+function showLogin(msg) { $('loginBox').classList.remove('hidden'); $('lgMsg').textContent = msg || ''; document.querySelectorAll('section').forEach(s => s.classList.add('hidden')); }
+$('lgBtn').onclick = async () => {
+  try {
+    const r = await fetch('/oms/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: $('lgUser').value.trim(), password: $('lgPass').value }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); location.reload();
+  } catch (e) { $('lgMsg').textContent = e.message; }
+};
+function modal(html) { $('modalBody').innerHTML = html; $('modal').classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); }
+$('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + t));
+  ({ sp: loadSp, km: loadKm, khach: loadKhach, qr: qrInit, cfg: loadCfg })[t]?.();
+}
+
+// ---------------- Sản phẩm ----------------
+async function loadSp() {
+  [SP, BR] = await Promise.all([api('/oms/api/zalo/sp'), BR.length ? BR : api('/oms/api/branches').catch(() => [{ id: 1, ten: 'HKD TD' }])]);
+  renderSp();
+}
+$('spQ').oninput = renderSp; $('spChiHien').onchange = renderSp;
+const brName = id => (BR.find(b => Number(b.id) === Number(id)) || {}).ten || ('CN ' + id);
+function renderSp() {
+  const q = $('spQ').value.trim().toLowerCase(), chi = $('spChiHien').checked;
+  $('spBody').innerHTML = SP.filter(p => (!chi || p.hien) && (!q || (p.ten_sp + ' ' + p.ma_sp + ' ' + p.ten_hien).toLowerCase().includes(q))).map(p => {
+    const anh = p.anh || p.hinh_anh;
+    return `<tr class="${p.active ? '' : 'opacity-50'}">
+      <td>${anh ? `<img src="${esc(anh)}" class="w-12 h-12 object-cover rounded">` : '<div class="w-12 h-12 bg-gray-100 rounded grid place-items-center text-xs text-gray-400">ảnh</div>'}</td>
+      <td><b>${esc(p.ten_hien || p.ten_sp)}</b>${p.ten_hien ? `<div class="muted">${esc(p.ten_sp)}</div>` : ''}${p.nhan ? ` <span class="text-xs bg-red-100 text-red-700 rounded px-1">${esc(p.nhan)}</span>` : ''}
+        ${p.active ? '' : '<div class="text-xs text-red-600">SP đang tắt trong OMS</div>'}</td>
+      <td class="num">${money(p.gia_ban)}</td><td class="num">${p.gia_km ? money(p.gia_km) : ''}</td>
+      <td>${esc(brName(p.chi_nhanh_id))}</td>
+      <td><input type="checkbox" ${p.hien ? 'checked' : ''} onchange="spToggle(${p.id}, this.checked)"></td>
+      <td><button class="btn bg-gray-100" onclick="spEdit(${p.id})">✏️</button></td></tr>`;
+  }).join('') || '<tr><td colspan="7" class="muted">Không có sản phẩm</td></tr>';
+}
+const spBody = p => ({ product_id: p.id, hien: p.hien, chi_nhanh_id: p.chi_nhanh_id, thu_tu: p.thu_tu, gia_km: p.gia_km, nhan: p.nhan, ten_hien: p.ten_hien, mo_ta: p.z_mo_ta, anh: p.anh });
+async function spToggle(id, on) {
+  const p = SP.find(x => x.id === id); p.hien = on ? 1 : 0;
+  try { await api('/oms/api/zalo/sp', { body: spBody(p) }); renderSp(); } catch (e) { alert(e.message); loadSp(); }
+}
+function spEdit(id) {
+  const p = SP.find(x => x.id === id);
+  modal(`<h3 class="font-bold text-lg">${esc(p.ten_sp)}</h3>
+    <label class="f"><input type="checkbox" id="e_hien" ${p.hien ? 'checked' : ''} style="display:inline;width:auto"> Hiện trên mini app</label>
+    <label class="f">Chi nhánh nhận đơn<select id="e_cn">${BR.map(b => `<option value="${b.id}" ${Number(b.id) === Number(p.chi_nhanh_id) ? 'selected' : ''}>${esc(b.ten)}</option>`).join('')}</select></label>
+    <label class="f">Tên hiện cho khách (trống = "${esc(p.ten_sp)}")<input id="e_ten" value="${esc(p.ten_hien)}"></label>
+    <div class="flex gap-2"><label class="f flex-1">Giá KM (trống = giá ${money(p.gia_ban)}đ)<input id="e_km" type="number" value="${p.gia_km || ''}"></label>
+      <label class="f flex-1">Nhãn (vd Bán chạy, -20%)<input id="e_nhan" value="${esc(p.nhan)}" maxlength="40"></label>
+      <label class="f w-24">Thứ tự<input id="e_tt" type="number" value="${p.thu_tu || 0}"></label></div>
+    <label class="f">Ảnh (link) <input id="e_anh" value="${esc(p.anh)}" placeholder="${esc(p.hinh_anh || 'trống = ảnh bảng Sản phẩm')}"></label>
+    <div class="flex items-center gap-2 mt-1"><input type="file" id="e_file" accept="image/*" style="border:0;padding:0"><span id="e_up" class="muted"></span></div>
+    <label class="f">Mô tả cho khách (trống = mô tả bảng Sản phẩm)<textarea id="e_mota" rows="6">${esc(p.z_mo_ta)}</textarea></label>
+    <div class="flex gap-2 justify-end mt-3"><button class="btn bg-gray-200" onclick="closeModal()">Huỷ</button><button class="btn bg-blue-600 text-white" id="e_save">Lưu</button></div>`);
+  $('e_file').onchange = async () => {
+    const f = $('e_file').files[0]; if (!f) return;
+    $('e_up').textContent = 'Đang tải…';
+    try { const { url } = await api('/oms/api/zalo/anh', { body: { data: await shrink(f) } }); $('e_anh').value = url; $('e_up').textContent = '✅ Đã tải'; }
+    catch (e) { $('e_up').textContent = '❌ ' + e.message; }
+  };
+  $('e_save').onclick = async () => {
+    Object.assign(p, { hien: $('e_hien').checked ? 1 : 0, chi_nhanh_id: Number($('e_cn').value), ten_hien: $('e_ten').value.trim(), gia_km: Number($('e_km').value) || 0,
+      nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, anh: $('e_anh').value.trim(), z_mo_ta: $('e_mota').value });
+    try { await api('/oms/api/zalo/sp', { body: spBody(p) }); closeModal(); renderSp(); } catch (e) { alert(e.message); }
+  };
+}
+// Thu nhỏ ảnh ≤ 1000px, JPEG 85%
+function shrink(file) {
+  return new Promise((ok, no) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1000 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => no(new Error('Không đọc được ảnh'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+// ---------------- Khuyến mại ----------------
+async function loadKm() {
+  if (!SP.length) SP = await api('/oms/api/zalo/sp');
+  const { km, gui } = await api('/oms/api/zalo/km'); KM = km;
+  const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+  $('kmList').innerHTML = km.map(k => {
+    const trongHan = (!k.tu_ngay || k.tu_ngay <= today) && (!k.den_ngay || k.den_ngay >= today);
+    const sp = SP.find(p => p.id === k.product_id);
+    return `<div class="card space-y-1">
+      ${k.anh ? `<img src="${esc(k.anh)}" class="w-full h-36 object-cover rounded">` : ''}
+      <div class="font-bold">${esc(k.tieu_de)}</div><div class="text-sm whitespace-pre-wrap">${esc(k.noi_dung)}</div>
+      <div class="muted">${k.tu_ngay || '…'} → ${k.den_ngay || '…'} · ${k.hien && trongHan ? '<span class="text-green-700">đang hiện trong app</span>' : 'không hiện'}${sp ? ' · SP: ' + esc(sp.ten_hien || sp.ten_sp) : ''}</div>
+      <div class="flex flex-wrap gap-2 pt-1">
+        <button class="btn bg-gray-100" onclick="kmEdit(${k.id})">✏️ Sửa</button>
+        <button class="btn bg-gray-100" onclick="kmThu(${k.id})">Gửi thử</button>
+        <button class="btn bg-blue-600 text-white" onclick="kmGui(${k.id})">📨 Gửi cho khách</button>
+        <button class="btn bg-red-50 text-red-700 ml-auto" onclick="kmXoa(${k.id})">Xoá</button></div></div>`;
+  }).join('') || '<div class="card muted">Chưa có khuyến mại</div>';
+  $('guiBody').innerHTML = gui.map(g => `<tr><td>${g.id}</td><td>${esc((km.find(k => k.id === g.km_id) || {}).tieu_de || '#' + g.km_id)}</td>
+    <td>${fmtT(g.at)}</td><td>${esc(g.nguoi)}</td><td class="num">${g.tong}</td><td class="num">${g.ok}</td><td class="num">${g.loi ? `<a href="#" onclick="guiXem(${g.id});return false" class="text-red-600 underline">${g.loi}</a>` : 0}</td>
+    <td>${{ dang: '⏳ Đang gửi', xong: '✅ Xong', loi: '❌ Lỗi' }[g.trang_thai] || g.trang_thai}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">Chưa gửi lần nào</td></tr>';
+  if (gui.some(g => g.trang_thai === 'dang')) setTimeout(() => !$('tab-km').classList.contains('hidden') && loadKm(), 5000);
+}
+function kmEdit(id) {
+  const k = KM.find(x => x.id === id) || { hien: 1 };
+  modal(`<h3 class="font-bold text-lg">${id ? 'Sửa' : 'Thêm'} khuyến mại</h3>
+    <label class="f">Tiêu đề (≤ 100 ký tự hiện trong tin OA)<input id="k_td" value="${esc(k.tieu_de)}" maxlength="200"></label>
+    <label class="f">Nội dung<textarea id="k_nd" rows="5">${esc(k.noi_dung)}</textarea></label>
+    <label class="f">Ảnh banner (link)<input id="k_anh" value="${esc(k.anh)}"></label>
+    <div class="flex items-center gap-2 mt-1"><input type="file" id="k_file" accept="image/*" style="border:0;padding:0"><span id="k_up" class="muted"></span></div>
+    <label class="f">Bấm vào mở sản phẩm<select id="k_sp"><option value="0">— Trang chủ mini app —</option>${SP.filter(p => p.hien).map(p => `<option value="${p.id}" ${p.id === k.product_id ? 'selected' : ''}>${esc(p.ten_hien || p.ten_sp)}</option>`).join('')}</select></label>
+    <label class="f">Chữ trên nút (trong tin OA)<input id="k_nut" value="${esc(k.nut)}" placeholder="Xem ngay" maxlength="35"></label>
+    <div class="flex gap-2"><label class="f flex-1">Từ ngày<input id="k_tu" type="date" value="${k.tu_ngay || ''}"></label><label class="f flex-1">Đến ngày<input id="k_den" type="date" value="${k.den_ngay || ''}"></label></div>
+    <label class="f"><input type="checkbox" id="k_hien" ${k.hien ? 'checked' : ''} style="display:inline;width:auto"> Hiện banner trong mini app (khi trong hạn)</label>
+    <div class="flex gap-2 justify-end mt-3"><button class="btn bg-gray-200" onclick="closeModal()">Huỷ</button><button class="btn bg-blue-600 text-white" id="k_save">Lưu</button></div>`);
+  $('k_file').onchange = async () => {
+    const f = $('k_file').files[0]; if (!f) return; $('k_up').textContent = 'Đang tải…';
+    try { const { url } = await api('/oms/api/zalo/anh', { body: { data: await shrink(f) } }); $('k_anh').value = url; $('k_up').textContent = '✅ Đã tải'; }
+    catch (e) { $('k_up').textContent = '❌ ' + e.message; }
+  };
+  $('k_save').onclick = async () => {
+    try {
+      await api('/oms/api/zalo/km', { body: { id, tieu_de: $('k_td').value, noi_dung: $('k_nd').value, anh: $('k_anh').value, product_id: Number($('k_sp').value),
+        nut: $('k_nut').value, tu_ngay: $('k_tu').value, den_ngay: $('k_den').value, hien: $('k_hien').checked } });
+      closeModal(); loadKm();
+    } catch (e) { alert(e.message); }
+  };
+}
+async function kmXoa(id) { if (confirm('Xoá khuyến mại này?')) { await api('/oms/api/zalo/km/xoa', { body: { id } }); loadKm(); } }
+async function kmThu(id) {
+  const uid = prompt('ID người nhận theo OA (idByOA) — xem cột "ID theo OA" ở tab Khách (mở mini app của chính bạn trước):');
+  if (!uid) return;
+  const r = await api('/oms/api/zalo/km/gui', { body: { id, thu: uid } }).catch(e => ({ error: e.message }));
+  alert(r.ok ? '✅ Đã gửi thử' : '❌ ' + (r.error || JSON.stringify(r.zalo)));
+}
+async function kmGui(id) {
+  const k = KM.find(x => x.id === id);
+  if (!confirm(`Gửi "${k.tieu_de}" qua Zalo OA cho mọi khách đã quan tâm OA và chưa tắt nhận KM?\nZalo tính phí mỗi tin gửi thành công.`)) return;
+  try { const r = await api('/oms/api/zalo/km/gui', { body: { id } }); alert(`Đang gửi cho ${r.tong} khách`); loadKm(); } catch (e) { alert(e.message); }
+}
+async function guiXem(id) {
+  const g = await api('/oms/api/zalo/gui/' + id);
+  let t = g?.chi_tiet || ''; try { t = Object.entries(JSON.parse(t)).map(([m, n]) => `${n} × ${m}`).join('\n'); } catch {}
+  modal(`<h3 class="font-bold">Lỗi lượt gửi #${id}</h3><pre class="text-xs whitespace-pre-wrap mt-2">${esc(t)}</pre><div class="text-right mt-3"><button class="btn bg-gray-200" onclick="closeModal()">Đóng</button></div>`);
+}
+
+// ---------------- Khách ----------------
+let khT = null;
+$('khQ').oninput = () => { clearTimeout(khT); khT = setTimeout(loadKhach, 300); };
+async function loadKhach() {
+  const [{ rows, tong }, don] = await Promise.all([api('/oms/api/zalo/khach?q=' + encodeURIComponent($('khQ').value.trim())), api('/oms/api/zalo/don')]);
+  $('khTong').innerHTML = `<span>Khách: <b>${tong.tong || 0}</b></span><span>Quan tâm OA: <b>${tong.quan_tam || 0}</b></span>
+    <span>Nhận được KM qua OA: <b>${tong.nhan_duoc || 0}</b></span><span>Có SĐT: <b>${tong.co_sdt || 0}</b></span><span>Đã đặt đơn: <b>${tong.co_don || 0}</b></span>`;
+  $('khBody').innerHTML = rows.map(k => `<tr><td><div class="flex items-center gap-2">${k.avatar ? `<img src="${esc(k.avatar)}" class="w-7 h-7 rounded-full">` : ''}<span>${esc(k.ten || '(chưa cho xem tên)')}</span></div>
+      ${k.id_by_oa ? `<div class="muted">ID theo OA: <code>${esc(k.id_by_oa)}</code></div>` : ''}</td>
+    <td>${esc(k.sdt)}</td><td>${k.quan_tam ? '✅' : ''}</td><td>${esc(k.nguon)}</td><td class="num">${k.so_lan_mo}</td><td class="num">${k.so_don}</td>
+    <td>${fmtT(k.lan_dau_at)}</td><td>${fmtT(k.lan_cuoi_at)}</td>
+    <td><input type="checkbox" ${k.ngung_nhan ? '' : 'checked'} onchange="khNgung('${esc(k.zalo_id)}', !this.checked)"></td></tr>`).join('') || '<tr><td colspan="9" class="muted">Chưa có khách</td></tr>';
+  $('donNguon').innerHTML = don.map(d => `<tr><td>${esc(d.nguon || '(không nguồn)')}</td><td class="num">${d.don}</td><td class="num">${d.chot || 0}</td><td class="num">${money(d.doanh_thu)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Chưa có đơn</td></tr>';
+}
+async function khNgung(id, ngung) { await api('/oms/api/zalo/khach/ngung', { body: { zalo_id: id, ngung } }).catch(e => alert(e.message)); }
+
+// ---------------- QR ----------------
+async function qrInit() {
+  if (!SP.length) SP = await api('/oms/api/zalo/sp');
+  if (!CFG.zalo_mini_app_id) CFG = await api('/oms/api/zalo/config');
+  $('qrSp').innerHTML = '<option value="">— Trang chủ —</option>' + SP.filter(p => p.hien).map(p => `<option value="${p.id}">${esc(p.ten_hien || p.ten_sp)}</option>`).join('');
+}
+function qrMake() {
+  $('qrMsg').textContent = ''; $('qrOut').innerHTML = '';
+  if (!CFG.zalo_mini_app_id) return $('qrMsg').textContent = 'Chưa nhập Mini App ID (tab Cấu hình)';
+  const nguon = $('qrNguon').value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9_-]+/g, '-').slice(0, 60);
+  const q = new URLSearchParams(); if (nguon) q.set('nguon', nguon); if ($('qrSp').value) q.set('sp', $('qrSp').value);
+  const link = `https://zalo.me/s/${encodeURIComponent(CFG.zalo_mini_app_id)}/${q.toString() ? '?' + q : ''}`;
+  const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+  const cm = Math.max(2, Math.min(20, Number($('qrCm').value) || 5));
+  const svg = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  const sp = SP.find(p => String(p.id) === $('qrSp').value);
+  const html = `<div style="width:${cm}cm;text-align:center;font-family:Arial">${svg.replace('<svg ', `<svg style="width:${cm}cm;height:${cm}cm" `)}
+    <div style="font-size:${Math.max(8, cm * 2.2)}px;font-weight:bold">Quét bằng Zalo</div>${sp ? `<div style="font-size:${Math.max(7, cm * 1.8)}px">${esc(sp.ten_hien || sp.ten_sp)}</div>` : ''}</div>`;
+  $('qrOut').innerHTML = html + `<div class="text-xs break-all text-center"><a href="${esc(link)}" target="_blank" class="text-blue-600">${esc(link)}</a></div>`;
+  $('printArea').innerHTML = html;
+}
+
+// ---------------- Cấu hình ----------------
+const CFG_IDS = ['zalo_ten_shop', 'zalo_hotline', 'zalo_gioi_thieu', 'zalo_mini_app_id', 'zalo_app_id', 'zalo_app_secret', 'zalo_oa_id', 'zalo_oa_access_token', 'zalo_oa_refresh_token'];
+async function loadCfg() {
+  CFG = await api('/oms/api/zalo/config');
+  for (const k of CFG_IDS) $('c_' + k).value = CFG[k] || '';
+  $('apiBase').textContent = CFG.api_base;
+  $('cfgMsg').textContent = CFG.co_token_oa ? `Token OA cập nhật lúc ${new Date(CFG.token_oa_at).toLocaleString('vi-VN')}` : 'Chưa có token OA';
+}
+async function cfgSave() {
+  const b = {}; for (const k of CFG_IDS) b[k] = $('c_' + k).value;
+  try { await api('/oms/api/zalo/config', { body: b }); $('cfgMsg').textContent = '✅ Đã lưu'; loadCfg(); } catch (e) { $('cfgMsg').textContent = '❌ ' + e.message; }
+}
+async function oaTest() {
+  $('cfgMsg').textContent = 'Đang kiểm tra…';
+  const r = await api('/oms/api/zalo/oa-test', { body: {} }).catch(e => ({ error: e.message }));
+  $('cfgMsg').textContent = (r.ok ? '✅ ' : '❌ ') + (r.error || JSON.stringify(r.zalo, null, 2));
+}
+
+loadSp().catch(() => {});
+</script>
+</body>
+</html>

@@ -742,9 +742,9 @@ app.use(session({
   cookie: { httpOnly: true, sameSite: 'lax', maxAge: 30 * 24 * 60 * 60 * 1000 }, // 30 ngày
 }));
 app.use(express.urlencoded({ extended: false }));
-// /api/salary/ghim gửi cả bảng lương (có thể > 100 KB) → tự đọc body với giới hạn lớn hơn ở route
+// /api/salary/ghim gửi cả bảng lương (có thể > 100 KB), /oms/api/zalo/anh gửi ảnh base64 → tự đọc body ở route
 const jsonMacDinh = express.json();
-app.use((req, res, next) => req.path === '/api/salary/ghim' ? next() : jsonMacDinh(req, res, next));
+app.use((req, res, next) => req.path === '/api/salary/ghim' || req.path === '/oms/api/zalo/anh' ? next() : jsonMacDinh(req, res, next));
 
 function loginPage(error, next) {
   return `<!DOCTYPE html><html lang="vi" data-ui="dark"><head><meta charset="UTF-8">
@@ -984,7 +984,7 @@ app.use((req, res, next) => {
   if (req.path.startsWith('/tg-ads/')) return next();
   // BỎ QUA mọi đường dẫn /oms — module OMS TỰ LO auth riêng
   if (req.path === '/oms' || req.path.startsWith('/oms/') || req.path === '/go-oms'
-    || req.path === '/oms-admin.html' || req.path === '/oms-adid.html' || req.path === '/oms-kho-hang.html' || req.path === '/sw-push.js'
+    || req.path === '/oms-admin.html' || req.path === '/oms-adid.html' || req.path === '/oms-kho-hang.html' || req.path === '/oms-zalo.html' || req.path === '/sw-push.js'
     || req.path === '/oms-manifest.json' || req.path === '/api/oms-button'
     || req.path === '/ui.css' || req.path.startsWith('/vendor/')) return next(); // vendor: thư viện JS công khai (QR) cho trang OMS
   if (req.session && req.session.user) return next();
