@@ -1512,6 +1512,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   const SHIP_PLAN = ['dvvc_chon', 'pt_giao', 'bao_hiem', 'ca_lay_hang', 'nhan_dh', 'nguoi_giao', 'vtp_dich_vu'];
   const DVVC_TEN = { ghtk: 'GHTK', vtp: 'ViettelPost', ship_ngoai: 'Ship ngoài', khach_lay: 'Khách đến lấy' };
   const INFO_FIELDS = { dvvc_chon: 'ĐVVC dự kiến', pt_giao: 'phương thức giao', vtp_dich_vu: 'dịch vụ VTP', bao_hiem: 'bảo hiểm', ca_lay_hang: 'ca lấy hàng', nhan_dh: 'nhãn đơn', nguoi_giao: 'người giao', ten_kh: 'tên KH', sdt: 'SĐT', dia_chi_full: 'địa chỉ', san_pham: 'SP', so_luong: 'SL', gia_ban: 'giá',
+    nguon_du_lieu: 'nguồn dữ liệu', url_page: 'link trang',
     tong_tien: 'tổng tiền', giam_gia: 'giảm giá', phi_ship: 'phí ship', dat_coc: 'đặt cọc', kho_id: 'kho', nv_marketing: 'NV MKT',
     don_vi_vc: 'ĐVVC', ma_van_don: 'mã vận đơn', trang_thai_vc: 'TT vận chuyển', da_thanh_toan: 'đã thanh toán' };
   const same = (a, b) => String(a ?? '') === String(b ?? '');
@@ -1539,7 +1540,11 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       allowed = ['trang_thai','ghi_chu','sale_phu_trach','don_vi_vc','ma_van_don',
         'trang_thai_vc','nv_marketing','ten_kh','sdt','dia_chi_full','san_pham',
         'so_luong','gia_ban','tong_tien','giam_gia','phi_ship','dat_coc','da_thanh_toan','kho_id', ...SHIP_PLAN];
+      // Admin gắn link đăng ký cho đơn về thiếu link trang (vd #3525 6/12/2026): hộp Sửa đơn điền nguồn / NV / link trang
+      if (user.role === 'admin') allowed.push('nguon_du_lieu', 'url_page');
     }
+    if (d.nguon_du_lieu !== undefined) d.nguon_du_lieu = String(d.nguon_du_lieu || '').trim().slice(0, 120);
+    if (d.url_page !== undefined) d.url_page = String(d.url_page || '').trim().slice(0, 1000);
     // Phương án vận chuyển: kiểm giá trị
     if (d.dvvc_chon !== undefined && !['', 'ghtk', 'vtp', 'ship_ngoai', 'khach_lay'].includes(d.dvvc_chon)) return { code: 400, error: 'Đơn vị giao hàng không hợp lệ' };
     if (d.pt_giao !== undefined && !['road', 'fly'].includes(d.pt_giao)) return { code: 400, error: 'Phương thức giao không hợp lệ' };
