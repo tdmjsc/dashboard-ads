@@ -680,6 +680,7 @@
     <button onclick="openAddLink()" class="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">+ Đăng ký link mới</button>
     <input type="search" id="linkSearch" oninput="renderLinks()" class="flex-1 min-w-[200px] text-sm" placeholder="🔍 Tìm theo link, tên NV hoặc sản phẩm...">
     <span id="linkCount" class="text-xs text-gray-500"></span>
+    <button id="linkLogBtn" onclick="openLinkLog(null)" class="hidden text-sm border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50" title="Ai thêm / sửa / bật / tắt / xoá link (cả link đã xoá)">🕘 Nhật ký</button>
   </div>
   <div class="bg-white rounded-xl shadow-sm overflow-x-auto">
     <table class="w-full text-sm">
@@ -1178,6 +1179,18 @@
 </div>
 
 <!-- Modal: Lịch sử đơn -->
+<div id="linkLogModal" class="fixed inset-0 modal-bg flex items-center justify-center z-50 hidden">
+  <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="text-lg font-bold" id="linkLogTitle">🕘 Nhật ký đăng ký link</h2>
+      <button onclick="closeModal('linkLogModal')" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+    </div>
+    <div id="linkLogSearchWrap" class="mb-3 hidden">
+      <input type="search" id="linkLogQ" class="w-full text-sm" placeholder="🔍 Tìm theo link, người làm hoặc nội dung (Enter)" onkeydown="if(event.key==='Enter')loadLinkLog()">
+    </div>
+    <div id="linkLogBody" class="text-sm"></div>
+  </div>
+</div>
 <div id="histModal" class="fixed inset-0 modal-bg flex items-center justify-center z-50 hidden">
   <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-xl mx-4 max-h-[90vh] overflow-y-auto">
     <div class="flex justify-between items-center mb-3">
@@ -3547,7 +3560,33 @@ async function loadLinks(){
   allLinks=await r.json();
   renderLinks();
 }
+// Nhật ký Đăng ký link: id = 1 link, null = mọi link (admin, cả link đã xoá)
+let linkLogId=null;
+function openLinkLog(id){
+  linkLogId=id;
+  document.getElementById('linkLogTitle').textContent=id?'🕘 Lịch sử link #'+id:'🕘 Nhật ký đăng ký link';
+  document.getElementById('linkLogSearchWrap').classList.toggle('hidden',!!id);
+  document.getElementById('linkLogModal').classList.remove('hidden');
+  loadLinkLog();
+}
+async function loadLinkLog(){
+  const el=document.getElementById('linkLogBody'); el.innerHTML='Đang tải…';
+  const q=document.getElementById('linkLogQ').value.trim();
+  const url=linkLogId?API+'/links/'+linkLogId+'/history':API+'/link-logs'+(q?'?q='+encodeURIComponent(q):'');
+  const r=await fetch(url); const d=await r.json().catch(()=>({}));
+  if(!r.ok){ el.innerHTML='❌ '+esc(d.error||'Lỗi'); return; }
+  const mau={'Thêm':'border-green-300','Xoá':'border-red-300','Tắt':'border-orange-300','Bật':'border-green-300'};
+  const logs=d.logs||[];
+  const head=d.link?`<p class="text-xs text-gray-500 mb-2 break-all">${esc(d.link.url_pattern)}<br>Dòng tạo lúc ${fmtDate(d.link.created_at)}</p>`:'';
+  el.innerHTML=head+(logs.length?`<div class="space-y-2">${logs.map(l=>`<div class="border-l-2 ${mau[l.hanh_dong]||'border-blue-200'} pl-2">
+      <span class="text-xs text-gray-400">${fmtDate(l.at)} · ${esc(l.nguoi)}${l.vai_tro?' ('+esc(l.vai_tro)+')':''}</span>
+      <div><b>${esc(l.hanh_dong)}</b>${linkLogId?'':` link #${l.link_id} <span class="text-gray-500 break-all">${esc(l.url_pattern)}</span>`}</div>
+      ${l.chi_tiet?`<div class="text-xs text-gray-600 whitespace-pre-wrap break-words">${esc(l.chi_tiet)}</div>`:''}
+    </div>`).join('')}</div>`
+    :'<p class="text-xs text-gray-400">Chưa có (nhật ký ghi từ 6/12/2026, không có lịch sử trước đó).</p>');
+}
 function renderLinks(){
+  document.getElementById('linkLogBtn')?.classList.toggle('hidden',currentUser?.role!=='admin');
   const words=normSearch(document.getElementById('linkSearch')?.value).split(/\s+/).filter(Boolean);
   const links=allLinks.filter(lk=>{
     const hay=normSearch([lk.url_pattern,lk.nv_marketing,lk.product_name,lk.ten_sp].join(' '));
@@ -3566,7 +3605,8 @@ function renderLinks(){
       <td class="p-3 text-xs text-gray-400">${esc(lk.ghi_chu||'')}</td>
       <td class="p-3 text-center">${lk.active?'✅':'❌'}</td>
       <td class="p-3 text-center whitespace-nowrap">
-        <button onclick="openEditLink(${lk.id})" class="text-xs text-indigo-600 hover:underline">Sửa</button>
+        <button onclick="openLinkLog(${lk.id})" class="text-xs hover:underline" title="Lịch sử link">🕘</button>
+        <button onclick="openEditLink(${lk.id})" class="text-xs text-indigo-600 hover:underline ml-1">Sửa</button>
         <button onclick="toggleLink(${lk.id},${lk.active?0:1})" class="text-xs ${lk.active?'text-red-500':'text-green-600'} hover:underline ml-1">${lk.active?'Tắt':'Bật'}</button>
         <button onclick="deleteLink(${lk.id})" class="text-xs text-red-500 hover:underline ml-1">Xóa</button>
       </td>

@@ -403,6 +403,23 @@ async function ensureTablesNow(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
+  // Nhật ký Đăng ký link (người dùng yêu cầu 6/12/2026): ai thêm / sửa / bật / tắt / xoá link, lúc nào, trước → sau.
+  // Lưu kèm url_pattern để link đã xoá vẫn tìm được. Chỉ có từ lúc triển khai.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS oms_link_logs (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      link_id INT NOT NULL,
+      at DATETIME NOT NULL,
+      nguoi VARCHAR(120) DEFAULT '',
+      vai_tro VARCHAR(30) DEFAULT '',
+      hanh_dong VARCHAR(30) DEFAULT '',
+      url_pattern VARCHAR(500) DEFAULT '',
+      chi_tiet TEXT,
+      INDEX idx_link (link_id),
+      INDEX idx_at (at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
   // Chi nhánh (cơ sở): 1 = HKD TD (có sẵn), 2 = HKD Thắng. Mỗi chi nhánh xuất HĐ điện tử bằng MST + tài khoản
   // MISA riêng. Sale / kho thuộc 1 chi nhánh, chỉ thấy đơn chi nhánh đó; admin / marketing thấy cả hai.
   // Đơn, link, tài khoản cũ mặc định chi nhánh 1. Kho hàng chi_nhanh_id 0 = dùng chung.
@@ -3266,6 +3283,39 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     return { n };
   }
 
+  // ---- Nhật ký Đăng ký link ----
+  const LINK_FIELDS = [['url_pattern', 'Link'], ['ten_sp', 'SP'], ['nv_marketing', 'NV'], ['chi_nhanh_id', 'Chi nhánh'],
+    ['nguon_du_lieu', 'Nguồn'], ['ghi_chu', 'Ghi chú'], ['active', 'Trạng thái']];
+  async function linkFmt(f, v) {
+    if (f === 'active') return Number(v) ? 'Bật' : 'Tắt';
+    if (f === 'chi_nhanh_id') {
+      try { const [b] = await db('SELECT ten FROM oms_branches WHERE id=?', [Number(v) || 1]); return b?.ten || ('#' + v); } catch (e) { return '#' + v; }
+    }
+    const t = String(v ?? '').trim();
+    return t ? t : '(trống)';
+  }
+  async function linkSnapshot(l) {
+    const out = [];
+    for (const [f, nhan] of LINK_FIELDS) out.push(`${nhan}: ${await linkFmt(f, l[f])}`);
+    return out.join('\n');
+  }
+  async function linkDiff(a, b) {
+    const out = [];
+    for (const [f, nhan] of LINK_FIELDS) {
+      if (String(a[f] ?? '') === String(b[f] ?? '')) continue;
+      out.push(`${nhan}: ${await linkFmt(f, a[f])} → ${await linkFmt(f, b[f])}`);
+    }
+    return out;
+  }
+  async function logLink(linkId, user, hanhDong, url, chiTiet = '') {
+    try {
+      await db('INSERT INTO oms_link_logs (link_id, at, nguoi, vai_tro, hanh_dong, url_pattern, chi_tiet) VALUES (?,?,?,?,?,?,?)',
+        [Number(linkId) || 0, utcStr(), actorName(user).slice(0, 120), String(user?.role || '').slice(0, 30),
+          hanhDong.slice(0, 30), String(url || '').slice(0, 500), String(chiTiet || '').slice(0, 4000)]);
+    } catch (e) { console.error('[OMS] Ghi nhật ký link lỗi:', e.message); }
+  }
+  const dienLaiLog = d => d.n ? `\nTự điền lại ${d.n} đơn` : (d.boQua ? '\n' + d.boQua : '');
+
   const dupLinkMsg = r => `Link này đã đăng ký rồi (#${r.id}, NV ${r.nv_marketing}, SP ${r.ten_sp || '?'}${r.active ? '' : ', đang tắt'}). Sửa dòng đó thay vì đăng ký thêm.`;
 
   app.get('/oms/api/links', omsAuth, wrap(async (req, res) => {
@@ -3315,6 +3365,10 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       [d.url_pattern, d.product_id, tenSp, nvName, d.nguon_du_lieu||'', d.ghi_chu||'', cn]);
     let dien = { n: 0 };
     try { dien = await refillOrdersForLink(result.insertId, user); } catch (e) { console.error('[OMS] Tự điền đơn theo link lỗi:', e.message); }
+    try {
+      const [moi] = await db('SELECT * FROM oms_link_registry WHERE id=?', [result.insertId]);
+      if (moi) await logLink(moi.id, user, 'Thêm', moi.url_pattern, (await linkSnapshot(moi)) + dienLaiLog(dien));
+    } catch (e) { console.error('[OMS] Ghi nhật ký link lỗi:', e.message); }
     res.json({ ok: true, id: result.insertId, dienLai: dien.n, dienLaiGhiChu: dien.boQua || '' });
   }));
 
@@ -3346,16 +3400,52 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     }
     if (d.nv_marketing && user.role === 'admin') { sets.push('nv_marketing=?'); vals.push(d.nv_marketing); }
     if (!sets.length) return res.status(400).json({ error: 'Không có gì' });
+    const [truoc] = await db('SELECT * FROM oms_link_registry WHERE id=?', [req.params.id]);
+    if (!truoc) return res.status(404).json({ error: 'Link không tồn tại (có thể đã bị xoá)' });
     vals.push(req.params.id);
     await db(`UPDATE oms_link_registry SET ${sets.join(',')} WHERE id=?`, vals);
     let dien = { n: 0 };
     try { dien = await refillOrdersForLink(req.params.id, user); } catch (e) { console.error('[OMS] Tự điền đơn theo link lỗi:', e.message); }
+    try {
+      const [sau] = await db('SELECT * FROM oms_link_registry WHERE id=?', [req.params.id]);
+      if (sau) {
+        const doi = await linkDiff(truoc, sau);
+        const chiActive = doi.length === 1 && String(truoc.active) !== String(sau.active);
+        const hd = chiActive ? (Number(sau.active) ? 'Bật' : 'Tắt') : (doi.length ? 'Sửa' : 'Lưu (không đổi)');
+        await logLink(sau.id, user, hd, sau.url_pattern, doi.join('\n') + dienLaiLog(dien));
+      }
+    } catch (e) { console.error('[OMS] Ghi nhật ký link lỗi:', e.message); }
     res.json({ ok: true, dienLai: dien.n, dienLaiGhiChu: dien.boQua || '' });
   }));
 
   app.delete('/oms/api/links/:id', requireRole('admin'), wrap(async (req, res) => {
+    const [truoc] = await db('SELECT * FROM oms_link_registry WHERE id=?', [req.params.id]);
     await db('DELETE FROM oms_link_registry WHERE id=?', [req.params.id]);
+    if (truoc) await logLink(truoc.id, req.session.omsUser, 'Xoá', truoc.url_pattern, await linkSnapshot(truoc));
     res.json({ ok: true });
+  }));
+
+  // Lịch sử 1 link. Marketing chỉ xem link đang thuộc mình (như danh sách link).
+  app.get('/oms/api/links/:id/history', omsAuth, wrap(async (req, res) => {
+    const user = req.session.omsUser;
+    const id = Number(req.params.id) || 0;
+    const [lk] = await db('SELECT id, url_pattern, nv_marketing, created_at FROM oms_link_registry WHERE id=?', [id]);
+    if (user.role === 'marketing' && lk?.nv_marketing !== user.ho_ten) return res.status(403).json({ error: 'Không phải link của bạn' });
+    const logs = await db('SELECT at, nguoi, vai_tro, hanh_dong, url_pattern, chi_tiet FROM oms_link_logs WHERE link_id=? ORDER BY id DESC LIMIT 300', [id]);
+    res.json({ link: lk || null, logs });
+  }));
+
+  // Nhật ký mọi link (cả link đã xoá), admin. ?q= tìm theo link / người / nội dung.
+  app.get('/oms/api/link-logs', requireRole('admin'), wrap(async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    const where = [], params = [];
+    if (q) {
+      const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+      where.push('(url_pattern LIKE ? OR nguoi LIKE ? OR chi_tiet LIKE ?)'); params.push(like, like, like);
+    }
+    const logs = await db(`SELECT id, link_id, at, nguoi, vai_tro, hanh_dong, url_pattern, chi_tiet FROM oms_link_logs
+      ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 500`, params);
+    res.json({ logs });
   }));
 
   // ===================== THỐNG KÊ MARKETING (theo NV + nguồn dữ liệu) =====================
