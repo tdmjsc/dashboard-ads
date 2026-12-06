@@ -1267,16 +1267,24 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
 
     // ---- TỰ NHẬN DIỆN từ Link Registry ----
     // Ladipage gửi kèm url_page (URL trang gửi form)
-    const urlPage = d.url_page || d.page_url || d.referer || d.referrer || '';
+    // Không có các trường quen thuộc → lấy chuỗi đầu tiên có dạng link trang (form Ladipage có thể đặt tên
+    // trường khác; đơn #3525 6/12/2026 về chỉ có fbclid, url_page trống → không ghép được link đã đăng ký)
+    const urlKhac = () => {
+      for (const [k, v] of Object.entries(d)) {
+        if (typeof v !== 'string' || /^utm_|^fbclid$/i.test(k)) continue;
+        const s = v.trim();
+        if (/^https?:\/\/[^\s]+$/i.test(s) && !/\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(s)) return s;
+      }
+      return '';
+    };
+    const urlPage = d.url_page || d.page_url || d.referer || d.referrer || urlKhac();
     let chiNhanh = 1; // link không khớp → HKD TD
     if (urlPage) {
       try {
-        const links = await db('SELECT * FROM oms_link_registry WHERE active=1 ORDER BY CHAR_LENGTH(url_pattern) DESC, id DESC');
-        for (const link of links) {
-          // So khớp: URL chứa pattern đã đăng ký
-          if (urlPage.toLowerCase().includes(link.url_pattern.toLowerCase())) {
-            // Link đã đăng ký quyết định NV; UTM có thể còn ID quảng cáo của NV khác.
-            // Ưu tiên pattern cụ thể hơn khi nhiều link cùng khớp.
+        const links = await db('SELECT * FROM oms_link_registry WHERE active=1 ORDER BY id DESC');
+        const link = linkOfPage(urlPage, links);
+        if (link) {
+            // Link đã đăng ký (đúng trang, linkOfPage) quyết định NV; UTM có thể còn ID quảng cáo của NV khác.
             if (link.nv_marketing?.trim()) nvMarketing = link.nv_marketing.trim();
             chiNhanh = Number(link.chi_nhanh_id) || 1; // link chọn chi nhánh nhận đơn
             // Auto-fill sản phẩm nếu chưa có
@@ -1290,8 +1298,6 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
                 if (prod?.gia_ban) gia = prod.gia_ban;
               } catch(e) {}
             }
-            break; // Khớp link đầu tiên
-          }
         }
       } catch(e) { console.error('[OMS] Link registry lookup error:', e.message); }
     }
@@ -1375,7 +1381,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     // Log webhook
     try {
       const DATA_DIR = process.env.DATA_DIR || '/home/u422036594/data';
-      const logLine = `[${now}] ${ten} | ${sdt} | ${nvMarketing} | ${diaChiFull}\n`;
+      const logLine = `[${now}] ${ten} | ${sdt} | ${nvMarketing} | ${diaChiFull}${urlPage ? '' : ` | KHÔNG CÓ LINK TRANG, trường: ${Object.keys(d).join(',')}`}\n`;
       const fs = await import('node:fs');
       fs.default.appendFileSync(DATA_DIR + '/oms-webhook.log', logLine);
     } catch(e) {}
@@ -1523,6 +1529,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   const SHIP_PLAN = ['dvvc_chon', 'pt_giao', 'bao_hiem', 'ca_lay_hang', 'nhan_dh', 'nguoi_giao', 'vtp_dich_vu'];
   const DVVC_TEN = { ghtk: 'GHTK', vtp: 'ViettelPost', ship_ngoai: 'Ship ngoài', khach_lay: 'Khách đến lấy' };
   const INFO_FIELDS = { dvvc_chon: 'ĐVVC dự kiến', pt_giao: 'phương thức giao', vtp_dich_vu: 'dịch vụ VTP', bao_hiem: 'bảo hiểm', ca_lay_hang: 'ca lấy hàng', nhan_dh: 'nhãn đơn', nguoi_giao: 'người giao', ten_kh: 'tên KH', sdt: 'SĐT', dia_chi_full: 'địa chỉ', san_pham: 'SP', so_luong: 'SL', gia_ban: 'giá',
+    nguon_du_lieu: 'nguồn dữ liệu', url_page: 'link trang',
     tong_tien: 'tổng tiền', giam_gia: 'giảm giá', phi_ship: 'phí ship', dat_coc: 'đặt cọc', kho_id: 'kho', nv_marketing: 'NV MKT',
     don_vi_vc: 'ĐVVC', ma_van_don: 'mã vận đơn', trang_thai_vc: 'TT vận chuyển', da_thanh_toan: 'đã thanh toán' };
   const same = (a, b) => String(a ?? '') === String(b ?? '');
@@ -1550,7 +1557,11 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       allowed = ['trang_thai','ghi_chu','sale_phu_trach','don_vi_vc','ma_van_don',
         'trang_thai_vc','nv_marketing','ten_kh','sdt','dia_chi_full','san_pham',
         'so_luong','gia_ban','tong_tien','giam_gia','phi_ship','dat_coc','da_thanh_toan','kho_id', ...SHIP_PLAN];
+      // Admin gắn link đăng ký cho đơn về thiếu link trang (vd #3525 6/12/2026): hộp Sửa đơn điền nguồn / NV / link trang
+      if (user.role === 'admin') allowed.push('nguon_du_lieu', 'url_page');
     }
+    if (d.nguon_du_lieu !== undefined) d.nguon_du_lieu = String(d.nguon_du_lieu || '').trim().slice(0, 120);
+    if (d.url_page !== undefined) d.url_page = String(d.url_page || '').trim().slice(0, 1000);
     // Phương án vận chuyển: kiểm giá trị
     if (d.dvvc_chon !== undefined && !['', 'ghtk', 'vtp', 'ship_ngoai', 'khach_lay'].includes(d.dvvc_chon)) return { code: 400, error: 'Đơn vị giao hàng không hợp lệ' };
     if (d.pt_giao !== undefined && !['road', 'fly'].includes(d.pt_giao)) return { code: 400, error: 'Phương thức giao không hợp lệ' };
@@ -3221,8 +3232,19 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   // ===================== ĐĂNG KÝ LINK (NV Marketing khai báo) =====================
   // Cùng URL đã đăng ký → trả dòng đó. So sau khi bỏ khoảng trắng, hoa thường, http(s)://, www., ?query / #, / cuối
   // (đơn ghép link theo chuỗi con nên http/https, có/không www, thêm ?utm… vẫn là cùng 1 trang → coi là trùng)
-  const linkKey = u => String(u || '').trim().toLowerCase()
-    .replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  function linkKey(u) {
+    return String(u || '').trim().toLowerCase()
+      .replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  }
+  // Link đăng ký của 1 đơn: chỉ khi ĐÚNG trang (cùng linkKey), không ghép kiểu "url chứa link" nữa —
+  // người dùng 6/12/2026: link ngắn của người này nằm trong link dài của người khác (vd /vongtapluctay của Ánh
+  // ⊂ /vongtapluctaythongminh của Trà My), link dài bị tắt là đơn lặng lẽ sang người kia. `links` xếp id giảm dần
+  // → nhiều dòng cùng trang (đăng ký trước khi có chặn trùng) thì lấy dòng mới nhất.
+  function linkOfPage(urlPage, links) {
+    const k = linkKey(urlPage);
+    if (!k) return null;
+    return links.find(l => linkKey(l.url_pattern) === k) || null;
+  }
   async function findDupLink(url, exceptId = 0) {
     const key = linkKey(url);
     if (!key) return null;
@@ -3232,7 +3254,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   // Lưu link (thêm / sửa / bật lại) → điền lại đơn về trong REFILL_DAYS ngày gần đây từ trang đó mà còn trống
   // SP / nguồn / NV / giá (người dùng chọn 2/12/2026: 5 ngày). Chỉ điền ô trống, không ghi đè đơn đã có / đã sửa tay.
   // Đơn đã tra ra chiến dịch Meta của NV khác → không điền NV (link có thể vừa chuyển từ người A sang B).
-  // Ghép giống lúc đơn về: url_page chứa url_pattern, nhiều link khớp → link dài nhất, mới nhất; chỉ điền khi
+  // Ghép giống lúc đơn về: đúng trang (linkOfPage), nhiều dòng cùng trang → dòng mới nhất; chỉ điền khi
   // link thắng chính là link vừa lưu.
   const REFILL_DAYS = 5;
   async function refillOrdersForLink(linkId, user) {
@@ -3240,21 +3262,20 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (!link) return { n: 0 };
     const key = linkKey(link.url_pattern);
     if (!key.includes('/')) return { n: 0, boQua: 'Link không có đường dẫn sau tên miền → không tự điền đơn cũ' };
-    const pat = String(link.url_pattern).toLowerCase();
+    const pat = key; // lọc thô theo trang (bỏ http/www), linkOfPage bên dưới mới quyết định đúng trang
     const since = new Date(Date.now() - REFILL_DAYS * 864e5).toISOString().slice(0, 19).replace('T', ' ');
     const orders = await db(`SELECT id, url_page, san_pham, nguon_du_lieu, nv_marketing, gia_ban, so_luong, giam_gia, tong_tien,
         trang_thai, sale_phu_trach, chi_nhanh_id, fb_campaign_name
       FROM oms_orders WHERE ngay_ve >= ? AND url_page LIKE ?`, [since, `%${pat.replace(/[\\%_]/g, '\\$&')}%`]);
     if (!orders.length) return { n: 0 };
-    const links = await db('SELECT id, url_pattern FROM oms_link_registry WHERE active=1 ORDER BY CHAR_LENGTH(url_pattern) DESC, id DESC');
+    const links = await db('SELECT id, url_pattern FROM oms_link_registry WHERE active=1 ORDER BY id DESC');
     const known = await omsNames().catch(() => new Set());
     let gia = 0;
     if (link.product_id) { try { const [pr] = await db('SELECT gia_ban FROM oms_products WHERE id=?', [link.product_id]); gia = Number(pr?.gia_ban) || 0; } catch (e) {} }
     const nvLink = String(link.nv_marketing || '').trim();
     let n = 0;
     for (const o of orders) {
-      const url = String(o.url_page || '').toLowerCase();
-      const win = links.find(l => url.includes(String(l.url_pattern).toLowerCase()));
+      const win = linkOfPage(o.url_page, links);
       if (!win || win.id !== link.id) continue;
       const sets = [], vals = [], doi = [];
       if (!String(o.san_pham || '').trim() && link.ten_sp) { sets.push('san_pham=?'); vals.push(link.ten_sp); doi.push('SP: ' + link.ten_sp); }

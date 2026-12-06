@@ -828,6 +828,16 @@
         <div><label class="text-xs text-gray-500">SL</label><input type="number" id="editSL" class="w-full text-sm"></div>
         <div><label class="text-xs text-gray-500">Giá</label><input type="number" id="editGia" class="w-full text-sm"></div>
       </div>
+      <div class="bg-blue-50 rounded-lg p-2 grid gap-2">
+        <div><label class="text-xs text-gray-500">Link đăng ký (đơn về thiếu link trang → chọn link để điền SP, nguồn, NV)</label>
+          <input type="text" id="editLink" list="editLinkList" class="w-full text-sm" placeholder="Gõ tên trang / NV / SP rồi chọn" oninput="editPickLink()">
+          <datalist id="editLinkList"></datalist>
+          <p id="editLinkInfo" class="text-[11px] text-gray-500 mt-0.5"></p></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs text-gray-500">Nguồn dữ liệu</label><input type="text" id="editNguon" class="w-full text-sm"></div>
+          <div><label class="text-xs text-gray-500">NV marketing</label><input type="text" id="editNv" class="w-full text-sm"></div>
+        </div>
+      </div>
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-xs text-gray-500">Trạng thái</label>
           <select id="editTT" class="w-full text-sm"><option>Đơn mới</option><option>Đã chốt</option><option>Đang ship</option><option>Ship thành công</option><option>Hoàn thành công</option><option>Không mua</option></select></div>
@@ -3204,9 +3214,31 @@ function openEditOrder(id){
   document.getElementById('editSL').value=o.so_luong||1; document.getElementById('editGia').value=o.gia_ban||0;
   document.getElementById('editTT').value=o.trang_thai||'Đơn mới'; document.getElementById('editSale').value=o.sale_phu_trach||'';
   document.getElementById('editNote').value=o.ghi_chu||'';
+  document.getElementById('editNguon').value=o.nguon_du_lieu||''; document.getElementById('editNv').value=o.nv_marketing||'';
+  document.getElementById('editLink').value=''; document.getElementById('editLink').dataset.url='';
+  document.getElementById('editLinkInfo').textContent=o.url_page?('Link trang của đơn: '+o.url_page):'⚠️ Đơn không có link trang (Ladipage không gửi) → chọn link đăng ký nếu biết đơn từ trang nào.';
+  editLoadLinks();
   document.getElementById('editCN').value=String(Number(o.chi_nhanh_id)||1);
   document.getElementById('editOrderModal').dataset.cn=String(Number(o.chi_nhanh_id)||1);
   document.getElementById('editOrderModal').classList.remove('hidden');
+}
+// Danh sách link đăng ký cho ô "Link đăng ký" trong hộp Sửa đơn (chỉ link đang bật)
+async function editLoadLinks(){
+  if(!allLinks.length){ try{ const r=await fetch(API+'/links'); if(r.ok) allLinks=await r.json(); }catch(e){} }
+  document.getElementById('editLinkList').innerHTML=allLinks.filter(l=>l.active).map(l=>
+    `<option value="${esc(l.url_pattern).replace(/"/g,'&quot;')}">${esc((l.nv_marketing||'')+' · '+(l.ten_sp||l.product_name||''))}</option>`).join('');
+}
+// Chọn link → điền SP / nguồn / NV (giá chỉ khi đang 0) vào ô; lưu thì ghi thêm link trang cho đơn
+function editPickLink(){
+  const el=document.getElementById('editLink'); const v=el.value.trim();
+  const lk=allLinks.find(l=>l.active && l.url_pattern===v); el.dataset.url='';
+  if(!lk) return;
+  el.dataset.url=lk.url_pattern;
+  if(lk.ten_sp) document.getElementById('editSP').value=lk.ten_sp;
+  document.getElementById('editNguon').value=lk.nguon_du_lieu||'';
+  if(lk.nv_marketing) document.getElementById('editNv').value=lk.nv_marketing;
+  const gia=document.getElementById('editGia'); if(!(Number(gia.value)>0) && Number(lk.product_price)>0) gia.value=lk.product_price;
+  document.getElementById('editLinkInfo').textContent='Đã điền theo link #'+lk.id+' ('+(lk.nv_marketing||'')+'). Bấm Lưu để ghi.';
 }
 async function submitEdit(){
   const id=document.getElementById('editId').textContent;
@@ -3217,6 +3249,12 @@ async function submitEdit(){
     tong_tien:Math.max(0,(parseInt(document.getElementById('editGia').value)||0)*(parseInt(document.getElementById('editSL').value)||1)-(Number(allOrders.find(x=>String(x.id)===String(document.getElementById('editId').textContent))?.giam_gia)||0)),
     trang_thai:document.getElementById('editTT').value,sale_phu_trach:document.getElementById('editSale').value,
     ghi_chu:document.getElementById('editNote').value};
+  if(currentUser?.role==='admin'){
+    body.nguon_du_lieu=document.getElementById('editNguon').value.trim();
+    body.nv_marketing=document.getElementById('editNv').value.trim();
+    const u=document.getElementById('editLink').dataset.url;
+    if(u && !allOrders.find(x=>String(x.id)===String(id))?.url_page) body.url_page=u; // chỉ ghi khi đơn chưa có link trang
+  }
   // Chỉ gửi chi nhánh khi admin đổi (máy chủ bỏ sale / kho không thuộc chi nhánh mới)
   const cnNew=document.getElementById('editCN').value;
   if(currentUser?.role==='admin' && cnNew && cnNew!==document.getElementById('editOrderModal').dataset.cn){
