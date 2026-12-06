@@ -291,13 +291,14 @@ export function mountThailand(app, { mysql, requireLogin, express, getCampaigns,
   async function matchLink(rawUrl) {
     if (!rawUrl) return null;
     const p = await db();
-    const [links] = await p.query('SELECT url_pattern, ma_mau, nhan_vien, quoc_gia FROM th_link_registry WHERE active = 1');
+    // Chỉ ghép khi ĐÚNG trang (người dùng 6/12/2026, như OMS `linkOfPage`): trước đây ghép cả "url chứa link" lẫn
+    // "link chứa url", lấy dòng đầu bảng → link ngắn của NV này nằm trong link dài của NV khác là đơn sang nhầm người.
+    // Nhiều dòng cùng trang → dòng mới nhất.
+    const [links] = await p.query('SELECT url_pattern, ma_mau, nhan_vien, quoc_gia FROM th_link_registry WHERE active = 1 ORDER BY id DESC');
     const incoming = normUrl(rawUrl);
     if (!incoming) return null;
     for (const lk of links) {
-      const pattern = normUrl(lk.url_pattern);
-      if (!pattern) continue;
-      if (incoming === pattern || incoming.includes(pattern) || pattern.includes(incoming)) {
+      if (normUrl(lk.url_pattern) === incoming) {
         return { ma_mau: lk.ma_mau || '', nhan_vien: lk.nhan_vien || '', quoc_gia: lk.quoc_gia || 'thai' };
       }
     }
