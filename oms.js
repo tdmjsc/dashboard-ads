@@ -289,7 +289,10 @@ async function ensureTablesNow(pool) {
     "vtp_status INT DEFAULT 0",
     "vtp_status_at DATETIME NULL",
     "vtp_duyet VARCHAR(20) DEFAULT ''",   // đơn 505 (yêu cầu chuyển hoàn) đã gửi lệnh: hoan | phat_tiep ('' = chờ duyệt); bản tin 505 mới → xoá
-    "vtp_duyet_at DATETIME NULL",       // nhãn đơn hàng (nội bộ, hiện trên thẻ kho)         // 3 = Tỉnh/Quận/Phường (cũ), 2 = Tỉnh/Phường (sau sáp nhập 7/2025, quan trống)
+    "vtp_duyet_at DATETIME NULL",
+    // Hãng đã lấy hàng (người dùng yêu cầu 7/12/2026): Đang ship + 0 = đã đăng, hãng chưa lấy → trang hiện "Đã đăng".
+    // GHTK theo status đồng bộ, VTP theo webhook (105 / ≥ 200), giao thủ công Ship ngoài = 1. NULL = đơn cũ chưa xác định (fillDaLayHang)
+    "da_lay_hang TINYINT NULL",       // nhãn đơn hàng (nội bộ, hiện trên thẻ kho)         // 3 = Tỉnh/Quận/Phường (cũ), 2 = Tỉnh/Phường (sau sáp nhập 7/2025, quan trống)
   ];
   for (const col of addCols) {
     try { await pool.query(`ALTER TABLE oms_orders ADD COLUMN ${col}`); } catch(e) {}
@@ -1451,15 +1454,23 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const now = utcStr();
     if (req.query.counts) {
       const cr = await db(`SELECT trang_thai, COUNT(*) AS n, SUM(hen_goi_lai IS NOT NULL) AS hen,
-        SUM(hen_goi_lai IS NOT NULL AND hen_goi_lai <= ?) AS hen_toi
+        SUM(hen_goi_lai IS NOT NULL AND hen_goi_lai <= ?) AS hen_toi, SUM(IFNULL(da_lay_hang, 1) = 0) AS chua_lay
         FROM oms_orders WHERE ${where.join(' AND ')} GROUP BY trang_thai`, [now, ...params]);
       counts = { byTT: {}, hen: 0, henToi: 0, tong: 0 };
       for (const c of cr) {
         counts.byTT[c.trang_thai] = Number(c.n); counts.tong += Number(c.n);
         counts.hen += Number(c.hen) || 0; counts.henToi += Number(c.hen_toi) || 0;
+        // "Đã đăng" = Đang ship mà hãng chưa lấy hàng (tách khỏi Đang ship khi trang gửi tach_dang=1)
+        if (c.trang_thai === 'Đang ship' && req.query.tach_dang) {
+          const n = Number(c.chua_lay) || 0; counts.byTT['Đã đăng'] = n; counts.byTT['Đang ship'] -= n;
+        }
       }
     }
-    if (trang_thai) { where.push('trang_thai = ?'); params.push(trang_thai); }
+    if (trang_thai === 'Đã đăng') where.push("trang_thai = 'Đang ship' AND IFNULL(da_lay_hang, 1) = 0");
+    else if (trang_thai) {
+      where.push('trang_thai = ?'); params.push(trang_thai);
+      if (trang_thai === 'Đang ship' && req.query.tach_dang) where.push('IFNULL(da_lay_hang, 1) = 1');
+    }
     if (req.query.hen === '1') where.push('hen_goi_lai IS NOT NULL');
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
@@ -2045,7 +2056,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
           // Phí VC dịch vụ: trường fee của GHTK (chưa đối chiếu với đơn thật; không có thì để 0, kho sửa lúc đối soát)
           const fee = Math.round(Number(data.order?.fee) || 0);
           logOrder(o.id, req.session.omsUser, 'Đăng vận đơn', 'GHTK ' + (data.order?.label || '') + (fee ? ` · phí ${fee}` : ''));
-          await db(`UPDATE oms_orders SET don_vi_vc='GHTK', ma_van_don=?, trang_thai='Đang ship', dang_vc_at=?, phi_vc_dv=IF(?>0, ?, phi_vc_dv) WHERE id=?`,
+          await db(`UPDATE oms_orders SET don_vi_vc='GHTK', ma_van_don=?, trang_thai='Đang ship', da_lay_hang=0, dang_vc_at=?, phi_vc_dv=IF(?>0, ?, phi_vc_dv) WHERE id=?`,
             [data.order?.label || '', utcStr(), fee, fee, o.id]);
           results.push({ id: o.id, ok: true, label: data.order?.label });
         } else {
@@ -2190,7 +2201,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
           // Phí VC dịch vụ: MONEY_TOTAL của VTP (chưa đối chiếu với đơn thật)
           const fee = Math.round(Number(data.data.MONEY_TOTAL) || 0);
           logOrder(o.id, req.session.omsUser, 'Đăng vận đơn', `VTP ${maVd} · ${dichVu}` + (fee ? ` · phí ${fee}` : '') + ` · tài khoản ${acc.ten} · mã đơn gửi ${maDonHang}\nPhản hồi VTP: ${goc}`);
-          await db(`UPDATE oms_orders SET don_vi_vc='VTP', ma_van_don=?, trang_thai='Đang ship', dang_vc_at=?, phi_vc_dv=IF(?>0, ?, phi_vc_dv) WHERE id=?`,
+          await db(`UPDATE oms_orders SET don_vi_vc='VTP', ma_van_don=?, trang_thai='Đang ship', da_lay_hang=0, dang_vc_at=?, phi_vc_dv=IF(?>0, ?, phi_vc_dv) WHERE id=?`,
             [maVd, utcStr(), fee, fee, o.id]);
           results.push({ id: o.id, ok: true, label: maVd, tai_khoan: acc.ten });
         } else {
@@ -2324,7 +2335,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     else if (VTP_DA_HOAN.has(st)) tt = 'Hoàn thành công';
     // 505 = Yêu cầu chuyển hoàn (khách từ chối…): chờ shop Duyệt hoàn / Phát tiếp → xoá lệnh duyệt cũ (lần chuyển hoàn mới)
     const r = await db(`UPDATE oms_orders SET trang_thai=?, trang_thai_vc=?, vtp_status=?, vtp_status_at=?,
-      vtp_duyet=IF(?=505, '', vtp_duyet) WHERE id=? AND trang_thai='Đang ship'`, [tt, vc, st, at, st, o.id]);
+      vtp_duyet=IF(?=505, '', vtp_duyet), da_lay_hang=IF(?, 1, IFNULL(da_lay_hang, 0)) WHERE id=? AND trang_thai='Đang ship'`, [tt, vc, st, at, st, vtpDaLay(st) ? 1 : 0, o.id]);
     if (!r.affectedRows) return 'đơn vừa đổi trạng thái, bỏ qua';
     if (tt !== 'Đang ship') logOrder(o.id, 'ViettelPost', 'Đổi trạng thái', `Đang ship → ${tt} (${chiTiet})`);
     else if (st === VTP_TIEU_HUY || [505, 506, 507, 515].includes(st)) logOrder(o.id, 'ViettelPost', 'Cảnh báo vận chuyển', chiTiet);
@@ -2368,6 +2379,13 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   }));
 
   // ===================== ĐỒNG BỘ TRẠNG THÁI VẬN CHUYỂN =====================
+  // Hãng đã lấy hàng chưa. GHTK (status_id): -1 huỷ, 1 chưa tiếp nhận, 2 đã tiếp nhận, 7 không lấy được, 8 hoãn lấy,
+  // 12 đang lấy hàng, 127 / 128 shipper báo không lấy được / delay lấy → chưa lấy; còn lại (3 đã lấy hàng, 4, 5, 123…) = đã lấy.
+  // VTP: < 200 là trước khi nhập bưu cục gốc, trừ 105 "Bưu tá đã nhận hàng"; 201 = huỷ nhập phiếu gửi.
+  // Bảng mã theo tài liệu GHTK / VTP, chưa đối chiếu hết với đơn thật (7/12/2026).
+  const GHTK_CHUA_LAY = new Set([-1, 1, 2, 7, 8, 12, 127, 128]);
+  const ghtkDaLay = st => Number.isFinite(Number(st)) && !GHTK_CHUA_LAY.has(Number(st));
+  const vtpDaLay = st => st === 105 || (st >= 200 && st !== 201);
   async function syncShippingStatus() {
     console.log('[OMS] Bắt đầu đồng bộ trạng thái vận chuyển...');
     try {
@@ -2391,8 +2409,8 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
             if (st === 5 || st === 6) newTrangThai = 'Ship thành công';
             else if (st === 13 || st === 21) newTrangThai = 'Hoàn thành công';
             // Luôn cập nhật trang_thai_vc cho mọi trạng thái
-            await db('UPDATE oms_orders SET trang_thai=?, trang_thai_vc=? WHERE id=?',
-              [newTrangThai, statusText, o.id]);
+            await db('UPDATE oms_orders SET trang_thai=?, trang_thai_vc=?, da_lay_hang=? WHERE id=?',
+              [newTrangThai, statusText, ghtkDaLay(st) ? 1 : 0, o.id]);
             if (newTrangThai !== 'Đang ship') logOrder(o.id, 'Đồng bộ VC', 'Đổi trạng thái', `Đang ship → ${newTrangThai} (${statusText})`);
             if (newTrangThai === 'Ship thành công') {
               try { await pushToMisa(o.id); } catch(e) {}
@@ -2739,9 +2757,12 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     // làm đơn thành Hoàn thành công + cộng tồn, OMS thôi theo dõi vận đơn)
     const vc = String(o.trang_thai_vc || '');
     const hangBaoHoan = /hoàn|trả hàng/i.test(vc) || ['505', '515', '504'].includes(String(o.vtp_status || ''));
-    if (o.trang_thai === 'Đang ship' && !hangBaoHoan && !req.body.xac_nhan)
-      return res.status(409).json({ can_xac_nhan: true, trang_thai_vc: vc, don_vi_vc: o.don_vi_vc || '',
-        error: `Đơn #${o.id} đang giao (${o.don_vi_vc || 'VC'}${vc ? ': ' + vc : ''}), hãng chưa báo hoàn.`, ...info });
+    if (o.trang_thai === 'Đang ship' && !hangBaoHoan && !req.body.xac_nhan) {
+      const chuaLay = Number(o.da_lay_hang) === 0;
+      return res.status(409).json({ can_xac_nhan: true, chua_lay: chuaLay, trang_thai_vc: vc, don_vi_vc: o.don_vi_vc || '',
+        error: chuaLay ? `Đơn #${o.id} mới đăng (${o.don_vi_vc || 'VC'}), hãng CHƯA LẤY HÀNG — không phải hàng hoàn.`
+          : `Đơn #${o.id} đang giao (${o.don_vi_vc || 'VC'}${vc ? ': ' + vc : ''}), hãng chưa báo hoàn.`, ...info });
+    }
     // Kho nhận
     let khoId = Number(req.body.kho_id) || Number(o.kho_id) || 0;
     if (!khoId) {
@@ -2811,7 +2832,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   // trừ lại số đã cộng vào tồn (oms_ton_log loai 'hoan' − 'huy_hoan' của đơn). Không gọi hãng vận chuyển.
   app.post('/oms/api/kho/huy-nhan-hoan', requireRole('admin'), jsonParser, wrap(async (req, res) => {
     const id = Number(req.body?.id);
-    const [o] = await db('SELECT id, trang_thai, da_nhan_hoan, da_doi_soat, hoan_tu_tt FROM oms_orders WHERE id=?', [id]);
+    const [o] = await db('SELECT id, trang_thai, da_nhan_hoan, da_doi_soat, hoan_tu_tt, don_vi_vc, vtp_status FROM oms_orders WHERE id=?', [id]);
     if (!o) return res.status(404).json({ error: 'Không thấy đơn' });
     if (Number(o.da_nhan_hoan) !== 1) return res.status(400).json({ error: `Đơn #${id} chưa nhận hoàn` });
     if (Number(o.da_doi_soat) === 1) return res.status(400).json({ error: `Đơn #${id} đã đối soát — bỏ đối soát trước` });
@@ -2821,7 +2842,9 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
         AND chi_tiet LIKE '%Đang ship → Hoàn thành công%' ORDER BY id DESC LIMIT 1`, [id]);
       ve = lg ? 'Đang ship' : o.trang_thai;
     }
-    const kq = await khoHang.huyNhapHoan({ order: o, ve_tt: ve, nguoi: actorName(req.session.omsUser).slice(0, 120) });
+    // Về Đang ship: đã lấy hàng chưa — VTP theo mã webhook, giao thủ công = rồi, GHTK = chưa (đồng bộ 30 phút sửa lại)
+    const lay = o.don_vi_vc === 'VTP' ? (vtpDaLay(Number(o.vtp_status)) ? 1 : 0) : ['Ship ngoài', 'Khách lấy'].includes(o.don_vi_vc) ? 1 : 0;
+    const kq = await khoHang.huyNhapHoan({ order: o, ve_tt: ve, da_lay_hang: ve === 'Đang ship' ? lay : 1, nguoi: actorName(req.session.omsUser).slice(0, 120) });
     if (kq.khongDoi) return res.status(409).json({ error: 'Đơn vừa được thay đổi, tải lại rồi thử lại' });
     await logOrder(id, req.session.omsUser, 'Huỷ nhận hoàn',
       (ve !== o.trang_thai ? `${o.trang_thai} → ${ve}` : 'Giữ trạng thái ' + ve)
@@ -2873,7 +2896,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       const nguoi = d.hinh_thuc === 'khach_lay' ? '' : (nguoiNhap || o.nguoi_giao || ''); // người giao chọn lúc chốt
       const xong = d.hinh_thuc === 'khach_lay';
       const now = utcStr();
-      const r = await db(`UPDATE oms_orders SET don_vi_vc=?, ma_van_don=?, nguoi_giao=?, phi_vc_dv=?, dang_vc_at=?,
+      const r = await db(`UPDATE oms_orders SET don_vi_vc=?, ma_van_don=?, nguoi_giao=?, phi_vc_dv=?, dang_vc_at=?, da_lay_hang=1,
         trang_thai=?, trang_thai_vc=? WHERE id=? AND trang_thai='Đã chốt' AND ma_van_don=''`,
         [vc, ma, nguoi, phi, now, xong ? 'Ship thành công' : 'Đang ship', xong ? 'Khách đã nhận hàng' : 'Đang giao (thủ công)', o.id]);
       if (!r.affectedRows) { results.push({ id: o.id, ok: false, error: 'Đơn vừa được cập nhật ở nơi khác' }); continue; }
@@ -3644,6 +3667,17 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     }
   }
   setTimeout(() => fillSdtNorm().catch(e => console.error('[OMS] Điền sdt_norm lỗi:', e.message)), 20000);
+  // Đơn có từ trước cột da_lay_hang (NULL): Ship ngoài / VTP đã quá bưu tá nhận / GHTK có chữ VC không phải "chưa lấy" = đã lấy;
+  // Đang ship còn lại = 0 (đồng bộ GHTK 30 phút / webhook VTP sửa lại). Đơn đã xong (giao / hoàn) = 1.
+  async function fillDaLayHang() {
+    if (!getPool()) return;
+    await ensureTables(getPool());
+    await db(`UPDATE oms_orders SET da_lay_hang=1 WHERE da_lay_hang IS NULL AND (trang_thai<>'Đang ship' OR don_vi_vc IN ('Ship ngoài','Khách lấy')
+      OR (don_vi_vc='VTP' AND (vtp_status=105 OR (vtp_status>=200 AND vtp_status<>201)))
+      OR (don_vi_vc='GHTK' AND trang_thai_vc<>'' AND trang_thai_vc NOT REGEXP 'tiếp nhận|Đang lấy hàng|điều phối lấy|không lấy được|hoãn lấy|delay lấy|chờ lấy|^[0-9-]+$'))`);
+    await db("UPDATE oms_orders SET da_lay_hang=0 WHERE da_lay_hang IS NULL AND trang_thai='Đang ship'");
+  }
+  setTimeout(() => fillDaLayHang().catch(e => console.error('[OMS] Điền da_lay_hang lỗi:', e.message)), 25000);
   setInterval(() => opsTick().catch(e => console.error('[OMS] Nhắc hẹn / thu hồi lỗi:', e.message)), 2 * 60 * 1000);
   if (getPool()) setTimeout(syncAdsUsersOnce, 5000);
 

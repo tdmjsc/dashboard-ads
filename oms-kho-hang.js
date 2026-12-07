@@ -178,11 +178,11 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
   }
 
   // Huỷ nhận hoàn: trong 1 giao dịch bỏ dấu đã nhận hoàn, trả trạng thái, trừ lại tồn đã cộng (log 'hoan' − 'huy_hoan')
-  async function huyNhapHoan({ order, ve_tt, nguoi: ng }) {
+  async function huyNhapHoan({ order, ve_tt, da_lay_hang = 1, nguoi: ng }) {
     await ensure();
     return giaoDich(async conn => {
-      const [r] = await conn.query(`UPDATE oms_orders SET da_nhan_hoan=0, nhan_hoan_at=NULL, hoan_tu_tt=NULL, trang_thai=?
-        WHERE id=? AND da_nhan_hoan=1 AND trang_thai=?`, [ve_tt, order.id, order.trang_thai]);
+      const [r] = await conn.query(`UPDATE oms_orders SET da_nhan_hoan=0, nhan_hoan_at=NULL, hoan_tu_tt=NULL, trang_thai=?, da_lay_hang=?
+        WHERE id=? AND da_nhan_hoan=1 AND trang_thai=?`, [ve_tt, da_lay_hang, order.id, order.trang_thai]);
       if (!r.affectedRows) return { khongDoi: true };
       const [rows] = await conn.query(`SELECT l.kho_id, l.product_id, SUM(l.thay_doi) AS so, p.ten_sp, w.ten_kho FROM oms_ton_log l
           LEFT JOIN oms_products p ON p.id=l.product_id LEFT JOIN oms_warehouses w ON w.id=l.kho_id

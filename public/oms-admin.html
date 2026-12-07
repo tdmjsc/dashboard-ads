@@ -379,7 +379,7 @@
       <div class="flex-1 min-w-[160px]"><label class="text-xs text-gray-500 block mb-1">Tìm kiếm</label><input type="text" id="fSearch" placeholder="Tên, SĐT, mã vận đơn..." class="text-sm w-full" onkeyup="if(event.key==='Enter')loadOrders()"></div>
       <div><label class="text-xs text-gray-500 block mb-1">Trạng thái</label>
         <select id="fStatus" class="text-sm" onchange="loadOrders()"><option value="">Tất cả</option>
-        <option>Đơn mới</option><option>Đã chốt</option><option>Đang ship</option>
+        <option>Đơn mới</option><option>Đã chốt</option><option value="Đã đăng">Đã đăng (chờ hãng lấy)</option><option>Đang ship</option>
         <option>Ship thành công</option><option>Hoàn thành công</option><option>Không mua</option>
         <option>KNM lần 1</option><option>KNM lần 2</option><option>KNM lần 3</option>
         <option>KNM lần 4</option><option>KNM lần 5</option><option>KNM lần 6</option></select></div>
@@ -553,6 +553,7 @@
   <div class="wh-chips">
     <button type="button" data-whchip="" onclick="whFilterByTT('')" class="wh-chip" style="--c:#0284c7"><span class="wh-badge" id="whStatTotal">0</span><span class="wh-l">Tất cả</span></button>
     <button type="button" data-whchip="tt:Đã chốt" onclick="whFilterByTT('Đã chốt')" class="wh-chip" style="--c:#ea580c"><span class="wh-badge" id="whStatReady">0</span><span class="wh-l">Chờ đóng gói</span></button>
+    <button type="button" data-whchip="tt:Đã đăng" onclick="whFilterByTT('Đã đăng')" class="wh-chip" style="--c:#0284c7" title="Đã đăng vận đơn, hãng chưa đến lấy hàng"><span class="wh-badge" id="whStatDaDang">0</span><span class="wh-l">Đã đăng</span></button>
     <button type="button" data-whchip="tt:Đang ship" onclick="whFilterByTT('Đang ship')" class="wh-chip" style="--c:#65a30d"><span class="wh-badge" id="whStatShipping">0</span><span class="wh-l">Đang ship</span></button>
     <button type="button" data-whchip="quahan" onclick="whFilterSpecial('quahan')" class="wh-chip" style="--c:#dc2626" title="Đơn đã chốt quá số giờ này chưa đăng vận đơn"><span class="wh-badge" id="whStatQuaHan">0</span><span class="wh-l">⚠ Quá hạn <span id="whHanGio">24</span>h</span></button>
     <button type="button" data-whchip="vtpduyet" onclick="whFilterSpecial('vtpduyet')" class="wh-chip" style="--c:#d97706" title="ViettelPost báo 505 Yêu cầu chuyển hoàn (khách từ chối…): Duyệt hoàn hoặc Phát tiếp ngay trên OMS thay vì chờ bưu tá gọi"><span class="wh-badge" id="whStatVtpDuyet">0</span><span class="wh-l">VTP chờ duyệt</span></button>
@@ -1608,6 +1609,7 @@ const isAdminU = () => currentUser?.role === 'admin';
 const ORD_STATS = [
   {key:'Đơn mới', label:'Chưa gọi', icon:'📞', c:'#3a9e9e'},
   {key:'Đã chốt', label:'Chốt OK', icon:'✅', c:'#10b981'},
+  {key:'Đã đăng', label:'Đã đăng', icon:'📮', c:'#0284c7'},
   {key:'Đang ship', label:'Đang ship', icon:'🚚', c:'#6366f1'},
   {key:'Ship thành công', label:'Ship TC', icon:'🎉', c:'#059669'},
   {key:'Hoàn thành công', label:'Hoàn', icon:'↩️', c:'#a855f7'},
@@ -1622,7 +1624,7 @@ const ORD_STATS = [
 function setOrdStatus(tt){ saleHenOnly = false; document.getElementById('fStatus').value = tt; loadOrders(); }
 async function loadOrders(page) {
   currentPage = page||1;
-  const params = cnParam(new URLSearchParams({page:currentPage, limit:pageSizeOf('orders'), counts:1, uu_tien_hen:1}));
+  const params = cnParam(new URLSearchParams({page:currentPage, limit:pageSizeOf('orders'), counts:1, uu_tien_hen:1, tach_dang:1}));
   const val = id => document.getElementById(id)?.value || '';
   const set = (k, v) => { if (v) params.set(k, v); };
   set('q', val('fSearch')); set('trang_thai', val('fStatus')); set('tu', val('fTu')); set('den', val('fDen'));
@@ -1673,7 +1675,7 @@ function renderOrders() {
       <td class="p-2 text-xs max-w-[180px] truncate" title="${esc(o.dia_chi_full)}">${esc(o.dia_chi_full||'')}</td>
       <td class="p-2 text-xs">${esc(o.san_pham||'')}</td><td class="p-2 text-right font-medium">${fmt(o.tong_tien)}</td>
       <td class="p-2 text-xs">${esc(o.nv_marketing||'')}</td><td class="p-2 text-xs">${esc(o.sale_phu_trach||'')}</td>
-      <td class="p-2 text-center">${badgeTT(o.trang_thai)}</td><td class="p-2 text-xs font-mono">${esc(o.ma_van_don||'')}</td>
+      <td class="p-2 text-center">${badgeTT(o.trang_thai, o)}</td><td class="p-2 text-xs font-mono">${esc(o.ma_van_don||'')}</td>
       <td class="p-2 text-center whitespace-nowrap"><div class="inline-flex gap-1 items-center">
         <div class="relative">${saleMenuBtn(o, 'px-2 py-1 text-xs')}</div>
         <button onclick="openHistory(${o.id})" class="bg-gray-100 px-2 py-1 rounded text-xs" title="Lịch sử tác nghiệp + đơn cùng SĐT">🕘</button>
@@ -1713,7 +1715,7 @@ function saleCardHtml(o) {
           <span class="font-bold text-gray-900 text-[15px]">${esc(o.ten_kh)}</span>${cnTag(o)}
           <span class="text-xs text-gray-400">#${o.id}</span>
         </div>
-        <span class="shrink-0">${badgeTT(o.trang_thai)}</span>
+        <span class="shrink-0">${badgeTT(o.trang_thai, o)}</span>
       </div>
       <a href="tel:${esc(o.sdt||'')}" class="call-btn inline-flex items-center gap-1.5 rounded-full text-sm mb-2">📞 ${esc(o.sdt||'')}</a>
       <div class="text-sm text-gray-600 mb-2">
@@ -2474,7 +2476,7 @@ function renderMktOrders(page) {
     <td class="p-3 font-medium" style="min-width:120px">${esc(o.ten_kh)}</td><td class="p-3 whitespace-nowrap">${esc(maskPhone(o.sdt))}</td><td class="p-3 text-xs" style="min-width:160px">${esc(o.san_pham||'')}</td>
     <td class="p-3 text-xs" style="min-width:150px">${esc(o.nguon_du_lieu||'')}</td>
     <td class="p-3 text-xs" style="min-width:240px;max-width:380px">${adRefLine(o)}</td>
-    <td class="p-3 text-right whitespace-nowrap">${fmt(o.tong_tien)}</td><td class="p-3 text-center">${badgeTT(o.trang_thai)}</td></tr>
+    <td class="p-3 text-right whitespace-nowrap">${fmt(o.tong_tien)}</td><td class="p-3 text-center">${badgeTT(o.trang_thai, o)}</td></tr>
   `; }).join('')||'<tr><td colspan="9" class="p-6 text-center text-gray-400">Chưa có đơn</td></tr>';
   document.getElementById('mktPagination').innerHTML = pagerHtml(mktPage, tp, 'renderMktOrders');
 }
@@ -2577,7 +2579,7 @@ async function whScanHoan(ma, extra={}){
     // Đơn còn Đang ship, hãng chưa báo hoàn → hỏi lại (quét nhầm đơn đang giao thì OMS thôi theo dõi vận đơn)
     window.__hoanMa = ma; window.__hoanExtra = { ...extra, xac_nhan: 1 };
     msg.innerHTML=`<div class="text-red-700 font-semibold">⚠ ${ten}</div>
-      <div class="text-red-700 text-sm">Đơn đang giao (${esc(d.don_vi_vc||'VC')}${d.trang_thai_vc?': '+esc(d.trang_thai_vc):''}) — hãng <b>chưa báo hoàn</b>. Nhận hoàn sẽ chuyển đơn sang Hoàn thành công, cộng tồn kho và OMS thôi theo dõi vận đơn (hãng vẫn giao).</div>
+      <div class="text-red-700 text-sm">${d.chua_lay?`Đơn <b>mới đăng</b>, ${esc(d.don_vi_vc||'hãng')} <b>chưa lấy hàng</b> — hàng chưa rời kho nên không thể là hàng hoàn (có thể quét nhầm phiếu đơn sắp gửi).`:`Đơn đang giao (${esc(d.don_vi_vc||'VC')}${d.trang_thai_vc?': '+esc(d.trang_thai_vc):''}) — hãng <b>chưa báo hoàn</b>.`} Nhận hoàn sẽ chuyển đơn sang Hoàn thành công, cộng tồn kho và OMS thôi theo dõi vận đơn (hãng vẫn giao).</div>
       <div class="mt-1 flex gap-2" data-dung-cam><button type="button" class="px-3 py-1 rounded bg-purple-600 text-white text-sm" onclick="whScanHoan(window.__hoanMa, window.__hoanExtra)">Hàng đã về kho — vẫn nhận hoàn</button>
       <button type="button" class="px-3 py-1 rounded bg-gray-200 text-sm" onclick="document.getElementById('whScanMsg').textContent='Đã bỏ qua #${d.id}'; document.getElementById('whScan').focus()">Bỏ qua</button></div>`;
     return;
@@ -2958,8 +2960,8 @@ async function loadWhView() {
   // Ô chọn trạng thái đơn (số đơn từng trạng thái); dùng chung whFilterTT với các nút đếm
   const ttSel = document.getElementById('whTT');
   if (ttSel) {
-    const cntTT = {}; whOrders.forEach(o => { cntTT[o.trang_thai] = (cntTT[o.trang_thai]||0) + 1; });
-    const tts = [['Đã chốt','Đã chốt (chờ đăng / đóng gói)'],['Đang ship','Đang ship'],['Ship thành công','Ship thành công'],['Hoàn thành công','Hoàn thành công']];
+    const cntTT = {}; whOrders.forEach(o => { cntTT[ttOf(o)] = (cntTT[ttOf(o)]||0) + 1; });
+    const tts = [['Đã chốt','Đã chốt (chờ đăng / đóng gói)'],['Đã đăng','Đã đăng (chờ hãng lấy)'],['Đang ship','Đang ship'],['Ship thành công','Ship thành công'],['Hoàn thành công','Hoàn thành công']];
     ttSel.innerHTML = `<option value="">Mọi trạng thái đơn (${whOrders.length})</option>` + tts.map(([k,t]) => `<option value="${esc(k)}">${esc(t)} (${cntTT[k]||0})</option>`).join('');
     ttSel.value = whFilterTT;
   }
@@ -2975,7 +2977,8 @@ async function loadWhView() {
   if (whDV) whOrders = whOrders.filter(o => dvvcOf(o) === whDV);
 
   const ready = whOrders.filter(o=>o.trang_thai==='Đã chốt').length;
-  const shipping = whOrders.filter(o=>o.trang_thai==='Đang ship').length;
+  const shipping = whOrders.filter(o=>ttOf(o)==='Đang ship').length;
+  document.getElementById('whStatDaDang').textContent = whOrders.filter(daDang).length;
   document.getElementById('whStatReady').textContent = ready;
   document.getElementById('whStatShipping').textContent = shipping;
   document.getElementById('whStatTotal').textContent = whOrders.length;
@@ -3018,7 +3021,7 @@ async function loadWhView() {
 
   // Apply filters
   let filtered = whOrders;
-  if (whFilterTT) filtered = filtered.filter(o => o.trang_thai === whFilterTT);
+  if (whFilterTT) filtered = filtered.filter(o => ttOf(o) === whFilterTT);
   if (whFilterVC) filtered = filtered.filter(o => (o.trang_thai_vc || '(Chưa có)') === whFilterVC);
   if (whSpecial === 'quahan') filtered = filtered.filter(whQuaHan);
   if (whSpecial === 'vtpduyet') filtered = filtered.filter(whChoDuyet);
@@ -3509,7 +3512,7 @@ async function openHistory(id){
   el.innerHTML=`
     <h3 class="font-semibold text-gray-700 mb-1">📞 Đơn khác cùng SĐT (${d.tongCungSdt||0})</h3>
     ${cung.length?`<table class="w-full text-xs mb-4"><tr class="bg-gray-50 text-gray-500"><td class="p-1">#</td><td class="p-1">Ngày</td><td class="p-1">SP</td><td class="p-1 text-right">Tiền</td><td class="p-1">TT</td><td class="p-1">Sale</td></tr>
-      ${cung.map(o=>`<tr class="border-t"><td class="p-1">${o.id} ${cnTag(o)}</td><td class="p-1">${fmtDate(o.ngay_ve)}</td><td class="p-1">${esc(o.san_pham||'')}</td><td class="p-1 text-right">${fmt(o.tong_tien)}</td><td class="p-1">${badgeTT(o.trang_thai)}</td><td class="p-1">${esc(o.sale_phu_trach||'')}</td></tr>`).join('')}</table>`
+      ${cung.map(o=>`<tr class="border-t"><td class="p-1">${o.id} ${cnTag(o)}</td><td class="p-1">${fmtDate(o.ngay_ve)}</td><td class="p-1">${esc(o.san_pham||'')}</td><td class="p-1 text-right">${fmt(o.tong_tien)}</td><td class="p-1">${badgeTT(o.trang_thai, o)}</td><td class="p-1">${esc(o.sale_phu_trach||'')}</td></tr>`).join('')}</table>`
       :`<p class="text-xs text-gray-400 mb-4">${d.tongCungSdt?'Các đơn đó thuộc chi nhánh bạn không được xem.':'Khách mới: chưa có đơn nào khác.'}</p>`}
     <h3 class="font-semibold text-gray-700 mb-1">🕘 Tác nghiệp</h3>
     ${(d.logs||[]).length?`<div class="space-y-1">${d.logs.map(l=>`<div class="border-l-2 border-blue-200 pl-2"><span class="text-xs text-gray-400">${fmtDate(l.at)} · ${esc(l.nguoi)}</span><div><b>${esc(l.hanh_dong)}</b> ${esc(l.chi_tiet||'')}</div></div>`).join('')}</div>`
@@ -3529,7 +3532,11 @@ function adRefLine(o){
   return `<div class="text-xs text-blue-600 mt-1 break-words">${qc}${utm?`<span class="text-gray-400"> — ${utm}</span>`:''}</div>`;
 }
 function esc(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML;}
-function badgeTT(tt){
+// Đang ship mà hãng chưa lấy hàng (da_lay_hang = 0) → hiện "Đã đăng" (người dùng yêu cầu 7/12/2026). Trong DB vẫn là Đang ship.
+const daDang = o => !!o && o.trang_thai==='Đang ship' && o.da_lay_hang!==null && o.da_lay_hang!==undefined && Number(o.da_lay_hang)===0;
+const ttOf = o => daDang(o) ? 'Đã đăng' : o.trang_thai;
+function badgeTT(tt, o){
+  if (daDang(o)) return `<span class="badge" style="background:#e0f2fe;color:#0369a1" title="Đã đăng vận đơn, ${esc(o.don_vi_vc||'hãng')} chưa lấy hàng">📮 Đã đăng</span>`;
   const cls={'Đơn mới':'badge-new','Đã chốt':'badge-confirmed','Đang ship':'badge-shipping','Ship thành công':'badge-success','Hoàn thành công':'badge-returned','Không mua':'badge-cancel'};
   return `<span class="badge ${cls[tt]||'badge-cancel'}">${tt||''}</span>`;
 }
