@@ -277,7 +277,8 @@ async function ensureTablesNow(pool) {
     "so_hd VARCHAR(30) DEFAULT ''",          // số hoá đơn
     "hd_series VARCHAR(20) DEFAULT ''",      // ký hiệu đã dùng
     "hd_at DATETIME NULL",                   // lúc phát hành / lúc bắt đầu phát hành (da_xuat_hd = 2)
-    "misa_loi VARCHAR(500) DEFAULT ''",      // lỗi lần phát hành gần nhất             // giảm giá lúc chốt; tong_tien = gia_ban × so_luong − giam_gia
+    "misa_loi VARCHAR(500) DEFAULT ''",      // lỗi lần phát hành gần nhất
+    "misa_cho_at DATETIME NULL",             // tự xuất HĐ hẹn lúc này (Ship thành công + misa_delay_phut của chi nhánh)             // giảm giá lúc chốt; tong_tien = gia_ban × so_luong − giam_gia
     // ---- Phương án vận chuyển chọn lúc chốt (mục "Vận chuyển" như Sandbox); kho bấm "Đăng đơn" là đẩy theo phương án này ----
     "dvvc_chon VARCHAR(20) DEFAULT ''",      // ghtk | vtp | ship_ngoai | khach_lay ('' = chưa chọn)
     "pt_giao VARCHAR(10) DEFAULT 'road'",    // GHTK transport: road = Giao thường (bộ), fly = Giao nhanh (bay)
@@ -456,7 +457,8 @@ async function ensureTablesNow(pool) {
   // Hoá đơn MISA theo chi nhánh: tài khoản meInvoice của hộ, ký hiệu, thuế suất, tự xuất khi giao thành công
   for (const col of ["misa_username VARCHAR(120) DEFAULT ''", "misa_password VARCHAR(255) DEFAULT ''",
     "misa_inv_series VARCHAR(20) DEFAULT ''", "misa_summary TINYINT DEFAULT 0", "misa_vat VARCHAR(20) DEFAULT 'KCT'",
-    "misa_auto TINYINT DEFAULT 0", "misa_token TEXT", "misa_token_at DATETIME NULL"]) {
+    "misa_auto TINYINT DEFAULT 0", "misa_token TEXT", "misa_token_at DATETIME NULL",
+    "misa_delay_phut INT NOT NULL DEFAULT 5"]) { // tự xuất HĐ sau khi đơn Ship thành công N phút (0 = ngay)
     try { await pool.query(`ALTER TABLE oms_branches ADD COLUMN ${col}`); } catch(e) {}
   }
   // Sale đang nhận đơn tự chia (0 = tạm ngừng: nghỉ, hết ca)
@@ -2574,10 +2576,35 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     misaChain = job.catch(() => {});
     return job;
   }
-  // Gọi khi đơn chuyển Ship thành công: chỉ xuất nếu chi nhánh bật "tự xuất HĐ"; không chờ
+  // Gọi khi đơn chuyển Ship thành công: chỉ xuất nếu chi nhánh bật "tự xuất HĐ". Chi nhánh có misa_delay_phut > 0 thì
+  // hẹn giờ (misa_cho_at, lưu DB nên tiến trình chết / deploy vẫn xuất), misaDueTick xuất khi tới giờ; 0 = xuất ngay.
   async function pushToMisa(orderId) {
-    misaQueue([Number(orderId)]).catch(e => console.error('[OMS] Xuất HĐ MISA lỗi:', e.message));
+    const id = Number(orderId);
+    const [o] = await db(`SELECT o.da_xuat_hd, o.misa_cho_at, b.misa_auto, b.misa_delay_phut FROM oms_orders o
+      LEFT JOIN oms_branches b ON b.id = o.chi_nhanh_id WHERE o.id=?`, [id]);
+    if (!o || !Number(o.misa_auto) || Number(o.da_xuat_hd) !== 0) return;
+    const phut = Math.max(0, Number(o.misa_delay_phut) || 0);
+    if (!phut) { misaQueue([id]).catch(e => console.error('[OMS] Xuất HĐ MISA lỗi:', e.message)); return; }
+    if (o.misa_cho_at) return; // đã hẹn
+    const at = utcStr(Date.now() + phut * 60000);
+    const r = await db('UPDATE oms_orders SET misa_cho_at=? WHERE id=? AND da_xuat_hd=0 AND misa_cho_at IS NULL', [at, id]);
+    if (r.affectedRows) await logOrder(id, 'Hệ thống', 'Hẹn xuất HĐ', `Tự xuất HĐ sau ${phut} phút (Ship thành công)`);
   }
+  // Tới giờ hẹn → giành đơn (xoá misa_cho_at có điều kiện, nhiều tiến trình không xuất trùng) rồi xếp hàng phát hành.
+  // Đơn đã rời Ship thành công / đã có HĐ / chi nhánh tắt tự xuất thì misaQueue bỏ qua.
+  async function misaDueTick() {
+    if (!getPool()) return;
+    await ensureTables(getPool());
+    const now = utcStr();
+    const due = await db('SELECT id FROM oms_orders WHERE misa_cho_at IS NOT NULL AND misa_cho_at <= ? LIMIT 100', [now]);
+    const ids = [];
+    for (const o of due) {
+      const r = await db('UPDATE oms_orders SET misa_cho_at=NULL WHERE id=? AND misa_cho_at IS NOT NULL AND misa_cho_at <= ?', [o.id, now]);
+      if (r.affectedRows) ids.push(o.id);
+    }
+    if (ids.length) misaQueue(ids).catch(e => console.error('[OMS] Xuất HĐ MISA lỗi:', e.message));
+  }
+  setInterval(() => misaDueTick().catch(e => console.error('[OMS] Hẹn xuất HĐ lỗi:', e.message)), 30 * 1000);
 
   // ---- API ----
   app.get('/oms/api/misa/config', requireRole('admin'), wrap(async (req, res) => {
@@ -3045,7 +3072,8 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     res.json(rows.map(r => isAdmin
       ? { id: r.id, ten: r.ten, ma_so_thue: r.ma_so_thue, active: r.active, misa_username: r.misa_username,
           co_mat_khau: !!r.misa_password, misa_inv_series: r.misa_inv_series, misa_summary: r.misa_summary,
-          misa_vat: r.misa_vat || 'KCT', misa_auto: r.misa_auto, misa_token_at: r.misa_token_at }
+          misa_vat: r.misa_vat || 'KCT', misa_auto: r.misa_auto, misa_token_at: r.misa_token_at,
+          misa_delay_phut: r.misa_delay_phut == null ? 5 : Number(r.misa_delay_phut) }
       : { id: r.id, ten: r.ten, ma_so_thue: r.ma_so_thue, active: r.active }));
   }));
   app.post('/oms/api/branches', requireRole('admin'), jsonParser, wrap(async (req, res) => {
@@ -3062,6 +3090,11 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       sets.push(`${f}=?`);
       vals.push(['active', 'misa_summary', 'misa_auto'].includes(f) ? (req.body[f] ? 1 : 0) : String(req.body[f]).trim());
     }
+    if (req.body?.misa_delay_phut !== undefined) {
+      const ph = Math.round(Number(req.body.misa_delay_phut));
+      if (!Number.isFinite(ph) || ph < 0 || ph > 1440) return res.status(400).json({ error: 'Số phút chờ xuất HĐ phải từ 0 đến 1440' });
+      sets.push('misa_delay_phut=?'); vals.push(ph);
+    }
     // Mật khẩu meInvoice: để trống = giữ mật khẩu cũ
     if (req.body?.misa_password) { sets.push('misa_password=?'); vals.push(String(req.body.misa_password)); }
     // Đổi MST / tài khoản / mật khẩu → bỏ token cũ
@@ -3073,7 +3106,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     vals.push(req.params.id);
     await db(`UPDATE oms_branches SET ${sets.join(',')} WHERE id=?`, vals);
     // Trả lại giá trị đã ghi để trang so (phát hiện lưu không vào DB)
-    const [r] = await db('SELECT misa_inv_series, misa_username, misa_vat, misa_auto FROM oms_branches WHERE id=?', [req.params.id]);
+    const [r] = await db('SELECT misa_inv_series, misa_username, misa_vat, misa_auto, misa_delay_phut FROM oms_branches WHERE id=?', [req.params.id]);
     res.json({ ok: true, saved: r || null });
   }));
 

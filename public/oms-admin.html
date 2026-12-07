@@ -1319,6 +1319,7 @@ function renderBranchList(){
       <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-sm">
         <label class="flex items-center gap-2"><input type="checkbox" id="br_sum_${b.id}" ${b.misa_summary?'checked':''}> Gửi theo bảng tổng hợp</label>
         <label class="flex items-center gap-2 font-medium"><input type="checkbox" id="br_auto_${b.id}" ${b.misa_auto?'checked':''}> Tự xuất HĐ khi đơn Ship thành công</label>
+        <label class="flex items-center gap-2">sau <input type="number" id="br_delay_${b.id}" value="${b.misa_delay_phut ?? 5}" min="0" max="1440" class="w-16 text-sm"> phút <span class="text-xs text-gray-400">(0 = ngay)</span></label>
       </div>
       <div id="br_state_${b.id}" class="text-xs mt-2 ${du ? 'text-green-600' : 'text-gray-400'}">${du ? `✅ Đã cài MISA${b.misa_token_at ? ' · kết nối được lúc ' + fmtDate(b.misa_token_at) : ''}${b.misa_auto ? '' : ' · chưa bật tự xuất (vẫn bấm Xuất HĐ tay được)'}` : 'Chưa cài đủ MISA: cần MST, tài khoản, mật khẩu, ký hiệu'}</div>
       <div class="flex flex-wrap justify-end gap-2 mt-2">
@@ -1384,7 +1385,8 @@ function pickSeries(id){
 async function saveBranch(id){
   const v = k => document.getElementById(`br_${k}_${id}`).value.trim();
   const body = { ten: v('ten'), ma_so_thue: v('mst'), misa_username: v('user'), misa_inv_series: v('series'), misa_vat: v('vat'),
-    misa_summary: document.getElementById(`br_sum_${id}`).checked, misa_auto: document.getElementById(`br_auto_${id}`).checked };
+    misa_summary: document.getElementById(`br_sum_${id}`).checked, misa_auto: document.getElementById(`br_auto_${id}`).checked,
+    misa_delay_phut: Number(document.getElementById(`br_delay_${id}`).value || 0) };
   const pass = document.getElementById(`br_pass_${id}`).value; if (pass) body.misa_password = pass;
   if (body.misa_auto && !confirm('Bật tự xuất HĐ cho chi nhánh này? Nếu chi nhánh đang xuất HĐ qua Sandbox sẽ bị xuất trùng.')) return;
   if (!body.ten) return alert('❌ Tên chi nhánh trống');
