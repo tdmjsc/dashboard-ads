@@ -2588,7 +2588,7 @@ let whCam = { on:false, stream:null, det:null, zx:null, cv:null, last:'', lastAt
 let whZxReady = null;
 function whLoadZx(){
   if (!whZxReady) whZxReady = new Promise((ok, err) => {
-    const s = document.createElement('script'); s.src = '/vendor/zxing.min.js';
+    const s = document.createElement('script'); s.src = '/oms/lib/zxing.min.js';
     s.onload = ok; s.onerror = () => { whZxReady = null; err(new Error('Không tải được thư viện đọc mã vạch')); };
     document.head.appendChild(s);
   });

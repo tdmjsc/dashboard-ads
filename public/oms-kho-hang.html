@@ -8,7 +8,8 @@
 <script>tailwind.config={theme:{extend:{colors:{blue:{50:"#eef7f7",100:"#d5ecec",200:"#a8dadc",300:"#7cc4c5",400:"#4fa9aa",500:"#2d8b8b",600:"#277a7a",700:"#206566",800:"#1a5152",900:"#1a2332"},gray:{50:"#f1faee",100:"#e6efec",200:"#d6e1de",300:"#bccbc8",400:"#8fa3a1",500:"#66807f",600:"#4d6463",700:"#384b4c",800:"#243334",900:"#1a2332"}}}}}</script>
 <!-- QR: tạo tem (qrcode-generator) + đọc QR trên máy không có BarcodeDetector, vd iPhone (jsQR); để sẵn trong
      public/vendor (không phụ thuộc CDN: CDN lỗi thì kho vẫn quét được) -->
-<script src="/vendor/qrcode-generator.js"></script>
+<script src="/oms/lib/qrcode-generator.js"></script>
+<script>window.qrcode || document.write('<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"><\/script>')</script>
 <style>
   body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #eef5f2; }
   input, select, textarea { border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 10px; font-size: 16px; outline: none; background: #fff; }
@@ -531,7 +532,7 @@ $('leBtn').onclick = () => {
 let camOn = false, stream = null, detector = null, jsqrReady = null, canvas = null;
 function loadJsQR() {
   if (!jsqrReady) jsqrReady = new Promise((ok, err) => {
-    const s = document.createElement('script'); s.src = '/vendor/jsQR.js';
+    const s = document.createElement('script'); s.src = '/oms/lib/jsQR.js';
     s.onload = ok; s.onerror = () => { jsqrReady = null; err(new Error('Không tải được thư viện đọc QR')); }; document.head.appendChild(s);
   });
   return jsqrReady;

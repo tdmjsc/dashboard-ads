@@ -954,6 +954,10 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   const jsonParser = express.json();
   const formParser = express.urlencoded({ extended: true });
 
+  // Thư viện JS (QR / mã vạch) cho trang OMS: phục vụ thêm ở /oms/lib/ vì /vendor/ không tải được trên máy chủ thật
+  // (7/12/2026 in tem trắng báo "qrcode is not defined"; hosting hay chặn đường dẫn /vendor/). Đặt trước middleware no-store.
+  app.use('/oms/lib', express.static(decodeURIComponent(new URL('./public/vendor', import.meta.url).pathname), { maxAge: '7d', fallthrough: false }));
+
   // CHẶN CACHE cho tất cả API OMS — phải đặt TRƯỚC mọi route /oms (trước đây đặt cuối file nên ~70 API đầu,
   // gồm /oms/api/branches, không có header này: lưu ký hiệu MISA xong trang đọc lại bản cũ, 30/11/2026)
   app.use('/oms', (req, res, next) => {
