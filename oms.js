@@ -2827,13 +2827,14 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   }));
 
   // Đã nhận lại hàng hoàn (kiểm hàng) + lý do
-  // Huỷ nhận hoàn (admin, người dùng yêu cầu 7/12/2026 sau khi quét thử đơn đang giao #3557): bỏ dấu đã nhận hoàn,
+  // Huỷ nhận hoàn (admin + kho — kho là người quét hoàn; người dùng yêu cầu 7/12/2026 sau khi quét thử đơn đang giao #3557): bỏ dấu đã nhận hoàn,
   // trả đơn về trạng thái trước khi quét (hoan_tu_tt; đơn quét trước khi có cột này thì đọc lịch sử "Đang ship → Hoàn thành công"),
   // trừ lại số đã cộng vào tồn (oms_ton_log loai 'hoan' − 'huy_hoan' của đơn). Không gọi hãng vận chuyển.
-  app.post('/oms/api/kho/huy-nhan-hoan', requireRole('admin'), jsonParser, wrap(async (req, res) => {
+  app.post('/oms/api/kho/huy-nhan-hoan', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
     const id = Number(req.body?.id);
-    const [o] = await db('SELECT id, trang_thai, da_nhan_hoan, da_doi_soat, hoan_tu_tt, don_vi_vc, vtp_status FROM oms_orders WHERE id=?', [id]);
-    if (!o) return res.status(404).json({ error: 'Không thấy đơn' });
+    const lk = lockSql(req);
+    const [o] = await db(`SELECT id, trang_thai, da_nhan_hoan, da_doi_soat, hoan_tu_tt, don_vi_vc, vtp_status FROM oms_orders WHERE id=?${lk.sql}`, [id, ...lk.params]);
+    if (!o) return res.status(404).json({ error: 'Không thấy đơn (hoặc đơn thuộc chi nhánh khác)' });
     if (Number(o.da_nhan_hoan) !== 1) return res.status(400).json({ error: `Đơn #${id} chưa nhận hoàn` });
     if (Number(o.da_doi_soat) === 1) return res.status(400).json({ error: `Đơn #${id} đã đối soát — bỏ đối soát trước` });
     let ve = o.hoan_tu_tt || '';

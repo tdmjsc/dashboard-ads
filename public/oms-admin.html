@@ -2595,7 +2595,7 @@ async function whScanHoan(ma, extra={}){
   }
   if(!r.ok){ msg.innerHTML=`<span class="text-red-600 font-semibold">❌ ${esc(d.error||'Lỗi')}</span>`; el.focus(); return; }
   msg.innerHTML = d.daNhan
-    ? `<span class="text-amber-700 font-semibold">⚠ Đã nhận hoàn trước đó: ${ten}</span>${isAdminU()?` <button type="button" onclick="whHuyNhanHoan(${d.id})" class="text-red-600 text-sm hover:underline">huỷ nhận hoàn</button>`:''}`
+    ? `<span class="text-amber-700 font-semibold">⚠ Đã nhận hoàn trước đó: ${ten}</span>${['admin','warehouse'].includes(currentUser?.role)?` <button type="button" onclick="whHuyNhanHoan(${d.id})" class="text-red-600 text-sm hover:underline">huỷ nhận hoàn</button>`:''}`
     : `<span class="text-purple-700 font-semibold">📥 Đã nhận hoàn ${ten} → +${d.so_luong} ${esc(d.ten_sp||'')} vào ${esc(d.ten_kho||'kho')} (tồn ${d.ton_truoc} → ${d.ton_sau})</span>`;
   const o=whOrders.find(x=>x.id===d.id); if(o && !d.daNhan){ o.da_nhan_hoan=1; o.trang_thai='Hoàn thành công'; }
   el.focus();
@@ -3135,7 +3135,7 @@ function whOpsLine(o){
   }
   if(o.trang_thai==='Hoàn thành công'){
     b.push(o.da_nhan_hoan
-      ? `<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">📥 Đã nhận hàng hoàn${o.ly_do_hoan?': '+esc(o.ly_do_hoan):''}</span>${isAdminU()&&!o.da_doi_soat?` <button onclick="whHuyNhanHoan(${o.id})" class="text-red-600 hover:underline" title="Quét nhầm: trả đơn về trạng thái trước khi nhận hoàn, trừ lại tồn kho">huỷ nhận hoàn</button>`:''}`
+      ? `<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">📥 Đã nhận hàng hoàn${o.ly_do_hoan?': '+esc(o.ly_do_hoan):''}</span>${['admin','warehouse'].includes(currentUser?.role)&&!o.da_doi_soat?` <button onclick="whHuyNhanHoan(${o.id})" class="text-red-600 hover:underline" title="Quét nhầm: trả đơn về trạng thái trước khi nhận hoàn, trừ lại tồn kho">huỷ nhận hoàn</button>`:''}`
       : `<button onclick="whNhanHoan(${o.id})" class="px-2 py-0.5 rounded bg-purple-600 text-white">📥 Đã nhận hàng hoàn</button>`);
   }
   b.push(`<button onclick="openHistory(${o.id})" class="px-1.5 py-0.5 rounded bg-gray-100">🕘</button>`);
