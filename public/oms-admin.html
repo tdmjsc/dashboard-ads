@@ -426,7 +426,7 @@
         <th class="p-2 text-left">ID</th><th class="p-2 text-left">Thời gian</th><th class="p-2 text-left">Khách hàng</th>
         <th class="p-2 text-left">SĐT</th><th class="p-2 text-left">Địa chỉ</th><th class="p-2 text-left">SP</th>
         <th class="p-2 text-right">Tổng tiền</th><th class="p-2 text-left">MKT</th><th class="p-2 text-left">Sale</th>
-        <th class="p-2 text-center">Trạng thái</th><th class="p-2 text-left">Vận đơn</th><th class="p-2 text-center">⚙</th>
+        <th class="p-2 text-center">Trạng thái</th><th class="p-2 text-left">Vận đơn</th><th class="p-2 text-left" title="Ghi chú nội bộ: sale, marketing, kho, admin cùng xem">Ghi chú</th><th class="p-2 text-center">⚙</th>
       </tr></thead>
       <tbody id="orderTable"></tbody>
     </table>
@@ -511,7 +511,7 @@
     <table class="w-full text-sm">
       <thead><tr class="bg-gray-50 text-gray-600 text-left">
         <th class="p-3">#</th><th class="p-3">Thời gian</th><th class="p-3">Khách hàng</th>
-        <th class="p-3">SĐT</th><th class="p-3">SP</th><th class="p-3">Nguồn</th><th class="p-3">Quảng cáo</th><th class="p-3 text-right">Giá trị</th><th class="p-3 text-center">Trạng thái</th>
+        <th class="p-3">SĐT</th><th class="p-3">SP</th><th class="p-3">Nguồn</th><th class="p-3">Quảng cáo</th><th class="p-3 text-right">Giá trị</th><th class="p-3 text-center">Trạng thái</th><th class="p-3" title="Ghi chú nội bộ: sale, marketing, kho, admin cùng xem">Ghi chú</th>
       </tr></thead>
       <tbody id="mktOrderTable"></tbody>
     </table>
@@ -618,7 +618,7 @@
     <table class="w-full text-sm">
       <thead><tr class="bg-gray-50 text-gray-600 text-left text-xs">
         <th class="p-2 w-6"></th><th class="p-2">Đơn</th><th class="p-2">Khách hàng</th><th class="p-2">Địa chỉ</th>
-        <th class="p-2">Sản phẩm</th><th class="p-2 text-right">COD</th><th class="p-2">Vận chuyển</th><th class="p-2">Tác nghiệp</th><th class="p-2">Thao tác</th>
+        <th class="p-2">Sản phẩm</th><th class="p-2 text-right">COD</th><th class="p-2">Vận chuyển</th><th class="p-2">Tác nghiệp</th><th class="p-2" title="Ghi chú nội bộ: sale, marketing, kho, admin cùng xem">Ghi chú</th><th class="p-2">Thao tác</th>
       </tr></thead>
       <tbody id="whOrderGrid"></tbody>
     </table>
@@ -1216,6 +1216,23 @@
   </div>
 </div>
 
+<div id="noteModal" class="fixed inset-0 modal-bg flex items-center justify-center z-50 hidden">
+  <div class="bg-white rounded-xl shadow-2xl p-5 w-full max-w-lg mx-4 max-h-[90vh] flex flex-col">
+    <div class="flex justify-between items-center mb-1">
+      <h2 class="text-lg font-bold">💬 Ghi chú nội bộ đơn #<span id="noteId"></span></h2>
+      <button onclick="closeModal('noteModal')" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+    </div>
+    <p class="text-xs text-gray-500 mb-2">Sale, marketing, kho và admin đều thấy. Dùng để nhắn bộ phận khác về đơn này (không gửi sang đơn vị vận chuyển).</p>
+    <div id="noteList" class="flex-1 overflow-y-auto space-y-2 text-sm mb-3 min-h-[60px]"></div>
+    <textarea id="noteText" rows="3" maxlength="1000" class="w-full text-sm border rounded p-2" placeholder="Nhập ghi chú cho bộ phận khác… (Ctrl+Enter để gửi)"
+      onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();noteSend();}"></textarea>
+    <div class="flex justify-end gap-2 mt-2">
+      <button onclick="closeModal('noteModal')" class="px-4 py-2 rounded bg-gray-100 text-sm">Đóng</button>
+      <button id="noteSendBtn" onclick="noteSend()" class="px-4 py-2 rounded bg-blue-600 text-white text-sm font-medium">Gửi ghi chú</button>
+    </div>
+  </div>
+</div>
+
 <!-- Print Area -->
 <div id="printArea" class="hidden"></div>
 
@@ -1678,12 +1695,13 @@ function renderOrders() {
       <td class="p-2 text-xs">${esc(o.san_pham||'')}</td><td class="p-2 text-right font-medium">${fmt(o.tong_tien)}</td>
       <td class="p-2 text-xs">${esc(o.nv_marketing||'')}</td><td class="p-2 text-xs">${esc(o.sale_phu_trach||'')}</td>
       <td class="p-2 text-center">${badgeTT(o.trang_thai, o)}</td><td class="p-2 text-xs font-mono">${esc(o.ma_van_don||'')}</td>
+      <td class="p-2" style="min-width:170px;max-width:260px">${noteCell(o)}</td>
       <td class="p-2 text-center whitespace-nowrap"><div class="inline-flex gap-1 items-center">
         <div class="relative">${saleMenuBtn(o, 'px-2 py-1 text-xs')}</div>
         <button onclick="openHistory(${o.id})" class="bg-gray-100 px-2 py-1 rounded text-xs" title="Lịch sử tác nghiệp + đơn cùng SĐT">🕘</button>
         ${isAdminU()?`<button onclick="openEditOrder(${o.id})" class="text-blue-600 text-xs hover:underline">Sửa</button>`:''}
       </div></td>
-    </tr>`).join('')||'<tr><td colspan="13" class="p-6 text-center text-gray-400">Không có đơn nào</td></tr>';
+    </tr>`).join('')||'<tr><td colspan="14" class="p-6 text-center text-gray-400">Không có đơn nào</td></tr>';
     return;
   }
   document.getElementById('orderTable').innerHTML = '';
@@ -1730,6 +1748,7 @@ function saleCardHtml(o) {
         ${o.sale_phu_trach?`<div class="text-xs text-purple-500 mt-1">👤 Sale: ${esc(o.sale_phu_trach)}</div>`:''}
         ${o.ma_van_don?`<div class="text-xs text-gray-500 mt-1">🚚 ${esc(o.don_vi_vc||'')} ${esc(o.ma_van_don)}${o.trang_thai_vc?' · '+esc(o.trang_thai_vc):''}</div>`:''}
         ${opsBadges(o)}
+        <div class="mt-1">${noteCell(o)}</div>
         ${(o.tin_nhan_goc||o.dia_chi_full||'')?`<div class="text-xs bg-yellow-50 rounded px-2 py-1 mt-1 break-words">💬 ${esc(o.tin_nhan_goc||o.dia_chi_full||'')}</div>`:''}
       </div>
       <div class="flex gap-2 items-end mt-3">
@@ -2478,8 +2497,9 @@ function renderMktOrders(page) {
     <td class="p-3 font-medium" style="min-width:120px">${esc(o.ten_kh)}</td><td class="p-3 whitespace-nowrap">${esc(maskPhone(o.sdt))}</td><td class="p-3 text-xs" style="min-width:160px">${esc(o.san_pham||'')}</td>
     <td class="p-3 text-xs" style="min-width:150px">${esc(o.nguon_du_lieu||'')}</td>
     <td class="p-3 text-xs" style="min-width:240px;max-width:380px">${adRefLine(o)}</td>
-    <td class="p-3 text-right whitespace-nowrap">${fmt(o.tong_tien)}</td><td class="p-3 text-center">${badgeTT(o.trang_thai, o)}</td></tr>
-  `; }).join('')||'<tr><td colspan="9" class="p-6 text-center text-gray-400">Chưa có đơn</td></tr>';
+    <td class="p-3 text-right whitespace-nowrap">${fmt(o.tong_tien)}</td><td class="p-3 text-center">${badgeTT(o.trang_thai, o)}</td>
+    <td class="p-3" style="min-width:170px;max-width:260px">${noteCell(o)}</td></tr>
+  `; }).join('')||'<tr><td colspan="10" class="p-6 text-center text-gray-400">Chưa có đơn</td></tr>';
   document.getElementById('mktPagination').innerHTML = pagerHtml(mktPage, tp, 'renderMktOrders');
 }
 
@@ -3049,7 +3069,7 @@ function renderWhOrders(page) {
   document.getElementById('whPagination').innerHTML = pagerHtml(whPage, tp, 'renderWhOrders');
   document.getElementById('whOrderCount').textContent = all.length ? `${start+1}–${start+rows.length} / ${all.length} đơn` : '';
   document.getElementById('whSelectedInfo').textContent = '';
-  if (!rows.length) { grid.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-gray-400">Không có đơn nào</td></tr>'; return; }
+  if (!rows.length) { grid.innerHTML = '<tr><td colspan="10" class="p-6 text-center text-gray-400">Không có đơn nào</td></tr>'; return; }
   const btn = 'px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap';
   grid.innerHTML = rows.map(o => {
     const vc = o.ma_van_don ? `
@@ -3090,6 +3110,7 @@ function renderWhOrders(page) {
       <td class="p-2 text-right whitespace-nowrap font-medium">${fmt(codOf(o))}${Number(o.giam_gia)?`<div class="text-[11px] text-gray-500 font-normal">giảm ${fmt(o.giam_gia)}</div>`:''}</td>
       <td class="p-2" style="min-width:190px">${vc}</td>
       <td class="p-2" style="min-width:170px">${whOpsLine(o).replace('mt-2','')}</td>
+      <td class="p-2" style="min-width:170px;max-width:260px">${noteCell(o)}</td>
       <td class="p-2" style="min-width:180px"><div class="flex flex-wrap gap-1">${act}</div></td>
     </tr>`;
   }).join('');
@@ -3503,6 +3524,60 @@ async function submitHen(bo){
   const r=await fetch(API+'/orders/'+henOrderId,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const d=await r.json().catch(()=>({}));
   if(d.ok){ closeModal('henModal'); loadSaleView(); } else alert('❌ '+(d.error||'Lỗi'));
+}
+// ===== Ghi chú nội bộ giữa các bộ phận (oms_order_notes) =====
+const NOTE_COLOR = { Sale:'#7c3aed', Marketing:'#ea580c', Kho:'#b45309', Admin:'#2563eb' };
+const noteTag = v => `<span class="font-semibold" style="color:${NOTE_COLOR[v]||'#475569'}">${esc(v||'')}</span>`;
+function noteCell(o){
+  const l = o.ghi_chu_bp || [], n = Number(o.ghi_chu_bp_n) || 0;
+  const items = l.slice(0, 2).map(x => `<div class="text-xs leading-snug break-words">${noteTag(x.vai_tro)} <span class="text-gray-500">${esc(x.nguoi)}:</span> ${esc(x.noi_dung)}
+    <span class="text-[10px] text-gray-400 whitespace-nowrap">${fmtDate(x.at)}</span></div>`).join('');
+  return `<div data-note-id="${o.id}" class="space-y-1">${items}
+    <button onclick="openNotes(${o.id})" class="text-xs ${n?'text-blue-600':'text-gray-400'} hover:underline">💬 ${n ? (n > 2 ? `Xem cả ${n} ghi chú / thêm` : 'Thêm ghi chú') : 'Ghi chú'}</button></div>`;
+}
+let noteOrderId = null;
+async function openNotes(id){
+  noteOrderId = id;
+  document.getElementById('noteId').textContent = id;
+  document.getElementById('noteText').value = '';
+  document.getElementById('noteModal').classList.remove('hidden');
+  await noteLoad();
+  document.getElementById('noteText').focus();
+}
+async function noteLoad(){
+  const id = noteOrderId, el = document.getElementById('noteList');
+  el.innerHTML = '<div class="text-gray-400 text-xs">Đang tải…</div>';
+  const r = await fetch(API+'/orders/'+id+'/notes'); const d = await r.json().catch(()=>({}));
+  if (id !== noteOrderId) return;
+  if (!r.ok) { el.innerHTML = '❌ '+esc(d.error||'Lỗi'); return; }
+  const notes = d.notes || [];
+  el.innerHTML = notes.length ? notes.map(x => `<div class="border-l-4 pl-2 py-1 bg-gray-50 rounded-r" style="border-color:${NOTE_COLOR[x.vai_tro]||'#94a3b8'}">
+      <div class="text-xs text-gray-500">${noteTag(x.vai_tro)} · ${esc(x.nguoi)} · ${fmtDate(x.at)}
+        ${x.cua_toi||isAdminU()?`<button onclick="noteDelete(${x.id})" class="text-red-400 hover:text-red-600 ml-1" title="Xoá ghi chú">✕</button>`:''}</div>
+      <div class="whitespace-pre-wrap break-words">${esc(x.noi_dung)}</div></div>`).join('')
+    : '<div class="text-gray-400 text-xs">Chưa có ghi chú nào.</div>';
+  // Cập nhật ô ghi chú của đơn trên các bảng đang mở
+  const set = o => { if (o && o.id === id) { o.ghi_chu_bp = notes.slice(0, 3); o.ghi_chu_bp_n = notes.length; } };
+  [allOrders, whOrders, mktOrdersAll].forEach(a => (a||[]).forEach(set));
+  const o = [...(allOrders||[]), ...(whOrders||[]), ...(mktOrdersAll||[])].find(x => x.id === id) || { id, ghi_chu_bp: notes.slice(0, 3), ghi_chu_bp_n: notes.length };
+  document.querySelectorAll(`[data-note-id="${id}"]`).forEach(c => { c.outerHTML = noteCell(o); });
+}
+async function noteSend(){
+  const t = document.getElementById('noteText'), txt = t.value.trim(), btn = document.getElementById('noteSendBtn');
+  if (!txt) return t.focus();
+  btn.disabled = true;
+  try {
+    const r = await fetch(API+'/orders/'+noteOrderId+'/notes', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ noi_dung: txt }) });
+    const d = await r.json().catch(()=>({}));
+    if (!r.ok || !d.ok) return alert('❌ '+(d.error||'Lỗi'));
+    t.value = ''; await noteLoad();
+  } finally { btn.disabled = false; }
+}
+async function noteDelete(nid){
+  if (!confirm('Xoá ghi chú này?')) return;
+  const r = await fetch(API+'/orders/'+noteOrderId+'/notes/'+nid, { method:'DELETE' }); const d = await r.json().catch(()=>({}));
+  if (!r.ok) return alert('❌ '+(d.error||'Lỗi'));
+  await noteLoad();
 }
 async function openHistory(id){
   document.getElementById('histId').textContent=id;

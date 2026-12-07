@@ -31,6 +31,52 @@ export function normName(s) {
     .replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+
+// Dòng hàng của 1 đơn Sandbox (kết quả GetChiTietDonByMa). Dùng chung với tự trừ tồn OMS (oms-ton-tu-dong.js).
+const QTY_KEYS = ['soLuong', 'quantity', 'soLuongSanPham', 'sl', 'soLuongBan'];
+const pickStr = (o, ks) => { for (const k of ks) if (typeof o[k] === 'string' && o[k].trim()) return o[k].trim(); return ''; };
+export function linesOf(data) {
+  // Đã xác nhận với đơn thật (12/10/2026): dòng hàng ở donHangLogisticSanPhamDtos (maSanPham, soLuong,
+  // tenSanPham, idSanPham). Chỉ đọc mảng này khi có, để không đếm đôi với sanPhamLogisticDtos.
+  // Combo (donHangLogisticComboDtos): soLuong = số combo; sản phẩm trong combo ở comBoSpaKhachHangChiTietDtos,
+  // soLan = số lượng sản phẩm đó trong 1 combo (form Sandbox gán soLuong = soLan) → SL = số combo × soLan.
+  if (Array.isArray(data?.donHangLogisticSanPhamDtos)) {
+    // [mã, SL, tên, idSanPham, tên combo, idSanPhamCha]. idSanPham ở đơn là id con (khác id sản phẩm gốc),
+    // idSanPhamCha mới là id sản phẩm gốc.
+    const lines = data.donHangLogisticSanPhamDtos.map(x => [String(x.maSanPham || '').trim(), num(x.soLuong),
+      String(x.tenSanPham || '').trim(), String(x.idSanPham || ''), '', String(x.idSanPhamCha || '')]);
+    for (const cb of data.donHangLogisticComboDtos || []) {
+      const n = num(cb.soLuong);
+      for (const x of cb.comBoSpaKhachHangChiTietDtos || cb.comboLogisticChiTietDtos || []) {
+        const per = typeof x.soLan === 'number' ? x.soLan : num(x.soLuong);
+        // Dòng trong combo (đơn thật 12/10/2026): không có mã SP, chỉ có ten + idSanPham (id con)
+        lines.push([pickStr(x, ['maSanPham', 'maSp', 'ma']), n * per, pickStr(x, ['tenSanPham', 'tenSp', 'ten']),
+          pickStr(x, ['idSanPham']), cb.tenComboSpa || 'combo', pickStr(x, ['idSanPhamCha'])]);
+      }
+    }
+    return lines;
+  }
+  const lines = [];
+  const walk = (v, depth) => {
+    if (!v || typeof v !== 'object' || depth > 4) return;
+    if (Array.isArray(v)) {
+      for (const x of v) {
+        if (x && typeof x === 'object' && !Array.isArray(x)) {
+          const qk = QTY_KEYS.find(k => typeof x[k] === 'number');
+          const code = pickStr(x, ['maSanPham', 'maSp', 'maSP', 'itemCode', 'ma', 'code']);
+          const name = pickStr(x, ['tenSanPham', 'tenSp', 'tenSP', 'itemName', 'ten', 'name']);
+          const idsp = pickStr(x, ['idSanPham', 'idSanPhamCha', 'productId', 'itemId']);
+          if (qk && (code || name || idsp)) lines.push([code, num(x[qk]), name, idsp]);
+        }
+        walk(x, depth + 1);
+      }
+      return;
+    }
+    for (const x of Object.values(v)) if (x && typeof x === 'object') walk(x, depth + 1);
+  };
+  walk(data, 0);
+  return lines;
+}
 const isSet = v => v !== null && v !== undefined && v !== '';
 
 /* ---------- Đường dẫn trong JSON: "data.tenXuatHoaDon", "items.0.ten" ---------- */
@@ -351,50 +397,6 @@ export function mountTenHoaDon(app, { json, guard, wrap, DATA_DIR, fetchWithTime
   //  ~1 lần gọi / 30–60 giây nên không dùng.) Chưa chắc tên trường dòng hàng → nhận mọi mảng object có
   //  số lượng + mã/tên/id sản phẩm: [mã, SL, tên, idSanPham].
   const ORDER_BY_CODE = 'https://api.sandbox.com.vn/orderlogistic/api/DonHangLogistic/GetChiTietDonByMa';
-  const QTY_KEYS = ['soLuong', 'quantity', 'soLuongSanPham', 'sl', 'soLuongBan'];
-  const pickStr = (o, ks) => { for (const k of ks) if (typeof o[k] === 'string' && o[k].trim()) return o[k].trim(); return ''; };
-  function linesOf(data) {
-    // Đã xác nhận với đơn thật (12/10/2026): dòng hàng ở donHangLogisticSanPhamDtos (maSanPham, soLuong,
-    // tenSanPham, idSanPham). Chỉ đọc mảng này khi có, để không đếm đôi với sanPhamLogisticDtos.
-    // Combo (donHangLogisticComboDtos): soLuong = số combo; sản phẩm trong combo ở comBoSpaKhachHangChiTietDtos,
-    // soLan = số lượng sản phẩm đó trong 1 combo (form Sandbox gán soLuong = soLan) → SL = số combo × soLan.
-    if (Array.isArray(data?.donHangLogisticSanPhamDtos)) {
-      // [mã, SL, tên, idSanPham, tên combo, idSanPhamCha]. idSanPham ở đơn là id con (khác id sản phẩm gốc),
-      // idSanPhamCha mới là id sản phẩm gốc.
-      const lines = data.donHangLogisticSanPhamDtos.map(x => [String(x.maSanPham || '').trim(), num(x.soLuong),
-        String(x.tenSanPham || '').trim(), String(x.idSanPham || ''), '', String(x.idSanPhamCha || '')]);
-      for (const cb of data.donHangLogisticComboDtos || []) {
-        const n = num(cb.soLuong);
-        for (const x of cb.comBoSpaKhachHangChiTietDtos || cb.comboLogisticChiTietDtos || []) {
-          const per = typeof x.soLan === 'number' ? x.soLan : num(x.soLuong);
-          // Dòng trong combo (đơn thật 12/10/2026): không có mã SP, chỉ có ten + idSanPham (id con)
-          lines.push([pickStr(x, ['maSanPham', 'maSp', 'ma']), n * per, pickStr(x, ['tenSanPham', 'tenSp', 'ten']),
-            pickStr(x, ['idSanPham']), cb.tenComboSpa || 'combo', pickStr(x, ['idSanPhamCha'])]);
-        }
-      }
-      return lines;
-    }
-    const lines = [];
-    const walk = (v, depth) => {
-      if (!v || typeof v !== 'object' || depth > 4) return;
-      if (Array.isArray(v)) {
-        for (const x of v) {
-          if (x && typeof x === 'object' && !Array.isArray(x)) {
-            const qk = QTY_KEYS.find(k => typeof x[k] === 'number');
-            const code = pickStr(x, ['maSanPham', 'maSp', 'maSP', 'itemCode', 'ma', 'code']);
-            const name = pickStr(x, ['tenSanPham', 'tenSp', 'tenSP', 'itemName', 'ten', 'name']);
-            const idsp = pickStr(x, ['idSanPham', 'idSanPhamCha', 'productId', 'itemId']);
-            if (qk && (code || name || idsp)) lines.push([code, num(x[qk]), name, idsp]);
-          }
-          walk(x, depth + 1);
-        }
-        return;
-      }
-      for (const x of Object.values(v)) if (x && typeof x === 'object') walk(x, depth + 1);
-    };
-    walk(data, 0);
-    return lines;
-  }
   // id sản phẩm dùng trong đơn hàng. Sản phẩm có thuộc tính: TimTheoDieuKienSPCha trả id "cha", còn đơn
   // (kể cả dòng trong combo, vốn không có mã SP) dùng id do SanPham/TimTheoDieuKien trả về. Đã đối chiếu
   // 12/10/2026: máy đo cha a0bf1fa0… / trong đơn b182e29b…; gel cha 567a4a7a… / trong combo 7df0d80b….

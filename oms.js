@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { misaClient, buildInvoice, seriesInfo, isTokenError, isRetryError, MisaError } from './misa-invoice.js';
 import { omsDateBoundary } from './oms-date.js';
 import { mountKhoHang, khopSp } from './oms-kho-hang.js';
+import { mountTonTuDong } from './oms-ton-tu-dong.js';
 import { mountZalo } from './oms-zalo.js';
 import { adRefFromUtm, hasUtm, findFbclid, adIdFromFbclid, utmFromUrl, landingKey, guessByLanding, landingCands, campLandings, addLandingHist, AD_REF_FROM } from './oms-ad-ref.js';
 
@@ -312,6 +313,21 @@ async function ensureTablesNow(pool) {
       nguoi VARCHAR(120) DEFAULT '',
       hanh_dong VARCHAR(60) DEFAULT '',
       chi_tiet TEXT,
+      INDEX idx_order (order_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  // Ghi chú nội bộ giữa các bộ phận (sale / marketing / kho / admin cùng xem, người dùng yêu cầu 7/12/2026).
+  // Khác ô ghi_chu của đơn (ghi chú cuộc gọi, gửi sang GHTK / VTP): mỗi lần ghi là 1 dòng, không ghi đè.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS oms_order_notes (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      order_id INT NOT NULL,
+      at DATETIME NOT NULL,
+      username VARCHAR(120) DEFAULT '',
+      nguoi VARCHAR(120) DEFAULT '',
+      vai_tro VARCHAR(20) DEFAULT '',
+      noi_dung TEXT,
       INDEX idx_order (order_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
@@ -1505,6 +1521,18 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       }
     } catch (e) { console.error('[OMS] Đếm trùng số lỗi:', e.message); }
 
+    // Ghi chú nội bộ: 3 dòng mới nhất + tổng số dòng của mỗi đơn
+    try {
+      const ids = rows.map(r => r.id);
+      if (ids.length) {
+        const ns = await db(`SELECT id, order_id, at, nguoi, vai_tro, noi_dung FROM oms_order_notes
+          WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY id DESC`, ids);
+        const by = {};
+        for (const n of ns) (by[n.order_id] = by[n.order_id] || []).push(n);
+        for (const r of rows) { const l = by[r.id] || []; r.ghi_chu_bp = l.slice(0, 3); r.ghi_chu_bp_n = l.length; }
+      }
+    } catch (e) { console.error('[OMS] Đọc ghi chú nội bộ lỗi:', e.message); }
+
     res.json({ orders: rows, total: countRows[0].total, page: parseInt(page), limit: parseInt(limit), ...(counts ? { counts } : {}) });
   }));
 
@@ -1760,6 +1788,53 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
         WHERE sdt_norm=? AND id<>?${lk.sql} ORDER BY id DESC LIMIT 30`, [key, o.id, ...lk.params]);
     }
     res.json({ logs, cungSdt, tongCungSdt });
+  }));
+
+  // ===================== GHI CHÚ NỘI BỘ GIỮA CÁC BỘ PHẬN =====================
+  // Ai xem được đơn ở danh sách (/oms/api/orders) thì xem + ghi được ghi chú của đơn đó.
+  const VAI_TRO = { admin: 'Admin', sale: 'Sale', marketing: 'Marketing', warehouse: 'Kho' };
+  async function noteOrderOf(req, id) {
+    const user = req.session.omsUser, lk = lockSql(req);
+    const [o] = await db(`SELECT id, trang_thai, sale_phu_trach, nv_marketing FROM oms_orders WHERE id=?${lk.sql}`, [id, ...lk.params]);
+    if (!o) return { err: [404, 'Không có đơn hoặc đơn thuộc chi nhánh khác'] };
+    if (user.role === 'sale' && o.sale_phu_trach !== user.ho_ten && !(o.sale_phu_trach === '' && o.trang_thai === 'Đơn mới'))
+      return { err: [403, 'Không phải đơn của bạn'] };
+    if (user.role === 'marketing' && !getMktTeam(user).includes(o.nv_marketing)) return { err: [403, 'Không phải đơn của bạn'] };
+    if (user.role === 'warehouse' && !['Đã chốt', 'Đang ship', 'Ship thành công', 'Hoàn thành công'].includes(o.trang_thai))
+      return { err: [403, 'Kho chỉ xem đơn đã chốt trở đi'] };
+    return { o };
+  }
+  app.get('/oms/api/orders/:id/notes', omsAuth, wrap(async (req, res) => {
+    await ensureTables(getPool());
+    const { o, err } = await noteOrderOf(req, req.params.id);
+    if (err) return res.status(err[0]).json({ error: err[1] });
+    const notes = await db('SELECT id, at, username, nguoi, vai_tro, noi_dung FROM oms_order_notes WHERE order_id=? ORDER BY id DESC LIMIT 200', [o.id]);
+    const u = req.session.omsUser;
+    res.json({ notes: notes.map(n => ({ ...n, cua_toi: n.username === u.username, username: undefined })) });
+  }));
+  app.post('/oms/api/orders/:id/notes', omsAuth, jsonParser, wrap(async (req, res) => {
+    await ensureTables(getPool());
+    const noiDung = String(req.body?.noi_dung || '').trim().slice(0, 1000);
+    if (!noiDung) return res.status(400).json({ error: 'Chưa nhập nội dung' });
+    const { o, err } = await noteOrderOf(req, req.params.id);
+    if (err) return res.status(err[0]).json({ error: err[1] });
+    const u = req.session.omsUser;
+    await db('INSERT INTO oms_order_notes (order_id, at, username, nguoi, vai_tro, noi_dung) VALUES (?,?,?,?,?,?)',
+      [o.id, utcStr(), String(u.username || '').slice(0, 120), actorName(u).slice(0, 120), VAI_TRO[u.role] || u.role || '', noiDung]);
+    await logOrder(o.id, u, 'Ghi chú nội bộ', noiDung);
+    res.json({ ok: true });
+  }));
+  // Xoá: người viết hoặc admin
+  app.delete('/oms/api/orders/:id/notes/:noteId', omsAuth, wrap(async (req, res) => {
+    const { o, err } = await noteOrderOf(req, req.params.id);
+    if (err) return res.status(err[0]).json({ error: err[1] });
+    const u = req.session.omsUser;
+    const [n] = await db('SELECT id, username, noi_dung FROM oms_order_notes WHERE id=? AND order_id=?', [req.params.noteId, o.id]);
+    if (!n) return res.status(404).json({ error: 'Không có ghi chú này' });
+    if (u.role !== 'admin' && n.username !== u.username) return res.status(403).json({ error: 'Chỉ người viết hoặc admin được xoá' });
+    await db('DELETE FROM oms_order_notes WHERE id=?', [n.id]);
+    await logOrder(o.id, u, 'Xoá ghi chú nội bộ', n.noi_dung);
+    res.json({ ok: true });
   }));
 
   // ===================== XÓA ĐƠN (chỉ admin) =====================
@@ -2760,6 +2835,8 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   // Quét mã khi đóng gói: mã vận đơn / mã đơn hàng / #id → đánh dấu đã đóng gói
   // Tồn kho: tem thùng QR + kiểm kê bằng điện thoại (oms-kho-hang.js, trang /oms-kho-hang.html)
   const khoHang = mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, viewCns, ensureBase: () => ensureTables(getPool()) });
+  // Tự trừ tồn theo đơn gửi đi trên OMS + trên Sandbox (oms-ton-tu-dong.js, tab "Tự trừ tồn" trang /oms-kho-hang.html)
+  mountTonTuDong(app, { db, getPool, requireRole, jsonParser, wrap, khoHang, normPhone });
   // Zalo Mini App: khách xem SP + đặt hàng về OMS, gửi khuyến mại qua Zalo OA (oms-zalo.js, trang /oms-zalo.html)
   mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase: () => ensureTables(getPool()), pickSale, logOrder,
     normPhone, parseAddress, utcStr, push: (...a) => app._omsPush?.(...a) });

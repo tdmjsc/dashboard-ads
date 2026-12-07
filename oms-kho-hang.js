@@ -6,7 +6,7 @@
 //  đếm từng thùng rồi quét → chọn SP + số lượng → lưu = gán thùng + ghi dòng kiểm kê (gan_phien = phiên đã gán).
 //  Tem kèm SP (in lúc nhập hàng mới, cộng tồn ngay) vẫn còn.
 //  Đợt 1: in tem, quét kiểm kê, chốt phiên → đặt tồn = số đếm (ghi chênh lệch vào oms_ton_log).
-//  Đợt 2 (chưa làm): tự trừ / cộng tồn theo đơn (Đang ship, huỷ đăng, nhận hoàn), combo.
+//  Đợt 2 (7/12/2026): tự trừ / cộng tồn theo đơn OMS + đơn Sandbox gửi đi — oms-ton-tu-dong.js.
 //  Mount từ mountOMS (oms.js), dùng chung db / quyền / chi nhánh của OMS. Dữ liệu ở MySQL OMS, không ở DATA_DIR.
 // =====================================================================
 
@@ -84,7 +84,8 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
       cap_nhat_at VARCHAR(19) NOT NULL DEFAULT '',
       PRIMARY KEY (kho_id, product_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
-    // Mọi thay đổi tồn: loai = kiem_ke / nhap / huy_tem / hoan (quét nhận hoàn); đợt 2 thêm xuat_don / huy_dang
+    // Mọi thay đổi tồn: loai = kiem_ke / nhap / huy_tem / hoan (quét nhận hoàn) / huy_hoan; tự trừ theo đơn (oms-ton-tu-dong.js):
+    // xuat_don / huy_dang (đơn OMS, ref_id), xuat_sb / huy_sb / hoan_sb (đơn Sandbox, ref_ma)
     await db(`CREATE TABLE IF NOT EXISTS oms_ton_log (
       id INT AUTO_INCREMENT PRIMARY KEY,
       kho_id INT NOT NULL, product_id INT NOT NULL,
@@ -111,6 +112,8 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
     // SP chọn sẵn lúc in tem trắng (người dùng yêu cầu 4/12/2026): quét chỉ cần nhập số; xoá dòng / huỷ phiên thì trả về SP này
     try { await db('ALTER TABLE oms_thung ADD COLUMN sp_tem INT NOT NULL DEFAULT 0'); } catch (e) {}
+    // Mã đơn Sandbox của dòng trừ / cộng tồn theo đơn Sandbox (oms-ton-tu-dong.js), ref_id = 0
+    try { await db("ALTER TABLE oms_ton_log ADD COLUMN ref_ma VARCHAR(40) NOT NULL DEFAULT ''"); } catch (e) {}
   }
 
   // Kho tài khoản được dùng: sale / kho theo chi nhánh được xem (+ kho dùng chung 0), admin mọi kho
@@ -127,7 +130,7 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
   const intOf = v => { const n = Math.round(Number(v)); return Number.isFinite(n) ? n : NaN; };
 
   // Cộng / đặt tồn trong 1 kết nối (giao dịch) + ghi log. dat = số mới (kiểm kê) hoặc them = số cộng thêm
-  async function doiTon(conn, { kho_id, product_id, them, dat, loai, ref_id = 0, nguoi = '', ghi_chu = '' }) {
+  async function doiTon(conn, { kho_id, product_id, them, dat, loai, ref_id = 0, ref_ma = '', nguoi = '', ghi_chu = '' }) {
     const [[cur]] = await conn.query('SELECT so_luong FROM oms_ton WHERE kho_id=? AND product_id=? FOR UPDATE', [kho_id, product_id]);
     const truoc = Number(cur?.so_luong) || 0;
     const sau = dat !== undefined ? dat : truoc + them;
@@ -135,8 +138,8 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
     await conn.query(`INSERT INTO oms_ton (kho_id, product_id, so_luong, cap_nhat_at) VALUES (?,?,?,?)
       ON DUPLICATE KEY UPDATE so_luong=VALUES(so_luong), cap_nhat_at=VALUES(cap_nhat_at)`, [kho_id, product_id, sau, at]);
     if (sau !== truoc || loai === 'kiem_ke') {
-      await conn.query(`INSERT INTO oms_ton_log (kho_id, product_id, thay_doi, ton_sau, loai, ref_id, nguoi, at, ghi_chu)
-        VALUES (?,?,?,?,?,?,?,?,?)`, [kho_id, product_id, sau - truoc, sau, loai, ref_id, nguoi, at, String(ghi_chu).slice(0, 500)]);
+      await conn.query(`INSERT INTO oms_ton_log (kho_id, product_id, thay_doi, ton_sau, loai, ref_id, ref_ma, nguoi, at, ghi_chu)
+        VALUES (?,?,?,?,?,?,?,?,?,?)`, [kho_id, product_id, sau - truoc, sau, loai, ref_id, String(ref_ma).slice(0, 40), nguoi, at, String(ghi_chu).slice(0, 500)]);
     }
     return { truoc, sau };
   }
@@ -540,5 +543,5 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
       WHERE ${w.join(' AND ')} ORDER BY l.id DESC LIMIT 300`, p));
   }));
 
-  return { nhapHoan, huyNhapHoan, ensure };
+  return { nhapHoan, huyNhapHoan, ensure, doiTon, giaoDich };
 }

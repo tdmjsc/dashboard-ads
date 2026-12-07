@@ -54,6 +54,7 @@
     <button class="tab on" data-tab="kk">📷 Kiểm kê</button>
     <button class="tab" data-tab="tem">🏷️ Tem thùng</button>
     <button class="tab" data-tab="ton">📦 Tồn kho</button>
+    <button class="tab" data-tab="td">🔁 Tự trừ tồn</button>
   </nav>
 </header>
 
@@ -203,7 +204,7 @@
   <section id="tab-ton" class="space-y-3 hidden">
     <div class="card">
       <h3 class="font-semibold mb-1">Tồn kho OMS</h3>
-      <p class="text-xs text-gray-500 mb-2">Hiện tồn đổi khi: tạo tem "hàng mới nhập", huỷ tem đó, chốt kiểm kê. Chưa tự trừ theo đơn (đợt sau).</p>
+      <p class="text-xs text-gray-500 mb-2">Tồn đổi khi: tạo tem "hàng mới nhập", huỷ tem đó, chốt kiểm kê, quét nhận hoàn, và tự trừ theo đơn gửi đi trên OMS + Sandbox (tab 🔁 Tự trừ tồn).</p>
       <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500"><tr>
         <th>Sản phẩm</th><th>Kho</th><th class="num">Tồn</th><th class="num">Thùng nguyên</th><th class="num">Thùng mở</th><th>Cập nhật</th><th></th></tr></thead>
         <tbody id="tonBody"></tbody></table></div>
@@ -214,6 +215,25 @@
         <th>Lúc</th><th>Sản phẩm</th><th>Kho</th><th class="num">Thay đổi</th><th class="num">Tồn sau</th><th>Loại</th><th>Người</th><th>Ghi chú</th></tr></thead>
         <tbody id="logBody"></tbody></table></div>
     </div>
+  </section>
+
+  <!-- ============ TỰ TRỪ TỒN THEO ĐƠN (oms-ton-tu-dong.js) ============ -->
+  <section id="tab-td" class="space-y-3 hidden">
+    <div class="card space-y-2">
+      <div class="flex items-center gap-2 flex-wrap">
+        <h3 class="font-semibold flex-1">Tự trừ tồn theo đơn gửi đi</h3>
+        <button id="tdRun" class="btn bg-blue-600 text-white text-sm">▶ Chạy ngay</button>
+      </div>
+      <p class="text-xs text-gray-500">Đơn đăng vận đơn (OMS: GHTK / VTP / giao thủ công; Sandbox: trang Thủ kho, "Ngày đăng đơn") → trừ tồn kho của đơn.
+        Huỷ đăng → cộng lại. Chỉ trừ đơn đăng <b>sau lần kiểm kê / nhập hàng đầu tiên</b> của SP đó ở kho đó (đơn trước đó đã nằm trong số đếm).
+        Đơn OMS kiểm tra mỗi 2 phút, đơn Sandbox mỗi 10 phút. Đơn Sandbox trùng SĐT với đơn OMS đã trừ (đăng cách ≤ 3 ngày) không trừ lần 2.</p>
+      <div id="tdCaiDat" class="text-sm space-y-1"></div>
+    </div>
+    <div class="card"><h3 class="font-semibold mb-1">Đơn OMS</h3><div id="tdOms" class="text-sm"></div></div>
+    <div class="card"><h3 class="font-semibold mb-1">Đơn Sandbox</h3><div id="tdSb" class="text-sm"></div></div>
+    <div class="card"><h3 class="font-semibold mb-1">Ghép kho Sandbox → kho OMS</h3><div id="tdKho" class="text-sm"></div></div>
+    <div class="card"><h3 class="font-semibold mb-1">SP đã ghép tay</h3><div id="tdSpMap" class="text-sm"></div></div>
+    <div class="card"><h3 class="font-semibold mb-1">Bắt đầu trừ từ (lần kiểm kê / nhập đầu tiên)</h3><div id="tdMoc" class="text-sm overflow-x-auto"></div></div>
   </section>
 </main>
 
@@ -228,7 +248,8 @@ const nf = n => Number(n || 0).toLocaleString('vi-VN');
 const fmt = v => v ? new Date(String(v).replace(' ', 'T') + 'Z').toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 const fmtDay = v => v ? new Date(String(v).replace(' ', 'T') + 'Z').toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '';
 const TT_CLS = { nguyen: 'bg-green-100 text-green-700', mo: 'bg-amber-100 text-amber-700', het: 'bg-gray-100 text-gray-500', khong_thay: 'bg-red-100 text-red-700', huy: 'bg-gray-200 text-gray-500 line-through' };
-const LOAI = { kiem_ke: 'Kiểm kê', nhap: 'Nhập hàng', huy_tem: 'Huỷ tem', hoan: 'Nhận hoàn', huy_hoan: 'Huỷ nhận hoàn' };
+const LOAI = { kiem_ke: 'Kiểm kê', nhap: 'Nhập hàng', huy_tem: 'Huỷ tem', hoan: 'Nhận hoàn', huy_hoan: 'Huỷ nhận hoàn',
+  xuat_don: 'Gửi đơn OMS', huy_dang: 'Huỷ đăng OMS', xuat_sb: 'Gửi đơn Sandbox', huy_sb: 'Huỷ đăng Sandbox', hoan_sb: 'Hoàn Sandbox' };
 
 let INIT = null, KHO = 0, PHIEN = null, TAB = 'kk';
 
@@ -292,7 +313,7 @@ function setTab(t) {
   if (t !== 'kk') stopCam();
   refreshTab();
 }
-function refreshTab() { if (TAB === 'kk') loadKK(); else if (TAB === 'tem') loadThung(); else loadTon(); }
+function refreshTab() { if (TAB === 'kk') loadKK(); else if (TAB === 'tem') loadThung(); else if (TAB === 'td') loadTD(); else loadTon(); }
 const spName = id => INIT?.sp.find(s => s.id === Number(id))?.ten_sp || `SP #${id}`;
 
 // ---------------- Thùng mở từ link QR ----------------
@@ -739,6 +760,92 @@ async function loadLog(pid) {
     || '<tr><td colspan="8" class="text-gray-400">Chưa có</td></tr>';
   if (pid) $('logTitle').scrollIntoView({ behavior: 'smooth' });
 }
+
+// ================= TỰ TRỪ TỒN =================
+let TD = null;
+const isAdmin = () => INIT?.user?.role === 'admin';
+function baoHtml(b, sb) {
+  if (!b) return '<span class="text-gray-400">Chưa chạy lần nào</span>';
+  if (b.tat) return '<span class="text-gray-500">Đang tắt</span>';
+  if (b.dangChay) return '<span class="text-gray-500">Tiến trình khác đang chạy, thử lại sau ít phút</span>';
+  let h = `<div>Lần chạy: <b>${fmt(b.at)}</b>${b.loi ? ` · <span class="text-red-600">Lỗi: ${esc(b.loi)}</span>` : ''}</div>`;
+  if (b.ghiChu) h += `<div class="text-amber-700">${esc(b.ghiChu)}</div>`;
+  if (!b.loi) h += `<div>${sb ? `Đọc ${nf(b.docDuoc)} đơn đã đăng trên Sandbox, ${nf(b.docDong)} đơn đọc dòng hàng mới${b.vang ? `, ${b.vang} đơn vắng (có thể huỷ đăng)` : ''}${b.nhanHoan ? `, ${b.nhanHoan} đơn đã nhận hoàn` : ''} · ` : ''}xét ${nf(b.soDon)} đơn · <span class="text-red-600">${nf(b.tru)} lần trừ</span> · <span class="text-green-700">${nf(b.cong)} lần cộng lại</span></div>`;
+  if (b.chuaKiem?.length) h += `<div class="text-xs text-amber-700 mt-1">Không trừ vì SP chưa kiểm kê / nhập ở kho đó: ${b.chuaKiem.map(c =>
+    `${esc(spName(c.product_id))} @ ${esc(INIT.kho.find(k => k.id === c.kho_id)?.ten_kho || 'kho #' + c.kho_id)} (${c.n} đơn)`).join('; ')}</div>`;
+  if (b.loiHoan) h += `<div class="text-xs text-amber-700">Đọc hàng hoàn Sandbox lỗi: ${esc(b.loiHoan)}</div>`;
+  const cho = b.cho || [];
+  if (cho.length) {
+    h += `<div class="mt-2 font-semibold text-amber-700">${cho.length} đơn chưa trừ được</div><div class="max-h-80 overflow-auto"><table class="w-full text-xs"><tbody>`;
+    h += cho.map(c => {
+      const ref = c.id ? `#${c.id}` : esc(c.ma);
+      const nut = (c.dong || (c.khoa ? [{ ten: c.san_pham, khoa: c.khoa }] : [])).map(d =>
+        `<button class="text-blue-600 underline mr-2" onclick='tdGhep(${JSON.stringify(d.khoa)}, ${JSON.stringify((d.ma ? d.ma + ' ' : '') + (d.ten || ''))})'>Ghép "${esc((d.ma ? d.ma + ' ' : '') + (d.ten || ''))}"</button>`).join('');
+      return `<tr class="border-t"><td class="whitespace-nowrap font-mono">${ref}</td><td>${esc(c.ly_do)}${c.san_pham && !c.khoa ? ' · ' + esc(c.san_pham) : ''}<div>${nut}</div></td></tr>`;
+    }).join('');
+    h += '</tbody></table></div>';
+  }
+  return h;
+}
+async function loadTD() {
+  TD = await api('/oms/api/kho-hang/tu-dong').catch(e => { alert(e.message); return null; });
+  if (!TD) return;
+  const ad = isAdmin();
+  $('tdCaiDat').innerHTML = `
+    <label class="flex items-center gap-2"><input type="checkbox" id="tdOmsBat" ${TD.omsBat ? 'checked' : ''} ${ad ? '' : 'disabled'}> Trừ theo đơn OMS</label>
+    <label class="flex items-center gap-2"><input type="checkbox" id="tdSbBat" ${TD.sbBat ? 'checked' : ''} ${ad ? '' : 'disabled'}> Trừ theo đơn Sandbox
+      ${TD.coTaiKhoanSb ? '' : '<span class="text-red-600 text-xs">(máy chủ chưa có tài khoản Sandbox SANDBOX_WEB_USER/PASS)</span>'}</label>
+    ${ad ? '' : '<div class="text-xs text-gray-500">Chỉ admin bật / tắt và ghép kho.</div>'}
+    ${ad ? '<a href="/oms/api/kho-hang/tu-dong/sb-thu" target="_blank" class="text-xs text-blue-600">Xem thử dữ liệu Sandbox đọc được (không ghi gì)</a>' : ''}`;
+  if (ad) {
+    $('tdOmsBat').onchange = e => tdCai({ omsBat: e.target.checked });
+    $('tdSbBat').onchange = e => tdCai({ sbBat: e.target.checked });
+  }
+  $('tdOms').innerHTML = baoHtml(TD.omsBao, false);
+  $('tdSb').innerHTML = TD.sbBat ? baoHtml(TD.sbBao, true) : '<span class="text-gray-500">Đang tắt. Bật ở trên, rồi ghép kho Sandbox → kho OMS bên dưới (tên kho Sandbox hiện ra sau lần đọc đầu).</span>';
+  const khoOpt = v => `<option value="">— Không trừ —</option>` + INIT.kho.map(k => `<option value="${k.id}" ${Number(v) === k.id ? 'selected' : ''}>${esc(k.ten_kho)}</option>`).join('');
+  const rowsKho = [{ ten: 'Mọi kho Sandbox khác (mặc định)', khoa: '*' }, ...TD.khoTenSb.filter(k => k.khoa)];
+  $('tdKho').innerHTML = `<table class="w-full"><tbody>${rowsKho.map(k => `<tr class="border-t"><td>${esc(k.ten)}${k.n ? ` <span class="text-xs text-gray-400">(${k.n} đơn)</span>` : ''}</td>
+    <td><select class="tdKhoSel text-sm" data-k="${esc(k.khoa)}" ${ad ? '' : 'disabled'}>${khoOpt(TD.khoMap[k.khoa])}</select></td></tr>`).join('')}</tbody></table>
+    ${TD.khoTenSb.length ? '' : '<div class="text-xs text-gray-500">Chưa đọc đơn Sandbox nào: chỉ có dòng mặc định.</div>'}`;
+  document.querySelectorAll('.tdKhoSel').forEach(sel => sel.onchange = () => {
+    const m = {}; document.querySelectorAll('.tdKhoSel').forEach(x => { if (x.value) m[x.dataset.k] = Number(x.value); });
+    tdCai({ khoMap: m });
+  });
+  $('tdSpMap').innerHTML = TD.spMap.length ? `<table class="w-full text-xs"><tbody>${TD.spMap.map(m => `<tr class="border-t">
+    <td>${esc(m.khoa.replace(/^ten:/, 'Tên: ').replace(/^sb:/, 'Mã SB: '))}</td><td>→ ${esc(m.ten_sp || '#' + m.product_id)}${m.he_so > 1 ? ' × ' + m.he_so : ''}</td>
+    <td class="text-gray-500">${esc(m.nguoi)} ${fmt(m.at)}</td><td><button class="text-red-600" onclick='tdBoGhep(${JSON.stringify(m.khoa)})'>Bỏ</button></td></tr>`).join('')}</tbody></table>`
+    : '<span class="text-gray-400">Chưa có</span>';
+  $('tdMoc').innerHTML = TD.moc.length ? `<table class="w-full text-xs"><tbody>${TD.moc.map(m => `<tr class="border-t"><td>${esc(m.ten_kho)}</td><td>${esc(m.ten_sp)}</td><td>${fmt(m.tu)}</td></tr>`).join('')}</tbody></table>`
+    : '<span class="text-gray-400">Chưa kiểm kê / nhập hàng → chưa trừ đơn nào</span>';
+}
+async function tdCai(body) {
+  try { await api('/oms/api/kho-hang/tu-dong/cai-dat', { method: 'POST', body }); loadTD(); } catch (e) { alert(e.message); }
+}
+function tdGhep(khoa, nhan) {
+  modal(`<h3 class="font-bold mb-2">Ghép "${esc(nhan)}"</h3>
+    <label class="text-sm">Sản phẩm trong kho</label>
+    <select id="tdGhepSp" class="w-full mb-2">${INIT.sp.map(p => `<option value="${p.id}">${esc(p.ten_sp)}${p.ma_sp ? ' · ' + esc(p.ma_sp) : ''}</option>`).join('')}</select>
+    <label class="text-sm">Mỗi 1 đơn vị trên đơn = bao nhiêu SP này (vd combo 2 hộp = 2)</label>
+    <input id="tdGhepHs" type="number" min="1" value="1" class="w-full mb-3">
+    <div class="flex gap-2"><button class="btn bg-gray-100 flex-1" onclick="closeModal()">Huỷ</button>
+    <button class="btn bg-blue-600 text-white flex-1" id="tdGhepOk">Lưu</button></div>`);
+  $('tdGhepOk').onclick = async () => {
+    try {
+      await api('/oms/api/kho-hang/tu-dong/ghep-sp', { method: 'POST', body: { khoa, product_id: Number($('tdGhepSp').value), he_so: Number($('tdGhepHs').value) || 1 } });
+      closeModal(); alert('Đã ghép. Bấm ▶ Chạy ngay để trừ các đơn đang chờ.'); loadTD();
+    } catch (e) { alert(e.message); }
+  };
+}
+async function tdBoGhep(khoa) {
+  if (!confirm('Bỏ ghép này? Đơn đã trừ theo ghép này sẽ được cộng lại ở lượt chạy sau.')) return;
+  try { await api('/oms/api/kho-hang/tu-dong/ghep-sp', { method: 'POST', body: { khoa, product_id: 0 } }); loadTD(); } catch (e) { alert(e.message); }
+}
+$('tdRun').onclick = async () => {
+  $('tdRun').disabled = true; $('tdRun').textContent = '⏳ Đang chạy…';
+  try { await api('/oms/api/kho-hang/tu-dong/chay', { method: 'POST' }); } catch (e) { alert(e.message); }
+  $('tdRun').disabled = false; $('tdRun').textContent = '▶ Chạy ngay'; loadTD();
+};
 
 init();
 </script>
