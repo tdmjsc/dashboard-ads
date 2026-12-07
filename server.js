@@ -1120,7 +1120,7 @@ app.use((req, res, next) => {
   const me = req.session.user;
   if (me && me.role === 'product') {
     const p = req.path;
-    const allowed = ['/products.html', '/my-salary.html', '/logout', '/api/products/report', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico';
+    const allowed = p.startsWith('/vendor/') || p.startsWith('/oms/lib/') || ['/products.html', '/my-salary.html', '/logout', '/api/products/report', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico';
     if (!allowed) {
       if (p.startsWith('/api/')) return res.status(403).json({ error: 'Không có quyền truy cập mục này.' });
       return res.redirect('/products.html');
@@ -1129,7 +1129,7 @@ app.use((req, res, next) => {
   // QUYỀN "staff": chỉ xem lương của mình (my-salary.html)
   if (me && me.role === 'staff') {
     const p = req.path;
-    const allowed = ['/my-salary.html', '/logout', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico';
+    const allowed = p.startsWith('/vendor/') || p.startsWith('/oms/lib/') || ['/my-salary.html', '/logout', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico';
     if (!allowed) {
       if (p.startsWith('/api/')) return res.status(403).json({ error: 'Không có quyền truy cập mục này.' });
       return res.redirect('/my-salary.html');

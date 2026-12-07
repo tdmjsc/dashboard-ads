@@ -667,7 +667,25 @@ function temHtml(t, i, n, W, H) {
     <div style="font-size:${11 * big}mm;font-weight:900;line-height:1.1;margin-top:1mm">SL: ${nf(t.so_luong)}</div>
     <div style="font-size:${3.6 * big}mm;margin-top:auto">${esc(t.ten_kho || '')}${thu ? ' · ' + thu : ''}<br>${lot}</div></div>`;
 }
-function printTem(list, test = false) {
+// Thư viện tạo QR: nếu thẻ <script> đầu trang không tải được (7/12/2026 tài khoản kho báo "qrcode is not defined")
+// thì tải lại lúc in, thử lần lượt các nguồn.
+let qrLibReady = null;
+function ensureQrLib() {
+  if (window.qrcode) return Promise.resolve();
+  if (!qrLibReady) qrLibReady = (async () => {
+    const tried = [];
+    for (const src of ['/oms/lib/qrcode-generator.js', '/vendor/qrcode-generator.js', 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'https://unpkg.com/qrcode-generator@1.4.4/qrcode.js']) {
+      await new Promise(ok => { const sc = document.createElement('script'); sc.src = src + (src.startsWith('/') ? '?t=' + Date.now() : ''); sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
+      if (window.qrcode) return;
+      tried.push(src);
+    }
+    qrLibReady = null;
+    throw new Error('Không tải được thư viện tạo mã QR (đã thử: ' + tried.join(', ') + '). Kiểm tra mạng rồi tải lại trang.');
+  })();
+  return qrLibReady;
+}
+async function printTem(list, test = false) {
+  try { await ensureQrLib(); } catch (e) { return alert(e.message); }
   const [W, H] = $('temKho').value.split('x').map(Number);
   $('pageSize').textContent = `@page { size: ${W}mm ${H}mm; margin: 0 } @media print { html, body { margin: 0; padding: 0; } }`;
   $('printArea').innerHTML = list.map((t, i) => temHtml(t, i, list.length, W, H)).join('');
