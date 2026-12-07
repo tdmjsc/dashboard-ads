@@ -267,6 +267,7 @@ async function ensureTablesNow(pool) {
     "phi_hoan BIGINT DEFAULT 0",
     "da_nhan_hoan TINYINT DEFAULT 0",
     "nhan_hoan_at DATETIME NULL",
+    "hoan_tu_tt VARCHAR(30) NULL",          // trạng thái đơn trước khi quét nhận hoàn (Huỷ nhận hoàn trả về trạng thái này)
     "ly_do_hoan VARCHAR(255) DEFAULT ''",
     "nguoi_giao VARCHAR(120) DEFAULT ''",    // giao thủ công: shipper ngoài / người giao
     "dia_chi_cap TINYINT DEFAULT 3",
@@ -2734,6 +2735,13 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (Number(o.da_nhan_hoan) === 1) return res.json({ ok: true, daNhan: true, ...info });
     if (!['Đang ship', 'Hoàn thành công'].includes(o.trang_thai))
       return res.status(400).json({ error: `Đơn #${o.id} đang "${o.trang_thai}", không phải đơn hoàn`, ...info });
+    // Đơn còn Đang ship mà hãng chưa báo hoàn → hỏi lại trước khi nhận (7/12/2026: quét thử đơn đang giao
+    // làm đơn thành Hoàn thành công + cộng tồn, OMS thôi theo dõi vận đơn)
+    const vc = String(o.trang_thai_vc || '');
+    const hangBaoHoan = /hoàn|trả hàng/i.test(vc) || ['505', '515', '504'].includes(String(o.vtp_status || ''));
+    if (o.trang_thai === 'Đang ship' && !hangBaoHoan && !req.body.xac_nhan)
+      return res.status(409).json({ can_xac_nhan: true, trang_thai_vc: vc, don_vi_vc: o.don_vi_vc || '',
+        error: `Đơn #${o.id} đang giao (${o.don_vi_vc || 'VC'}${vc ? ': ' + vc : ''}), hãng chưa báo hoàn.`, ...info });
     // Kho nhận
     let khoId = Number(req.body.kho_id) || Number(o.kho_id) || 0;
     if (!khoId) {
@@ -2798,6 +2806,29 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   }));
 
   // Đã nhận lại hàng hoàn (kiểm hàng) + lý do
+  // Huỷ nhận hoàn (admin, người dùng yêu cầu 7/12/2026 sau khi quét thử đơn đang giao #3557): bỏ dấu đã nhận hoàn,
+  // trả đơn về trạng thái trước khi quét (hoan_tu_tt; đơn quét trước khi có cột này thì đọc lịch sử "Đang ship → Hoàn thành công"),
+  // trừ lại số đã cộng vào tồn (oms_ton_log loai 'hoan' − 'huy_hoan' của đơn). Không gọi hãng vận chuyển.
+  app.post('/oms/api/kho/huy-nhan-hoan', requireRole('admin'), jsonParser, wrap(async (req, res) => {
+    const id = Number(req.body?.id);
+    const [o] = await db('SELECT id, trang_thai, da_nhan_hoan, da_doi_soat, hoan_tu_tt FROM oms_orders WHERE id=?', [id]);
+    if (!o) return res.status(404).json({ error: 'Không thấy đơn' });
+    if (Number(o.da_nhan_hoan) !== 1) return res.status(400).json({ error: `Đơn #${id} chưa nhận hoàn` });
+    if (Number(o.da_doi_soat) === 1) return res.status(400).json({ error: `Đơn #${id} đã đối soát — bỏ đối soát trước` });
+    let ve = o.hoan_tu_tt || '';
+    if (!ve) {
+      const [lg] = await db(`SELECT id FROM oms_order_logs WHERE order_id=? AND hanh_dong='Nhận hàng hoàn'
+        AND chi_tiet LIKE '%Đang ship → Hoàn thành công%' ORDER BY id DESC LIMIT 1`, [id]);
+      ve = lg ? 'Đang ship' : o.trang_thai;
+    }
+    const kq = await khoHang.huyNhapHoan({ order: o, ve_tt: ve, nguoi: actorName(req.session.omsUser).slice(0, 120) });
+    if (kq.khongDoi) return res.status(409).json({ error: 'Đơn vừa được thay đổi, tải lại rồi thử lại' });
+    await logOrder(id, req.session.omsUser, 'Huỷ nhận hoàn',
+      (ve !== o.trang_thai ? `${o.trang_thai} → ${ve}` : 'Giữ trạng thái ' + ve)
+      + (kq.tru.length ? ' · trừ tồn ' + kq.tru.map(t => `−${t.so} ${t.ten_sp || 'SP ' + t.product_id} ở ${t.ten_kho || 'kho ' + t.kho_id} (${t.truoc} → ${t.sau})`).join(', ') : ' · không có số tồn cần trừ'));
+    res.json({ ok: true, trang_thai: ve, tru: kq.tru });
+  }));
+
   app.post('/oms/api/kho/nhan-hoan', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
     const id = Number(req.body?.id);
     const lk = lockSql(req);

@@ -228,7 +228,7 @@ const nf = n => Number(n || 0).toLocaleString('vi-VN');
 const fmt = v => v ? new Date(String(v).replace(' ', 'T') + 'Z').toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 const fmtDay = v => v ? new Date(String(v).replace(' ', 'T') + 'Z').toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '';
 const TT_CLS = { nguyen: 'bg-green-100 text-green-700', mo: 'bg-amber-100 text-amber-700', het: 'bg-gray-100 text-gray-500', khong_thay: 'bg-red-100 text-red-700', huy: 'bg-gray-200 text-gray-500 line-through' };
-const LOAI = { kiem_ke: 'Kiểm kê', nhap: 'Nhập hàng', huy_tem: 'Huỷ tem' };
+const LOAI = { kiem_ke: 'Kiểm kê', nhap: 'Nhập hàng', huy_tem: 'Huỷ tem', hoan: 'Nhận hoàn', huy_hoan: 'Huỷ nhận hoàn' };
 
 let INIT = null, KHO = 0, PHIEN = null, TAB = 'kk';
 

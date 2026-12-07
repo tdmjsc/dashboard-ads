@@ -167,13 +167,34 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
     await ensure();
     return giaoDich(async conn => {
       const at = utcStr();
-      const [r] = await conn.query(`UPDATE oms_orders SET da_nhan_hoan=1, nhan_hoan_at=?, trang_thai='Hoàn thành công'
+      const [r] = await conn.query(`UPDATE oms_orders SET da_nhan_hoan=1, nhan_hoan_at=?, hoan_tu_tt=trang_thai, trang_thai='Hoàn thành công'
           ${ly_do ? ', ly_do_hoan=?' : ''} WHERE id=? AND (da_nhan_hoan IS NULL OR da_nhan_hoan=0) AND trang_thai IN ('Đang ship','Hoàn thành công')`,
         ly_do ? [at, ly_do, order.id] : [at, order.id]);
       if (!r.affectedRows) return { daNhan: true };
       const t = await doiTon(conn, { kho_id, product_id, them: so_luong, loai: 'hoan', ref_id: order.id, nguoi: ng,
         ghi_chu: `Nhận hoàn đơn #${order.id}${order.ma_van_don ? ' · ' + order.ma_van_don : ''}` });
       return { ...t };
+    });
+  }
+
+  // Huỷ nhận hoàn: trong 1 giao dịch bỏ dấu đã nhận hoàn, trả trạng thái, trừ lại tồn đã cộng (log 'hoan' − 'huy_hoan')
+  async function huyNhapHoan({ order, ve_tt, nguoi: ng }) {
+    await ensure();
+    return giaoDich(async conn => {
+      const [r] = await conn.query(`UPDATE oms_orders SET da_nhan_hoan=0, nhan_hoan_at=NULL, hoan_tu_tt=NULL, trang_thai=?
+        WHERE id=? AND da_nhan_hoan=1 AND trang_thai=?`, [ve_tt, order.id, order.trang_thai]);
+      if (!r.affectedRows) return { khongDoi: true };
+      const [rows] = await conn.query(`SELECT l.kho_id, l.product_id, SUM(l.thay_doi) AS so, p.ten_sp, w.ten_kho FROM oms_ton_log l
+          LEFT JOIN oms_products p ON p.id=l.product_id LEFT JOIN oms_warehouses w ON w.id=l.kho_id
+        WHERE l.ref_id=? AND l.loai IN ('hoan','huy_hoan') GROUP BY l.kho_id, l.product_id, p.ten_sp, w.ten_kho`, [order.id]);
+      const tru = [];
+      for (const x of rows) {
+        const so = Number(x.so) || 0; if (so <= 0) continue;
+        const t = await doiTon(conn, { kho_id: x.kho_id, product_id: x.product_id, them: -so, loai: 'huy_hoan', ref_id: order.id, nguoi: ng,
+          ghi_chu: `Huỷ nhận hoàn đơn #${order.id}` });
+        tru.push({ kho_id: x.kho_id, product_id: x.product_id, ten_sp: x.ten_sp, ten_kho: x.ten_kho, so, ...t });
+      }
+      return { tru };
     });
   }
 
@@ -519,5 +540,5 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
       WHERE ${w.join(' AND ')} ORDER BY l.id DESC LIMIT 300`, p));
   }));
 
-  return { nhapHoan, ensure };
+  return { nhapHoan, huyNhapHoan, ensure };
 }

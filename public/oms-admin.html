@@ -2559,24 +2559,41 @@ function whSetScanMode(m){
   document.getElementById('whScanMsg').textContent=''; el.focus();
 }
 document.addEventListener('DOMContentLoaded', ()=>whSetScanMode(whScanMode));
+async function whHuyNhanHoan(id){
+  if(!confirm(`Huỷ nhận hoàn đơn #${id}?\n\nĐơn về lại trạng thái trước khi quét (Đang ship nếu quét lúc đang giao), bỏ dấu "Đã nhận hoàn" và trừ lại số đã cộng vào tồn kho. Không gọi hãng vận chuyển.`)) return;
+  const r=await fetch(API+'/kho/huy-nhan-hoan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok) return alert('❌ '+(d.error||'Lỗi'));
+  alert(`✅ Đã huỷ nhận hoàn #${id} → ${d.trang_thai}`+(d.tru?.length?'\nTrừ tồn: '+d.tru.map(t=>`−${t.so} ${t.ten_sp||''} (${t.truoc} → ${t.sau})`).join(', '):''));
+  loadWhView();
+}
 async function whScanHoan(ma, extra={}){
   const el=document.getElementById('whScan'), msg=document.getElementById('whScanMsg');
   msg.textContent='⏳ Nhận hoàn '+ma;
   const r=await fetch(API+'/kho/quet-hoan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ma,...extra})});
   const d=await r.json().catch(()=>({}));
   const ten = d.id ? `#${d.id} ${esc(d.ten_kh||'')} — ${esc(d.san_pham||'')} × ${d.so_luong||1}` : '';
+  if (r.status===409 && d.can_xac_nhan) {
+    // Đơn còn Đang ship, hãng chưa báo hoàn → hỏi lại (quét nhầm đơn đang giao thì OMS thôi theo dõi vận đơn)
+    window.__hoanMa = ma; window.__hoanExtra = { ...extra, xac_nhan: 1 };
+    msg.innerHTML=`<div class="text-red-700 font-semibold">⚠ ${ten}</div>
+      <div class="text-red-700 text-sm">Đơn đang giao (${esc(d.don_vi_vc||'VC')}${d.trang_thai_vc?': '+esc(d.trang_thai_vc):''}) — hãng <b>chưa báo hoàn</b>. Nhận hoàn sẽ chuyển đơn sang Hoàn thành công, cộng tồn kho và OMS thôi theo dõi vận đơn (hãng vẫn giao).</div>
+      <div class="mt-1 flex gap-2" data-dung-cam><button type="button" class="px-3 py-1 rounded bg-purple-600 text-white text-sm" onclick="whScanHoan(window.__hoanMa, window.__hoanExtra)">Hàng đã về kho — vẫn nhận hoàn</button>
+      <button type="button" class="px-3 py-1 rounded bg-gray-200 text-sm" onclick="document.getElementById('whScanMsg').textContent='Đã bỏ qua #${d.id}'; document.getElementById('whScan').focus()">Bỏ qua</button></div>`;
+    return;
+  }
   if (r.status===409 && d.can_chon_sp) {
     // Tên SP của đơn chưa khớp bảng Sản phẩm → chọn tay
-    window.__hoanMa = ma;
+    window.__hoanMa = ma; window.__hoanExtra = { xac_nhan: extra.xac_nhan };
     msg.innerHTML=`<span class="text-amber-700 font-semibold">⚠ ${ten}: chọn sản phẩm để cộng tồn</span>
       <select id="whHoanSp" class="text-sm ml-1"><option value="">— Chọn SP —</option>${(d.sps||[]).map(p=>`<option value="${p.id}">${esc(p.ten)}</option>`).join('')}</select>
       <input id="whHoanSl" type="number" min="1" value="${d.so_luong||1}" class="text-sm w-16 ml-1" title="Số lượng nhập lại kho">
-      <button type="button" class="ml-1 px-2 py-1 rounded bg-purple-600 text-white text-xs" onclick="(()=>{const v=document.getElementById('whHoanSp').value; if(!v) return alert('Chọn sản phẩm'); whScanHoan(window.__hoanMa,{product_id:Number(v),so_luong:Number(document.getElementById('whHoanSl').value)||1});})()">Nhận hoàn</button>`;
+      <button type="button" class="ml-1 px-2 py-1 rounded bg-purple-600 text-white text-xs" onclick="(()=>{const v=document.getElementById('whHoanSp').value; if(!v) return alert('Chọn sản phẩm'); whScanHoan(window.__hoanMa,{...window.__hoanExtra,product_id:Number(v),so_luong:Number(document.getElementById('whHoanSl').value)||1});})()">Nhận hoàn</button>`;
     return;
   }
   if(!r.ok){ msg.innerHTML=`<span class="text-red-600 font-semibold">❌ ${esc(d.error||'Lỗi')}</span>`; el.focus(); return; }
   msg.innerHTML = d.daNhan
-    ? `<span class="text-amber-700 font-semibold">⚠ Đã nhận hoàn trước đó: ${ten}</span>`
+    ? `<span class="text-amber-700 font-semibold">⚠ Đã nhận hoàn trước đó: ${ten}</span>${isAdminU()?` <button type="button" onclick="whHuyNhanHoan(${d.id})" class="text-red-600 text-sm hover:underline">huỷ nhận hoàn</button>`:''}`
     : `<span class="text-purple-700 font-semibold">📥 Đã nhận hoàn ${ten} → +${d.so_luong} ${esc(d.ten_sp||'')} vào ${esc(d.ten_kho||'kho')} (tồn ${d.ton_truoc} → ${d.ton_sau})</span>`;
   const o=whOrders.find(x=>x.id===d.id); if(o && !d.daNhan){ o.da_nhan_hoan=1; o.trang_thai='Hoàn thành công'; }
   el.focus();
@@ -2663,8 +2680,8 @@ async function whCamLoop(){
         document.getElementById('whScan').value = code;
         try { await whScanSubmit(); } catch(e) {}
         const pageMsg = document.getElementById('whScanMsg');
-        // Nhận hoàn cần chọn SP tay → đóng camera để chọn trên trang
-        if (pageMsg.querySelector('select')) { whCamStop(); pageMsg.scrollIntoView({ block:'center' }); return; }
+        // Nhận hoàn cần chọn SP tay / xác nhận đơn đang giao → đóng camera để bấm trên trang
+        if (pageMsg.querySelector('select,[data-dung-cam]')) { whCamStop(); pageMsg.scrollIntoView({ block:'center' }); return; }
         msg.innerHTML = `<div class="text-[11px] text-gray-400">Mã: ${esc(code)}</div>` + pageMsg.innerHTML;
         whCam.lastAt = Date.now(); whCam.busy = false;
       }
@@ -3115,7 +3132,7 @@ function whOpsLine(o){
   }
   if(o.trang_thai==='Hoàn thành công'){
     b.push(o.da_nhan_hoan
-      ? `<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">📥 Đã nhận hàng hoàn${o.ly_do_hoan?': '+esc(o.ly_do_hoan):''}</span>`
+      ? `<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700">📥 Đã nhận hàng hoàn${o.ly_do_hoan?': '+esc(o.ly_do_hoan):''}</span>${isAdminU()&&!o.da_doi_soat?` <button onclick="whHuyNhanHoan(${o.id})" class="text-red-600 hover:underline" title="Quét nhầm: trả đơn về trạng thái trước khi nhận hoàn, trừ lại tồn kho">huỷ nhận hoàn</button>`:''}`
       : `<button onclick="whNhanHoan(${o.id})" class="px-2 py-0.5 rounded bg-purple-600 text-white">📥 Đã nhận hàng hoàn</button>`);
   }
   b.push(`<button onclick="openHistory(${o.id})" class="px-1.5 py-0.5 rounded bg-gray-100">🕘</button>`);
