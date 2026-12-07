@@ -115,11 +115,25 @@ export default function App() {
   );
 }
 
+// Ảnh chính + ảnh phụ (lấy từ Ladipage): vuốt ngang, chấm vị trí
+function Gallery({ list }) {
+  const [i, setI] = useState(0);
+  if (!list.length) return <div className="hero"><span>📦</span></div>;
+  return (
+    <div className="gal-wrap">
+      <div className="gal" onScroll={e => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
+        {list.map((u, k) => <div key={k} className="hero"><img src={u} alt="" loading={k ? 'lazy' : 'eager'} /></div>)}
+      </div>
+      {list.length > 1 && <div className="dots">{i + 1}/{list.length}</div>}
+    </div>
+  );
+}
+
 function ChiTiet({ sp, back, onDat, shop }) {
   return (
     <div className="page pb">
       {back}
-      <div className="hero">{sp.anh ? <img src={sp.anh} alt="" /> : <span>📦</span>}</div>
+      <Gallery list={[sp.anh, ...(sp.anh_them || [])].filter(Boolean)} />
       <h2>{sp.ten}</h2>
       <div className="row"><b className="price big">{Z.money(sp.gia)}</b>{sp.gia < sp.gia_goc && <s className="old">{Z.money(sp.gia_goc)}</s>}{sp.nhan && <i className="tag inline">{sp.nhan}</i>}</div>
       {sp.mo_ta && <div className="desc">{sp.mo_ta}</div>}

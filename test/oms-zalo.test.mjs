@@ -98,3 +98,33 @@ test('đặt hàng: tạo đơn Mới, giá KM, chi nhánh theo SP, chia sale ch
     assert.equal((await fetch(s.url + '/oms/zalo/api/don-cua-toi')).status, 401);
   } finally { s.close(); }
 });
+
+test('Lấy từ Ladipage: tìm link đăng ký của SP, điền ảnh chính + ảnh phụ + mô tả vào ô trống', async () => {
+  const calls = [];
+  const db = async (sql, params = []) => {
+    calls.push({ sql, params });
+    if (/FROM oms_products p LEFT JOIN oms_zalo_sp z ON z.product_id=p.id WHERE p.id=\?/.test(sql))
+      return [{ id: 7, ten_sp: 'Máy đo', hinh_anh: '', mo_ta: '', anh: '', z_mo_ta: '', anh_them: '' }];
+    if (/FROM oms_link_registry/.test(sql)) return [{ url_pattern: 'tdmjsc.com/may-do', active: 1 }];
+    if (/FROM oms_orders WHERE san_pham=/.test(sql)) return [{ url_page: 'https://tdmjsc.com/may-do/?fbclid=x', n: 3 }];
+    return [];
+  };
+  const realFetch = globalThis.fetch;
+  const fetched = [];
+  const s = await server(db);
+  globalThis.fetch = async (url, opt) => {
+    if (String(url).startsWith(s.url)) return realFetch(url, opt);
+    fetched.push(String(url));
+    return new Response(`<html><head><meta property="og:description" content="Đo chính xác, bảo hành 12 tháng"></head><body>
+      <img src="https://w.ladicdn.com/s800x800/1/a.jpg"><img src="https://w.ladicdn.com/s800x800/1/b.jpg"></body></html>`, { status: 200 });
+  };
+  try {
+    const r = await (await fetch(s.url + '/oms/api/zalo/ladi/7/tu-dong', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    assert.equal(r.ok, true); assert.equal(r.so_anh, 2);
+    assert.deepEqual(fetched, ['https://tdmjsc.com/may-do']); // link đơn cùng trang không tải lại
+    const ins = calls.find(c => /INSERT INTO oms_zalo_sp \(product_id, anh, anh_them/.test(c.sql));
+    assert.equal(ins.params[1], 'https://w.ladicdn.com/s800x800/1/a.jpg');
+    assert.deepEqual(JSON.parse(ins.params[2]), ['https://w.ladicdn.com/s800x800/1/b.jpg']);
+    assert.equal(ins.params[3], 'Đo chính xác, bảo hành 12 tháng');
+  } finally { globalThis.fetch = realFetch; s.close(); }
+});

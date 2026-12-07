@@ -54,7 +54,10 @@
       <div class="flex flex-wrap gap-2 items-center">
         <input id="spQ" placeholder="Tìm sản phẩm…" class="flex-1 min-w-[180px]">
         <label class="text-sm"><input type="checkbox" id="spChiHien"> Chỉ SP đang hiện</label>
+        <button class="btn bg-emerald-600 text-white" id="ladiAllBtn" onclick="ladiAll()" title="Đọc trang Ladipage đã đăng ký của từng SP (Đăng ký link OMS) → điền ảnh, ảnh phụ, mô tả">🌐 Lấy từ Ladipage (các SP đang lọc)</button>
+        <label class="text-sm" title="Bỏ tick: chỉ điền ô đang trống"><input type="checkbox" id="ladiGhiDe"> Ghi đè ảnh / mô tả đã có</label>
       </div>
+      <div id="ladiMsg" class="text-sm mt-1"></div>
       <p class="muted mt-2">Sản phẩm lấy từ bảng Sản phẩm OMS. Bật "Hiện" để đưa lên mini app; mỗi SP chọn chi nhánh nhận đơn. Tên / mô tả / ảnh để trống thì dùng của bảng Sản phẩm.</p>
     </div>
     <div class="card overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-500">
@@ -126,6 +129,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const money = v => (Number(v) || 0).toLocaleString('vi-VN');
 const fmtT = v => v ? new Date(String(v).replace(' ', 'T') + 'Z').toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 let SP = [], BR = [], CFG = {}, KM = [];
+const arr = v => { try { const a = Array.isArray(v) ? v : JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 
 async function api(url, opt = {}) {
   const r = await fetch(url, { ...opt, method: opt.method || (opt.body ? 'POST' : 'GET'), headers: opt.body ? { 'Content-Type': 'application/json' } : undefined,
@@ -161,21 +165,46 @@ async function loadSp() {
 }
 $('spQ').oninput = renderSp; $('spChiHien').onchange = renderSp;
 const brName = id => (BR.find(b => Number(b.id) === Number(id)) || {}).ten || ('CN ' + id);
-function renderSp() {
+function spFiltered() {
   const q = $('spQ').value.trim().toLowerCase(), chi = $('spChiHien').checked;
-  $('spBody').innerHTML = SP.filter(p => (!chi || p.hien) && (!q || (p.ten_sp + ' ' + p.ma_sp + ' ' + p.ten_hien).toLowerCase().includes(q))).map(p => {
+  return SP.filter(p => (!chi || p.hien) && (!q || (p.ten_sp + ' ' + p.ma_sp + ' ' + p.ten_hien).toLowerCase().includes(q)));
+}
+function renderSp() {
+  $('spBody').innerHTML = spFiltered().map(p => {
     const anh = p.anh || p.hinh_anh;
     return `<tr class="${p.active ? '' : 'opacity-50'}">
       <td>${anh ? `<img src="${esc(anh)}" class="w-12 h-12 object-cover rounded">` : '<div class="w-12 h-12 bg-gray-100 rounded grid place-items-center text-xs text-gray-400">ảnh</div>'}</td>
       <td><b>${esc(p.ten_hien || p.ten_sp)}</b>${p.ten_hien ? `<div class="muted">${esc(p.ten_sp)}</div>` : ''}${p.nhan ? ` <span class="text-xs bg-red-100 text-red-700 rounded px-1">${esc(p.nhan)}</span>` : ''}
-        ${p.active ? '' : '<div class="text-xs text-red-600">SP đang tắt trong OMS</div>'}</td>
+        ${p.active ? '' : '<div class="text-xs text-red-600">SP đang tắt trong OMS</div>'}
+        ${p.ladi_at ? `<div class="text-xs text-emerald-700">🌐 Ladipage ${fmtT(p.ladi_at)} · ${arr(p.anh_them).length + (p.anh ? 1 : 0)} ảnh</div>` : ''}</td>
       <td class="num">${money(p.gia_ban)}</td><td class="num">${p.gia_km ? money(p.gia_km) : ''}</td>
       <td>${esc(brName(p.chi_nhanh_id))}</td>
       <td><input type="checkbox" ${p.hien ? 'checked' : ''} onchange="spToggle(${p.id}, this.checked)"></td>
       <td><button class="btn bg-gray-100" onclick="spEdit(${p.id})">✏️</button></td></tr>`;
   }).join('') || '<tr><td colspan="7" class="muted">Không có sản phẩm</td></tr>';
 }
-const spBody = p => ({ product_id: p.id, hien: p.hien, chi_nhanh_id: p.chi_nhanh_id, thu_tu: p.thu_tu, gia_km: p.gia_km, nhan: p.nhan, ten_hien: p.ten_hien, mo_ta: p.z_mo_ta, anh: p.anh });
+const spBody = p => ({ product_id: p.id, hien: p.hien, chi_nhanh_id: p.chi_nhanh_id, thu_tu: p.thu_tu, gia_km: p.gia_km, nhan: p.nhan, ten_hien: p.ten_hien, mo_ta: p.z_mo_ta, anh: p.anh, anh_them: arr(p.anh_them) });
+// Lấy từ Ladipage lần lượt từng SP trong danh sách đang lọc
+let ladiRun = false;
+async function ladiAll() {
+  if (ladiRun) { ladiRun = false; return; }
+  const ds = spFiltered();
+  if (!ds.length) return;
+  const ghiDe = $('ladiGhiDe').checked;
+  if (!confirm(`Đọc Ladipage cho ${ds.length} sản phẩm${ghiDe ? ' và GHI ĐÈ ảnh / mô tả đã có' : ' (chỉ điền ô trống)'}?`)) return;
+  ladiRun = true; $('ladiAllBtn').textContent = '⏹ Dừng';
+  let ok = 0, bo = 0, loi = []; 
+  for (let i = 0; i < ds.length && ladiRun; i++) {
+    $('ladiMsg').textContent = `Đang đọc ${i + 1}/${ds.length}: ${ds[i].ten_sp}…`;
+    try {
+      const r = await api(`/oms/api/zalo/ladi/${ds[i].id}/tu-dong`, { body: { ghi_de: ghiDe } });
+      if (r.ok) ok++; else if (r.bo_qua) bo++; else loi.push(`${ds[i].ten_sp}: ${r.error}`);
+    } catch (e) { loi.push(`${ds[i].ten_sp}: ${e.message}`); }
+  }
+  ladiRun = false; $('ladiAllBtn').textContent = '🌐 Lấy từ Ladipage (các SP đang lọc)';
+  $('ladiMsg').innerHTML = `✅ Xong: ${ok} SP đã lấy · ${bo} SP chưa có link Ladipage${loi.length ? ` · <span class="text-red-600">${loi.length} lỗi</span><pre class="text-xs whitespace-pre-wrap text-red-700">${esc(loi.join('\n'))}</pre>` : ''}`;
+  loadSp();
+}
 async function spToggle(id, on) {
   const p = SP.find(x => x.id === id); p.hien = on ? 1 : 0;
   try { await api('/oms/api/zalo/sp', { body: spBody(p) }); renderSp(); } catch (e) { alert(e.message); loadSp(); }
@@ -189,8 +218,11 @@ function spEdit(id) {
     <div class="flex gap-2"><label class="f flex-1">Giá KM (trống = giá ${money(p.gia_ban)}đ)<input id="e_km" type="number" value="${p.gia_km || ''}"></label>
       <label class="f flex-1">Nhãn (vd Bán chạy, -20%)<input id="e_nhan" value="${esc(p.nhan)}" maxlength="40"></label>
       <label class="f w-24">Thứ tự<input id="e_tt" type="number" value="${p.thu_tu || 0}"></label></div>
-    <label class="f">Ảnh (link) <input id="e_anh" value="${esc(p.anh)}" placeholder="${esc(p.hinh_anh || 'trống = ảnh bảng Sản phẩm')}"></label>
+    <div class="mt-2 p-2 rounded bg-emerald-50"><button class="btn bg-emerald-600 text-white" id="e_ladi">🌐 Lấy từ Ladipage</button>
+      <select id="e_ladiUrl" class="text-sm max-w-full hidden"></select><div id="e_ladiOut" class="text-sm mt-1"></div></div>
+    <label class="f">Ảnh chính (link) <input id="e_anh" value="${esc(p.anh)}" placeholder="${esc(p.hinh_anh || 'trống = ảnh bảng Sản phẩm')}"></label>
     <div class="flex items-center gap-2 mt-1"><input type="file" id="e_file" accept="image/*" style="border:0;padding:0"><span id="e_up" class="muted"></span></div>
+    <div class="f">Ảnh phụ (xem khi khách mở SP; bấm × để bỏ)<div id="e_them" class="flex flex-wrap gap-1 mt-1"></div></div>
     <label class="f">Mô tả cho khách (trống = mô tả bảng Sản phẩm)<textarea id="e_mota" rows="6">${esc(p.z_mo_ta)}</textarea></label>
     <div class="flex gap-2 justify-end mt-3"><button class="btn bg-gray-200" onclick="closeModal()">Huỷ</button><button class="btn bg-blue-600 text-white" id="e_save">Lưu</button></div>`);
   $('e_file').onchange = async () => {
@@ -199,7 +231,32 @@ function spEdit(id) {
     try { const { url } = await api('/oms/api/zalo/anh', { body: { data: await shrink(f) } }); $('e_anh').value = url; $('e_up').textContent = '✅ Đã tải'; }
     catch (e) { $('e_up').textContent = '❌ ' + e.message; }
   };
+  let them = arr(p.anh_them);
+  const drawThem = () => $('e_them').innerHTML = them.map((u, i) => `<div class="relative"><img src="${esc(u)}" class="w-14 h-14 object-cover rounded">
+    <button onclick="event.preventDefault()" data-i="${i}" class="absolute -top-1 -right-1 bg-red-600 text-white rounded-full w-5 h-5 text-xs leading-none">×</button></div>`).join('') || '<span class="muted">Chưa có</span>';
+  $('e_them').onclick = e => { const i = e.target.dataset?.i; if (i !== undefined) { them.splice(Number(i), 1); drawThem(); } };
+  drawThem();
+  // Xem trước nội dung Ladipage: bấm ảnh = đặt làm ảnh chính, tick = ảnh phụ
+  const ladiLoad = async url => {
+    $('e_ladiOut').textContent = 'Đang đọc trang…';
+    const r = await api(`/oms/api/zalo/ladi/${p.id}${url ? '?url=' + encodeURIComponent(url) : ''}`).catch(e => ({ error: e.message, links: [] }));
+    if (r.links?.length > 1) { $('e_ladiUrl').classList.remove('hidden'); $('e_ladiUrl').innerHTML = r.links.map(u => `<option ${u === r.url ? 'selected' : ''}>${esc(u)}</option>`).join(''); }
+    if (r.error) return $('e_ladiOut').innerHTML = `<span class="text-red-600">${esc(r.error)}</span>${r.url ? ` — <a class="text-blue-600" target="_blank" href="${esc(r.url)}">mở trang</a>` : ''}`;
+    $('e_ladiOut').innerHTML = `<div class="muted">Trang: <a class="text-blue-600" target="_blank" href="${esc(r.url)}">${esc(r.url)}</a> · ${r.anh.length} ảnh. Bấm ảnh = ảnh chính, tick = ảnh phụ.</div>
+      <div class="flex flex-wrap gap-1 mt-1 max-h-56 overflow-auto">${r.anh.map(u => `<label class="relative cursor-pointer"><img src="${esc(u)}" data-u="${esc(u)}" class="w-16 h-16 object-cover rounded border">
+        <input type="checkbox" class="absolute top-0 left-0" data-them="${esc(u)}" ${them.includes(u) ? 'checked' : ''}></label>`).join('')}</div>
+      <div class="flex flex-wrap gap-2 mt-2">${r.anh.length ? '<button class="btn bg-gray-100" id="e_lAll">Dùng tất cả ảnh</button>' : ''}${r.mo_ta ? '<button class="btn bg-gray-100" id="e_lMo">Dùng mô tả</button>' : ''}
+        ${r.tieu_de ? `<button class="btn bg-gray-100" id="e_lTen" title="${esc(r.tieu_de)}">Dùng tên trang làm tên hiện</button>` : ''}</div>`;
+    $('e_ladiOut').querySelectorAll('img[data-u]').forEach(im => im.onclick = e => { e.preventDefault(); $('e_anh').value = im.dataset.u; them = them.filter(x => x !== im.dataset.u); drawThem(); });
+    $('e_ladiOut').querySelectorAll('input[data-them]').forEach(c => c.onchange = () => { const u = c.dataset.them; them = c.checked ? [...new Set([...them, u])] : them.filter(x => x !== u); drawThem(); });
+    if ($('e_lAll')) $('e_lAll').onclick = () => { $('e_anh').value = r.anh[0]; them = r.anh.slice(1, 13); drawThem(); ladiLoad(r.url); };
+    if ($('e_lMo')) $('e_lMo').onclick = () => $('e_mota').value = r.mo_ta;
+    if ($('e_lTen')) $('e_lTen').onclick = () => $('e_ten').value = r.tieu_de;
+  };
+  $('e_ladi').onclick = () => ladiLoad();
+  $('e_ladiUrl').onchange = () => ladiLoad($('e_ladiUrl').value);
   $('e_save').onclick = async () => {
+    p.anh_them = them;
     Object.assign(p, { hien: $('e_hien').checked ? 1 : 0, chi_nhanh_id: Number($('e_cn').value), ten_hien: $('e_ten').value.trim(), gia_km: Number($('e_km').value) || 0,
       nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, anh: $('e_anh').value.trim(), z_mo_ta: $('e_mota').value });
     try { await api('/oms/api/zalo/sp', { body: spBody(p) }); closeModal(); renderSp(); } catch (e) { alert(e.message); }

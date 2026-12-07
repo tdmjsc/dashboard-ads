@@ -11,7 +11,7 @@ Khách quét QR → mở mini app trong Zalo → xem sản phẩm → đặt hà
 2. **Xin quyền** cho mini app (Quản lý ứng dụng → Quyền): *Thông tin người dùng* và *Số điện thoại*. Chưa được duyệt thì chỉ tài khoản quản trị / nhà phát triển dùng được.
 3. **Tên miền được phép**: thêm `ads.tdmjsc.com` vào danh sách tên miền (whitelist) của mini app, nếu không mini app không gọi được máy chủ.
 4. Trên `oms-zalo.html` → tab **Cấu hình**: nhập tên shop, hotline, Mini App ID, Zalo App ID + Secret Key (developers.zalo.me → ứng dụng), OA ID, OA Access Token + Refresh Token (developers.zalo.me → Công cụ → API Explorer, chọn loại OA Access Token). Bấm **Kiểm tra OA**.
-5. Tab **Sản phẩm**: bật "Hiện" cho sản phẩm muốn bán, chọn chi nhánh nhận đơn, thêm ảnh / giá KM / mô tả.
+5. Tab **Sản phẩm**: bấm **🌐 Lấy từ Ladipage** để tự lấy ảnh + mô tả từ trang Ladipage đã đăng ký của từng SP (Đăng ký link OMS), rồi bật "Hiện" cho sản phẩm muốn bán, chọn chi nhánh nhận đơn, giá KM. Muốn chọn lại ảnh / mô tả của 1 SP: ✏️ → "Lấy từ Ladipage".
 6. **Deploy mini app** từ máy tính (cần Node 18+):
    ```bash
    cd zalo-mini-app

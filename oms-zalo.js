@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { ladiParse, moTaGoiY, pageUrl } from './ladi-parse.js';
 
 export const NGUON_ZALO = 'Zalo Mini App';
 
@@ -66,6 +67,8 @@ export function miniLink(appId, params = {}) {
   return `https://zalo.me/s/${encodeURIComponent(appId)}/${q ? '?' + q : ''}`;
 }
 
+const jsonArr = v => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string').slice(0, 20) : []; } catch { return []; } };
+
 export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase, pickSale, logOrder, normPhone, parseAddress, utcStr, push }) {
   const admin = requireRole('admin');
   const DATA_DIR = process.env.DATA_DIR || '/home/u422036594/data';
@@ -82,6 +85,10 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       ten_hien VARCHAR(255) NOT NULL DEFAULT '', mo_ta TEXT NULL, anh VARCHAR(500) NOT NULL DEFAULT '',
       cap_nhat_at VARCHAR(19) NOT NULL DEFAULT ''
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // Ảnh phụ (JSON mảng link, xem trong trang chi tiết SP) + trang Ladipage đã lấy thông tin (7/12/2026)
+    for (const col of ["anh_them TEXT NULL", "ladi_url VARCHAR(1000) NOT NULL DEFAULT ''", "ladi_at VARCHAR(19) NOT NULL DEFAULT ''"]) {
+      try { await db(`ALTER TABLE oms_zalo_sp ADD COLUMN ${col}`); } catch (e) { if (!/Duplicate column/i.test(e.message)) throw e; }
+    }
     // Khách đã mở mini app. id_by_oa = ID theo OA (gửi tin OA), có khi mini app đã liên kết OA + khách quan tâm OA.
     await db(`CREATE TABLE IF NOT EXISTS oms_zalo_khach (
       zalo_id VARCHAR(64) PRIMARY KEY, id_by_oa VARCHAR(64) NOT NULL DEFAULT '',
@@ -214,13 +221,13 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
   const vnDay = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
   async function spList(onlyId) {
     return db(`SELECT p.id, p.ten_sp, p.gia_ban, p.mo_ta, p.hinh_anh, p.danh_muc,
-        z.ten_hien, z.mo_ta AS z_mo_ta, z.anh, z.gia_km, z.nhan, z.thu_tu, z.chi_nhanh_id
+        z.ten_hien, z.mo_ta AS z_mo_ta, z.anh, z.anh_them, z.gia_km, z.nhan, z.thu_tu, z.chi_nhanh_id
       FROM oms_zalo_sp z JOIN oms_products p ON p.id=z.product_id
       WHERE z.hien=1 AND p.active=1${onlyId ? ' AND p.id=?' : ''} ORDER BY z.thu_tu, p.ten_sp`, onlyId ? [onlyId] : []);
   }
   const spOut = p => ({
     id: p.id, ten: p.ten_hien || p.ten_sp, gia_goc: Number(p.gia_ban) || 0, gia: giaOf(p),
-    anh: p.anh || p.hinh_anh || '', mo_ta: p.z_mo_ta || p.mo_ta || '', danh_muc: p.danh_muc || '', nhan: p.nhan || '',
+    anh: p.anh || p.hinh_anh || '', anh_them: jsonArr(p.anh_them), mo_ta: p.z_mo_ta || p.mo_ta || '', danh_muc: p.danh_muc || '', nhan: p.nhan || '',
   });
 
   app.get('/oms/zalo/api/shop', wrap(async (req, res) => {
@@ -361,7 +368,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     res.json(await db(`SELECT p.id, p.ma_sp, p.ten_sp, p.gia_ban, p.hinh_anh, p.danh_muc, p.active, p.mo_ta,
         IFNULL(z.hien,0) AS hien, IFNULL(z.chi_nhanh_id,1) AS chi_nhanh_id, IFNULL(z.thu_tu,0) AS thu_tu,
         IFNULL(z.gia_km,0) AS gia_km, IFNULL(z.nhan,'') AS nhan, IFNULL(z.ten_hien,'') AS ten_hien,
-        IFNULL(z.mo_ta,'') AS z_mo_ta, IFNULL(z.anh,'') AS anh
+        IFNULL(z.mo_ta,'') AS z_mo_ta, IFNULL(z.anh,'') AS anh, IFNULL(z.anh_them,'') AS anh_them, IFNULL(z.ladi_url,'') AS ladi_url, IFNULL(z.ladi_at,'') AS ladi_at
       FROM oms_products p LEFT JOIN oms_zalo_sp z ON z.product_id=p.id ORDER BY IFNULL(z.hien,0) DESC, IFNULL(z.thu_tu,0), p.ten_sp`));
   }));
   app.post('/oms/api/zalo/sp', admin, jsonParser, wrap(async (req, res) => {
@@ -371,15 +378,82 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     if (!p) return res.status(404).json({ error: 'Không có sản phẩm' });
     const [br] = await db('SELECT id FROM oms_branches WHERE id=?', [Number(b.chi_nhanh_id) || 1]);
     if (!br) return res.status(400).json({ error: 'Chi nhánh không tồn tại' });
-    await db(`INSERT INTO oms_zalo_sp (product_id, hien, chi_nhanh_id, thu_tu, gia_km, nhan, ten_hien, mo_ta, anh, cap_nhat_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE hien=VALUES(hien), chi_nhanh_id=VALUES(chi_nhanh_id),
+    const anhThem = JSON.stringify(jsonArr(JSON.stringify(Array.isArray(b.anh_them) ? b.anh_them.map(x => String(x).trim().slice(0, 500)).filter(Boolean) : [])));
+    await db(`INSERT INTO oms_zalo_sp (product_id, hien, chi_nhanh_id, thu_tu, gia_km, nhan, ten_hien, mo_ta, anh, anh_them, cap_nhat_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE hien=VALUES(hien), chi_nhanh_id=VALUES(chi_nhanh_id),
         thu_tu=VALUES(thu_tu), gia_km=VALUES(gia_km), nhan=VALUES(nhan), ten_hien=VALUES(ten_hien), mo_ta=VALUES(mo_ta),
-        anh=VALUES(anh), cap_nhat_at=VALUES(cap_nhat_at)`,
+        anh=VALUES(anh), anh_them=VALUES(anh_them), cap_nhat_at=VALUES(cap_nhat_at)`,
       [id, b.hien ? 1 : 0, br.id, Math.round(Number(b.thu_tu) || 0), Math.max(0, Math.round(Number(b.gia_km) || 0)),
        String(b.nhan || '').trim().slice(0, 40), String(b.ten_hien || '').trim().slice(0, 255), String(b.mo_ta || '').slice(0, 5000),
-       String(b.anh || '').trim().slice(0, 500), utcStr()]);
+       String(b.anh || '').trim().slice(0, 500), anhThem, utcStr()]);
     res.json({ ok: true });
   }));
+  // ---- Lấy thông tin SP từ Ladipage (người dùng yêu cầu 7/12/2026) ----
+  // Trang của SP: link Đăng ký link OMS (product_id, hoặc ten_sp trùng tên SP), mới nhất trước, đang bật trước;
+  // thêm link trang của đơn gần đây mang tên SP (url_page). Máy chủ tải HTML rồi ladiParse.
+  async function ladiLinks(p) {
+    const reg = await db(`SELECT url_pattern, active FROM oms_link_registry WHERE product_id=? OR (product_id=0 AND ten_sp=?)
+      ORDER BY active DESC, id DESC LIMIT 20`, [p.id, p.ten_sp]);
+    const don = await db(`SELECT url_page, COUNT(*) AS n FROM oms_orders WHERE san_pham=? AND url_page LIKE 'http%' AND ngay_ve>=?
+      GROUP BY url_page ORDER BY n DESC LIMIT 5`, [p.ten_sp, utcStr(Date.now() - 60 * 86400000)]).catch(() => []);
+    const out = [], seen = new Set();
+    for (const u of [...reg.map(r => r.url_pattern), ...don.map(r => r.url_page)]) {
+      const url = pageUrl(String(u).replace(/[?#].*$/, ''));
+      const k = url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '').toLowerCase();
+      if (url && !seen.has(k)) { seen.add(k); out.push(url); }
+    }
+    return out;
+  }
+  async function ladiFetch(url) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal, redirect: 'follow', headers: {
+        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+        'Accept-Language': 'vi-VN,vi;q=0.9' } });
+      if (!r.ok) throw new Error(`Trang trả lỗi ${r.status}`);
+      const html = (await r.text()).slice(0, 8 * 1024 * 1024);
+      return { ...ladiParse(html, r.url || url), url: r.url || url };
+    } catch (e) { throw new Error(e.name === 'AbortError' ? 'Trang tải quá 20 giây' : e.message); }
+    finally { clearTimeout(t); }
+  }
+  // Xem trước: danh sách trang + nội dung đọc được (trang chỉ định ?url= hoặc trang đầu tiên)
+  app.get('/oms/api/zalo/ladi/:id', admin, wrap(async (req, res) => {
+    await ensure();
+    const [p] = await db('SELECT id, ten_sp FROM oms_products WHERE id=?', [Number(req.params.id) || 0]);
+    if (!p) return res.status(404).json({ error: 'Không có sản phẩm' });
+    const links = await ladiLinks(p);
+    const url = req.query.url ? pageUrl(req.query.url) : links[0];
+    if (!url) return res.json({ links, error: 'SP chưa có link Ladipage trong Đăng ký link OMS' });
+    try { const r = await ladiFetch(url); res.json({ links, ...r, mo_ta: moTaGoiY(r) }); }
+    catch (e) { res.json({ links, url, error: e.message }); }
+  }));
+  // Tự điền 1 SP: ảnh chính + ảnh phụ + mô tả (+ tên hiện nếu og:title có). ghi_de = false: chỉ điền ô đang trống.
+  // Không đổi "Hiện" / chi nhánh / giá. Trang quản lý gọi lần lượt từng SP (nút "Lấy từ Ladipage cho mọi SP").
+  app.post('/oms/api/zalo/ladi/:id/tu-dong', admin, jsonParser, wrap(async (req, res) => {
+    await ensure();
+    const id = Number(req.params.id) || 0, ghiDe = !!req.body?.ghi_de;
+    const [p] = await db(`SELECT p.id, p.ten_sp, p.hinh_anh, p.mo_ta, IFNULL(z.anh,'') AS anh, IFNULL(z.mo_ta,'') AS z_mo_ta,
+        IFNULL(z.anh_them,'') AS anh_them FROM oms_products p LEFT JOIN oms_zalo_sp z ON z.product_id=p.id WHERE p.id=?`, [id]);
+    if (!p) return res.status(404).json({ error: 'Không có sản phẩm' });
+    const links = await ladiLinks(p);
+    if (!links.length) return res.json({ ok: false, bo_qua: 'Chưa có link Ladipage' });
+    let r = null, loi = '';
+    for (const u of links.slice(0, 3)) { // trang đầu lỗi / không có ảnh thì thử trang khác
+      try { const x = await ladiFetch(u); if (x.anh.length || x.doan.length) { r = x; break; } loi = 'Trang không có ảnh / chữ'; }
+      catch (e) { loi = e.message; }
+    }
+    if (!r) return res.json({ ok: false, error: loi || 'Không đọc được trang' });
+    const moTa = moTaGoiY(r);
+    const anh = (ghiDe || !(p.anh || p.hinh_anh)) && r.anh[0] ? r.anh[0] : p.anh;
+    const them = (ghiDe || !jsonArr(p.anh_them).length) ? r.anh.filter(u => u !== anh).slice(0, 12) : jsonArr(p.anh_them);
+    const mo = (ghiDe || !(p.z_mo_ta || p.mo_ta)) && moTa ? moTa : p.z_mo_ta;
+    await db(`INSERT INTO oms_zalo_sp (product_id, anh, anh_them, mo_ta, ladi_url, ladi_at, cap_nhat_at) VALUES (?,?,?,?,?,?,?)
+      ON DUPLICATE KEY UPDATE anh=VALUES(anh), anh_them=VALUES(anh_them), mo_ta=VALUES(mo_ta), ladi_url=VALUES(ladi_url),
+        ladi_at=VALUES(ladi_at), cap_nhat_at=VALUES(cap_nhat_at)`,
+      [id, String(anh || '').slice(0, 500), JSON.stringify(them), String(mo || '').slice(0, 5000), r.url.slice(0, 1000), utcStr(), utcStr()]);
+    res.json({ ok: true, url: r.url, so_anh: r.anh.length, co_mo_ta: !!moTa });
+  }));
+
   // Tải ảnh: trình duyệt thu nhỏ (≤ 1000px, JPEG) rồi gửi base64
   app.post('/oms/api/zalo/anh', admin, express_json_big(), wrap(async (req, res) => {
     const m = String(req.body?.data || '').match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);

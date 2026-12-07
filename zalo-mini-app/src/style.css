@@ -50,3 +50,8 @@ label input, label textarea { display: block; width: 100%; margin-top: 4px; bord
 .foot { text-align: center; margin-top: 16px; }
 .spin { width: 32px; height: 32px; border: 3px solid #dbeafe; border-top-color: #0068ff; border-radius: 50%; animation: s 1s linear infinite; margin: 20px auto; }
 @keyframes s { to { transform: rotate(360deg); } }
+.gal-wrap { position: relative; }
+.gal { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 12px; scrollbar-width: none; }
+.gal::-webkit-scrollbar { display: none; }
+.gal .hero { flex: 0 0 100%; scroll-snap-align: start; border-radius: 0; }
+.dots { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
