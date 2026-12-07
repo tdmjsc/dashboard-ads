@@ -3078,7 +3078,7 @@ function renderWhOrders(page) {
     <tr id="whCard-${o.id}" class="border-t align-top hover:bg-amber-50/40 ${whQuaHan(o)?'bg-red-50':''}">
       <td class="p-2"><input type="checkbox" class="whChk mt-1" value="${o.id}"></td>
       <td class="p-2 whitespace-nowrap"><div class="font-bold text-gray-800">#${o.id}</div>${cnTag(o)}
-        <div class="mt-1"><span class="badge ${o.trang_thai==='Đã chốt'?'badge-confirmed':'badge-shipping'}">${o.trang_thai}</span></div>
+        <div class="mt-1">${daDang(o)?badgeTT(o.trang_thai, o):`<span class="badge ${o.trang_thai==='Đã chốt'?'badge-confirmed':'badge-shipping'}">${o.trang_thai}</span>`}</div>
         <div class="text-[11px] text-gray-400 mt-1">${fmtDate(o.ngay_ve)}</div></td>
       <td class="p-2" style="min-width:140px"><div class="font-medium">${esc(o.ten_kh)}</div><div class="text-xs text-gray-600 whitespace-nowrap">📞 ${esc(o.sdt)}</div></td>
       <td class="p-2 text-xs text-gray-600" style="min-width:200px;max-width:300px">${esc(o.dia_chi_full||'')}
