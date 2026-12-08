@@ -275,10 +275,12 @@ export function mountAdsAlert(app, {
         R.push({ lv: 2, kind: 'warn', text: `Đã tiêu ${fmt(spend)} đ mà ${noi} → ${nm} có dấu hiệu bị đắt` });
       }
     } else {
-      const cpa = spend / res, thr = e.cpaNext == null ? T : e.cpaNext;
+      // Mức báo lại (cpaNext) đặt từ lần báo trước trong ngày; không cho thấp hơn ngưỡng hiện tại (admin vừa
+      // nâng / bỏ ngưỡng riêng của SP thì mức cũ thấp hơn không còn tác dụng). 0 = hôm nay không báo lại.
+      const cpa = spend / res, thr = e.cpaNext == null ? T : e.cpaNext === 0 ? 0 : Math.max(e.cpaNext, T);
       if (thr > 0 && cpa > thr) {
         e.cpaNext = nextLevels(cpa, cfg)[0];
-        R.push({ lv: 2, kind: 'cpa', cpa, text: `CPA trung bình ${per(spend, res)} vượt ${fmt(thr)} đ` });
+        R.push({ lv: 2, kind: 'cpa', cpa, text: `CPA trung bình ${per(spend, res)} vượt ${fmt(thr)} đ` + (thr > T ? ' (mức báo lại)' : '') });
       }
     }
     // CPA của đơn mới phát sinh so với mốc lần kiểm tra trước (nhóm đã có trên 2 đơn)
@@ -324,7 +326,10 @@ export function mountAdsAlert(app, {
   const unitTitle = u => `<b>${esc(u.campName)}</b>` + (u.k === 's' ? `\n<i>↳ Nhóm: ${esc(u.name)}</i>` : '');
   function alertText(u, cfg, head, R = []) {
     const st = u.st;
-    const sp = u.sp ? `SP: ${esc(u.sp.ten)} (ngưỡng riêng: đắt ${fmt(u.cfg.cprMax)} đ/đơn)\n` : '';
+    // Ghi rõ ngưỡng đang áp và lấy từ đâu (chung / riêng của SP nào, nhận SP theo nguồn nào) để admin biết vì sao báo
+    const own = u.sp && ((cfg.byProduct || {})[u.sp.id] || {}).cprMax != null;
+    const sp = (u.sp ? `SP: ${esc(u.sp.ten)} (nhận theo ${esc(u.sp.src)})\n` : '')
+      + `Ngưỡng đắt: ${fmt(u.cfg.cprMax)} đ/đơn (${own ? 'ngưỡng riêng của SP' : 'ngưỡng chung'})\n`;
     const budget = u.budget ? `${fmt(u.budget)} đ/ngày` : u.cbo ? `theo chiến dịch (CBO) ${fmt(u.cbo)} đ/ngày` : 'chưa rõ';
     return `${head}\n${unitTitle(u)}\n`
       + `NV: ${esc(u.employee)} · ${esc(u.accName || u.acc)}\n` + sp

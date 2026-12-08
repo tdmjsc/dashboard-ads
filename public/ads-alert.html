@@ -194,9 +194,14 @@ function renderSp() {
       + `<label>Từ khoá trong tên camp (cách nhau dấu phẩy)<input data-k="kw" value="${esc(o.kw || '')}" placeholder="vd: vòng tay, VT"></label></div></div>`;
   }).join('') : '<div class="mute" style="font-size:12.5px">Chưa có sản phẩm nào có ngưỡng riêng.</div>';
 }
-function removeSp(id) {
-  if (!confirm(`Bỏ ngưỡng riêng của "${SP[id] && SP[id].ten}"? (bấm Lưu để áp dụng)`)) return;
+// Bỏ là lưu luôn (trước đây phải bấm Lưu, quên bấm thì bot vẫn báo theo ngưỡng riêng cũ). Chỉ gửi byProduct:
+// các ô cài đặt chung đang sửa dở không bị lưu theo.
+async function removeSp(id) {
+  if (!confirm(`Bỏ ngưỡng riêng của "${SP[id] && SP[id].ten}"? Sản phẩm này sẽ theo ngưỡng chung ngay.`)) return;
   readSp(); delete SP[id]; OPEN.delete(id); renderSp();
+  const j = await post('/api/ads-alert/cfg', { byProduct: SP });
+  $('cfg-msg').innerHTML = j.ok ? '<span class="ok">Đã bỏ ngưỡng riêng và lưu</span>' : `<span class="err">${esc(j.error || 'Lưu lỗi')} — bấm Lưu để thử lại</span>`;
+  if (j.ok) { CFG = j.cfg; renderSp(); }
 }
 function addSp(id, ten) {
   readSp();
