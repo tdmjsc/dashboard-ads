@@ -474,7 +474,8 @@ async function ensureTablesNow(pool) {
   for (const col of ["misa_username VARCHAR(120) DEFAULT ''", "misa_password VARCHAR(255) DEFAULT ''",
     "misa_inv_series VARCHAR(20) DEFAULT ''", "misa_summary TINYINT DEFAULT 0", "misa_vat VARCHAR(20) DEFAULT 'KCT'",
     "misa_auto TINYINT DEFAULT 0", "misa_token TEXT", "misa_token_at DATETIME NULL",
-    "misa_delay_phut INT NOT NULL DEFAULT 5"]) { // tự xuất HĐ sau khi đơn Ship thành công N phút (0 = ngay)
+    "misa_delay_phut INT NOT NULL DEFAULT 5", // tự xuất HĐ sau khi đơn Ship thành công N phút (0 = ngay)
+    "misa_auto_tu DATETIME NULL"]) { // lượt quét bù chỉ xuất đơn về từ lúc này (bật tự xuất); NULL = 30 ngày gần nhất
     try { await pool.query(`ALTER TABLE oms_branches ADD COLUMN ${col}`); } catch(e) {}
   }
   // Sale đang nhận đơn tự chia (0 = tạm ngừng: nghỉ, hết ca)
@@ -2675,7 +2676,22 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       if (r.affectedRows) ids.push(o.id);
     }
     if (ids.length) misaQueue(ids).catch(e => console.error('[OMS] Xuất HĐ MISA lỗi:', e.message));
+    // Quét bù (mỗi 5 phút): đơn Ship thành công chưa có HĐ, chưa hẹn, chưa lỗi của chi nhánh bật tự xuất. pushToMisa chỉ chạy
+    // lúc đơn chuyển sang Ship thành công, nên đơn giao trước khi bật tự xuất (vd HKD Thắng 4–5/12/2026) không bao giờ được xuất.
+    // Chỉ đơn về từ misa_auto_tu (NULL = 30 ngày gần nhất). Đơn lỗi (misa_loi) không tự thử lại: bấm "Xuất HĐ lại" ở tab Kho.
+    if (Date.now() - misaSweepAt < 5 * 60000) return;
+    misaSweepAt = Date.now();
+    const tu30 = utcStr(Date.now() - 30 * 86400000);
+    const bu = await db(`SELECT o.id FROM oms_orders o JOIN oms_branches b ON b.id = o.chi_nhanh_id
+      WHERE b.misa_auto=1 AND o.trang_thai='Ship thành công' AND o.da_xuat_hd=0 AND o.misa_cho_at IS NULL
+        AND (o.misa_loi IS NULL OR o.misa_loi='') AND o.ngay_ve >= COALESCE(b.misa_auto_tu, ?)
+      ORDER BY o.id LIMIT 50`, [tu30]);
+    if (bu.length) {
+      console.log('[OMS] Quét bù xuất HĐ:', bu.map(o => o.id).join(','));
+      misaQueue(bu.map(o => o.id)).catch(e => console.error('[OMS] Xuất HĐ MISA lỗi:', e.message));
+    }
   }
+  let misaSweepAt = 0;
   setInterval(() => misaDueTick().catch(e => console.error('[OMS] Hẹn xuất HĐ lỗi:', e.message)), 30 * 1000);
 
   // ---- API ----
@@ -3174,6 +3190,11 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     // Đổi MST / tài khoản / mật khẩu → bỏ token cũ
     if (['ma_so_thue', 'misa_username', 'misa_password'].some(f => req.body?.[f] !== undefined && req.body[f] !== '')) {
       sets.push('misa_token=NULL', 'misa_token_at=NULL');
+    }
+    // Bật tự xuất (đang tắt → bật): lượt quét bù chỉ lấy đơn về từ lúc bật, không xuất đơn cũ (tránh trùng HĐ đã xuất qua Sandbox)
+    if (req.body?.misa_auto) {
+      const [cu] = await db('SELECT misa_auto FROM oms_branches WHERE id=?', [req.params.id]);
+      if (cu && !Number(cu.misa_auto)) { sets.push('misa_auto_tu=?'); vals.push(utcStr()); }
     }
     if (!sets.length) return res.status(400).json({ error: 'Không có gì' });
     if (req.body.ten !== undefined && !String(req.body.ten).trim()) return res.status(400).json({ error: 'Tên chi nhánh trống' });
