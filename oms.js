@@ -2372,7 +2372,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const [r2] = await db("SELECT config_value FROM oms_config WHERE config_key='vtp_webhook_secret'");
     return r2?.config_value || v;
   }
-  // Báo đơn cần duyệt hoàn / phát tiếp (thay cho bưu tá gọi điện): thông báo đẩy (người xem được đơn) + nhóm Telegram kho
+  // Báo đơn cần duyệt hoàn / phát tiếp (thay cho bưu tá gọi điện): thông báo đẩy OMS (người xem được đơn), không nhắn Telegram
   const VTP_CHO_DUYET = 505;
   async function vtpBaoChoDuyet(id, ma, ten, ghiChu) {
     const [o] = await db('SELECT ten_kh, sdt, san_pham, so_luong FROM oms_orders WHERE id=?', [id]);
