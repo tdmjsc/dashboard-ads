@@ -2378,10 +2378,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const [o] = await db('SELECT ten_kh, sdt, san_pham, so_luong FROM oms_orders WHERE id=?', [id]);
     const body = `Đơn #${id} ${o?.ten_kh || ''} · ${ma}: ${ghiChu || ten}. Vào OMS → Kho → "Chờ duyệt hoàn" để Duyệt hoàn / Phát tiếp.`;
     try { await sendPushToAll('↩ ViettelPost yêu cầu chuyển hoàn', body, id); } catch (e) {}
-    if (typeof global.__khoNotify === 'function') {
-      const h = v => String(v ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-      await global.__khoNotify(`↩ <b>ViettelPost yêu cầu chuyển hoàn</b>\nĐơn #${id} · ${h(o?.ten_kh)} · ${h(o?.sdt)}\n${h(o?.san_pham)} × ${o?.so_luong || 1}\nMã VĐ: <code>${h(ma)}</code>\n${h(ghiChu || ten)}\n→ OMS tab Kho → "Chờ duyệt hoàn": Duyệt hoàn hoặc Phát tiếp`);
-    }
+    // Không nhắn nhóm Telegram kho (người dùng không cài việc này cho bot, 9/12/2026): chỉ thông báo đẩy trong OMS
   }
   async function vtpApply(d) {
     const ma = String(d.ORDER_NUMBER || '').trim();
