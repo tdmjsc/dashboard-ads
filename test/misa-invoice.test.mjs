@@ -7,7 +7,9 @@ const order = { id: 7, misa_ref_id: 'ref-1', ten_kh: 'Chị Lan 😊', sdt: '091
 
 test('ký hiệu: loại, có mã, máy tính tiền, kiểu ký', () => {
   assert.deepEqual(seriesInfo('2C25TYY'), { loai: '2', coMa: true, mayTinhTien: false, signType: 2 });
-  assert.equal(seriesInfo('1C25MAB').signType, 5);
+  assert.equal(seriesInfo('1C25MAB').signType, 2);
+  assert.equal(seriesInfo('1C25MAB', 'khong').signType, 5);
+  assert.equal(seriesInfo('2C25TYY', 'khong').signType, 2);
   assert.equal(seriesInfo('2K25TAA').coMa, false);
 });
 

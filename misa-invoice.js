@@ -14,12 +14,14 @@ export const cleanText = (s, max = 400) => String(s ?? '')
 export const vnDate = (d = new Date()) => new Date(new Date(d).getTime() + 7 * 3600000).toISOString().slice(0, 10);
 
 // Ký hiệu XC25TYY: ký tự 1 = loại (1 GTGT, 2 bán hàng), 2 = C có mã / K không mã, 5 = T thường / M máy tính tiền
-export function seriesInfo(series) {
+// kySo: 'hsm' (mặc định) = ký chữ ký số HSM; 'khong' = không ký (chỉ hoá đơn máy tính tiền, như ô "Không ký số khi phát hành"
+// trên meInvoice). Người dùng yêu cầu 9/12/2026: hoá đơn MTT của HKD Thắng phải có chữ ký số (trước đây MTT luôn không ký).
+export function seriesInfo(series, kySo = 'hsm') {
   const s = String(series || '').trim().toUpperCase();
   return {
     loai: s[0] || '', coMa: s[1] === 'C', mayTinhTien: s[4] === 'M',
-    // HĐ máy tính tiền ký kiểu 5 (không hiện CKS), còn lại ký HSM (2). SignType 1 (USB token) không hỗ trợ ở luồng này.
-    signType: s[4] === 'M' ? 5 : 2,
+    // SignType 2 = ký HSM; 5 = HĐ máy tính tiền không ký số. SignType 1 (USB token) không hỗ trợ ở luồng này.
+    signType: s[4] === 'M' && kySo === 'khong' ? 5 : 2,
   };
 }
 
