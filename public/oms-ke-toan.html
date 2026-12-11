@@ -1040,7 +1040,16 @@ function dmSoDuDau() {
 document.addEventListener('input', e => { if (['sdTm', 'tkDau'].includes(e.target.id)) { const n = parseTien(e.target.value); e.target.value = n ? fmt(n) : ''; } });
 
 </script>
-<script src="/oms-ke-toan-hang.js"></script><script src="/oms-ke-toan-bao-cao.js"></script>
-<script>init();</script>
+<script>
+// LiteSpeed (Hostinger) trả file tĩnh thẳng từ đĩa và ép .js cache 7 ngày → sau deploy trình duyệt vẫn chạy JS cũ (11/12/2026).
+// Lấy commit đang chạy (/api/version đi qua Node, không cache) rồi tải JS kèm ?v=<commit>, xong mới init().
+(async () => {
+  let v = '';
+  try { v = (await (await fetch('/api/version', { cache: 'no-store' })).json()).v || ''; } catch { v = String(Date.now()); }
+  for (const f of ['/oms-ke-toan-hang.js', '/oms-ke-toan-bao-cao.js'])
+    await new Promise(ok => { const s = document.createElement('script'); s.src = f + '?v=' + encodeURIComponent(v.slice(0, 12)); s.onload = s.onerror = ok; document.body.appendChild(s); });
+  init();
+})();
+</script>
 </body>
 </html>
