@@ -971,6 +971,16 @@ const APP_VERSION = (() => {
 })();
 app.get('/api/version', (req, res) => res.set('Cache-Control', 'no-store').json({ v: APP_VERSION }));
 app.get('/ver.js', (req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'public', 'ver.js')));
+// LiteSpeed của Hostinger ép mọi file .js 'max-age=604800' (7 ngày, kể cả khi Express đặt no-cache) → trình duyệt giữ JS cũ sau deploy
+// (11/12/2026: trang Kế toán vẫn hiện nút cũ). Trang Kế toán gắn ?v=<commit> vào JS của nó để mỗi lần deploy tải bản mới.
+let keToanHtml = null;
+app.get('/oms-ke-toan.html', (req, res, next) => {
+  try {
+    keToanHtml ||= fs.readFileSync(path.join(__dirname, 'public', 'oms-ke-toan.html'), 'utf8')
+      .replace(/src="\/(oms-ke-toan[\w-]*\.js)"/g, `src="/$1?v=${encodeURIComponent(APP_VERSION)}"`);
+  } catch (e) { return next(); }
+  res.set('Cache-Control', 'no-cache').type('html').send(keToanHtml);
+});
 
 // Từ đây trở xuống yêu cầu đăng nhập
 app.use((req, res, next) => {
