@@ -167,7 +167,7 @@ function renderSp() {
   $('spBody').innerHTML = SP.filter(p => (!chi || p.hien) && (!q || (p.ten_sp + ' ' + p.ma_sp + ' ' + p.ten_hien).toLowerCase().includes(q))).map(p => {
     const anh = p.anh || p.hinh_anh;
     return `<tr class="${p.active ? '' : 'opacity-50'}">
-      <td>${anh ? `<img src="${esc(anh)}" class="w-12 h-12 object-cover rounded">` : '<div class="w-12 h-12 bg-gray-100 rounded grid place-items-center text-xs text-gray-400">ảnh</div>'}</td>
+      <td>${anh ? `<img src="${esc(anh)}" class="w-12 h-12 object-cover rounded">` : '<div class="w-12 h-12 bg-gray-100 rounded grid place-items-center text-xs text-gray-400">ảnh</div>'}${anhThemOf(p).length ? `<div class="text-xs muted text-center">${anhThemOf(p).length + (p.anh ? 1 : 0)} ảnh</div>` : ''}</td>
       <td><b>${esc(p.ten_hien || p.ten_sp)}</b>${p.ten_hien ? `<div class="muted">${esc(p.ten_sp)}</div>` : ''}${p.nhan ? ` <span class="text-xs bg-red-100 text-red-700 rounded px-1">${esc(p.nhan)}</span>` : ''}
         ${p.active ? '' : '<div class="text-xs text-red-600">SP đang tắt trong OMS</div>'}</td>
       <td class="num">${money(p.gia_ban)}</td><td class="num">${p.gia_km ? money(p.gia_km) : ''}</td>
@@ -176,7 +176,9 @@ function renderSp() {
       <td><button class="btn bg-gray-100" onclick="spEdit(${p.id})">✏️</button></td></tr>`;
   }).join('') || '<tr><td colspan="7" class="muted">Không có sản phẩm</td></tr>';
 }
-const spBody = p => ({ product_id: p.id, hien: p.hien, chi_nhanh_id: p.chi_nhanh_id, thu_tu: p.thu_tu, gia_km: p.gia_km, nhan: p.nhan, ten_hien: p.ten_hien, mo_ta: p.z_mo_ta, anh: p.anh });
+const ANH_MAX = 8;
+const anhThemOf = p => { try { const a = JSON.parse(p.anh_them || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const spBody = p => ({ product_id: p.id, hien: p.hien, chi_nhanh_id: p.chi_nhanh_id, thu_tu: p.thu_tu, gia_km: p.gia_km, nhan: p.nhan, ten_hien: p.ten_hien, mo_ta: p.z_mo_ta, anh: p.anh, anh_them: anhThemOf(p) });
 async function spToggle(id, on) {
   const p = SP.find(x => x.id === id); p.hien = on ? 1 : 0;
   try { await api('/oms/api/zalo/sp', { body: spBody(p) }); renderSp(); } catch (e) { alert(e.message); loadSp(); }
@@ -190,19 +192,49 @@ function spEdit(id) {
     <div class="flex gap-2"><label class="f flex-1">Giá KM (trống = giá ${money(p.gia_ban)}đ)<input id="e_km" type="number" value="${p.gia_km || ''}"></label>
       <label class="f flex-1">Nhãn (vd Bán chạy, -20%)<input id="e_nhan" value="${esc(p.nhan)}" maxlength="40"></label>
       <label class="f w-24">Thứ tự<input id="e_tt" type="number" value="${p.thu_tu || 0}"></label></div>
-    <label class="f">Ảnh (link) <input id="e_anh" value="${esc(p.anh)}" placeholder="${esc(p.hinh_anh || 'trống = ảnh bảng Sản phẩm')}"></label>
-    <div class="flex items-center gap-2 mt-1"><input type="file" id="e_file" accept="image/*" style="border:0;padding:0"><span id="e_up" class="muted"></span></div>
-    <label class="f">Mô tả cho khách (trống = mô tả bảng Sản phẩm)<textarea id="e_mota" rows="6">${esc(p.z_mo_ta)}</textarea></label>
+    <div class="f">Ảnh (tối đa ${ANH_MAX}; ảnh đầu tiên là ảnh đại diện${p.hinh_anh ? ', không có ảnh nào thì dùng ảnh bảng Sản phẩm' : ''})</div>
+    <div id="e_imgs" class="flex flex-wrap gap-2 mt-1"></div>
+    <div class="flex items-center gap-2 mt-2 flex-wrap"><input type="file" id="e_file" accept="image/*" multiple style="border:0;padding:0;width:auto">
+      <input id="e_link" placeholder="hoặc dán link ảnh rồi bấm Thêm" style="flex:1;min-width:180px"><button class="btn bg-gray-100" id="e_addlink">Thêm</button><span id="e_up" class="muted"></span></div>
+    <label class="f">Mô tả cho khách<textarea id="e_mota" rows="6">${esc(p.z_mo_ta)}</textarea></label>
     <div class="flex gap-2 justify-end mt-3"><button class="btn bg-gray-200" onclick="closeModal()">Huỷ</button><button class="btn bg-blue-600 text-white" id="e_save">Lưu</button></div>`);
+  // Danh sách ảnh đang sửa: [ảnh đại diện, ...ảnh thêm]
+  let imgs = [p.anh, ...anhThemOf(p)].filter(Boolean);
+  const drawImgs = () => {
+    $('e_imgs').innerHTML = imgs.map((u, i) => `<div class="relative" style="width:92px">
+      <img src="${esc(u)}" class="w-[92px] h-[92px] object-cover rounded border ${i ? '' : 'border-blue-500 border-2'}">
+      ${i ? '' : '<div class="text-xs text-blue-600 text-center">Ảnh đại diện</div>'}
+      <div class="flex justify-between mt-0.5 text-xs">
+        <button ${i ? '' : 'disabled'} onclick="eImg(${i},-1)" title="Lên trước">◀</button>
+        <button onclick="eImg(${i},0)" title="Xoá" class="text-red-600">✕</button>
+        <button ${i < imgs.length - 1 ? '' : 'disabled'} onclick="eImg(${i},1)" title="Ra sau">▶</button></div></div>`).join('')
+      || '<span class="muted">Chưa có ảnh</span>';
+  };
+  window.eImg = (i, d) => {
+    if (!d) imgs.splice(i, 1);
+    else { const j = i + d; [imgs[i], imgs[j]] = [imgs[j], imgs[i]]; }
+    drawImgs();
+  };
+  drawImgs();
   $('e_file').onchange = async () => {
-    const f = $('e_file').files[0]; if (!f) return;
-    $('e_up').textContent = 'Đang tải…';
-    try { const { url } = await api('/oms/api/zalo/anh', { body: { data: await shrink(f) } }); $('e_anh').value = url; $('e_up').textContent = '✅ Đã tải'; }
-    catch (e) { $('e_up').textContent = '❌ ' + e.message; }
+    const fs = [...$('e_file').files].slice(0, ANH_MAX - imgs.length);
+    if (!fs.length) { $('e_up').textContent = imgs.length >= ANH_MAX ? `Tối đa ${ANH_MAX} ảnh` : ''; return; }
+    for (const [n, f] of fs.entries()) {
+      $('e_up').textContent = `Đang tải ${n + 1}/${fs.length}…`;
+      try { const { url } = await api('/oms/api/zalo/anh', { body: { data: await shrink(f) } }); imgs.push(url); drawImgs(); }
+      catch (e) { $('e_up').textContent = '❌ ' + e.message; return; }
+    }
+    $('e_up').textContent = '✅ Đã tải'; $('e_file').value = '';
+  };
+  $('e_addlink').onclick = () => {
+    const u = $('e_link').value.trim();
+    if (!/^https?:\/\//.test(u)) return alert('Link ảnh phải bắt đầu bằng http(s)://');
+    if (imgs.length >= ANH_MAX) return alert(`Tối đa ${ANH_MAX} ảnh`);
+    imgs.push(u); $('e_link').value = ''; drawImgs();
   };
   $('e_save').onclick = async () => {
     Object.assign(p, { hien: $('e_hien').checked ? 1 : 0, chi_nhanh_id: Number($('e_cn').value), ten_hien: $('e_ten').value.trim(), gia_km: Number($('e_km').value) || 0,
-      nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, anh: $('e_anh').value.trim(), z_mo_ta: $('e_mota').value });
+      nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, anh: imgs[0] || '', anh_them: JSON.stringify(imgs.slice(1)), z_mo_ta: $('e_mota').value });
     try { await api('/oms/api/zalo/sp', { body: spBody(p) }); closeModal(); renderSp(); } catch (e) { alert(e.message); }
   };
 }

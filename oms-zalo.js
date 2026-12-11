@@ -82,6 +82,8 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       ten_hien VARCHAR(255) NOT NULL DEFAULT '', mo_ta TEXT NULL, anh VARCHAR(500) NOT NULL DEFAULT '',
       cap_nhat_at VARCHAR(19) NOT NULL DEFAULT ''
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // Ảnh thêm (ngoài ảnh đại diện `anh`): JSON mảng URL, tối đa ANH_MAX ảnh. Thêm 11/12/2026.
+    try { await db("ALTER TABLE oms_zalo_sp ADD COLUMN anh_them TEXT NULL"); } catch (e) {}
     // Khách đã mở mini app. id_by_oa = ID theo OA (gửi tin OA), có khi mini app đã liên kết OA + khách quan tâm OA.
     await db(`CREATE TABLE IF NOT EXISTS oms_zalo_khach (
       zalo_id VARCHAR(64) PRIMARY KEY, id_by_oa VARCHAR(64) NOT NULL DEFAULT '',
@@ -213,17 +215,24 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     next();
   });
 
+  const ANH_MAX = 8;
+  const anhThem = v => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a.map(String).filter(u => /^https?:\/\//.test(u)) : []; } catch { return []; } };
   const vnDay = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
   async function spList(onlyId) {
     return db(`SELECT p.id, p.ten_sp, p.gia_ban, p.mo_ta, p.hinh_anh, p.danh_muc,
-        z.ten_hien, z.mo_ta AS z_mo_ta, z.anh, z.gia_km, z.nhan, z.thu_tu, z.chi_nhanh_id
+        z.ten_hien, z.mo_ta AS z_mo_ta, z.anh, z.anh_them, z.gia_km, z.nhan, z.thu_tu, z.chi_nhanh_id
       FROM oms_zalo_sp z JOIN oms_products p ON p.id=z.product_id
       WHERE z.hien=1 AND p.active=1${onlyId ? ' AND p.id=?' : ''} ORDER BY z.thu_tu, p.ten_sp`, onlyId ? [onlyId] : []);
   }
-  const spOut = p => ({
-    id: p.id, ten: p.ten_hien || p.ten_sp, gia_goc: Number(p.gia_ban) || 0, gia: giaOf(p),
-    anh: p.anh || p.hinh_anh || '', mo_ta: p.z_mo_ta || p.mo_ta || '', danh_muc: p.danh_muc || '', nhan: p.nhan || '',
-  });
+  // mo_ta chỉ lấy mô tả riêng của mini app: mo_ta ở bảng Sản phẩm OMS là ghi chú nội bộ (vd "QL: Admin").
+  const spOut = p => {
+    const anh = p.anh || p.hinh_anh || '';
+    return {
+      id: p.id, ten: p.ten_hien || p.ten_sp, gia_goc: Number(p.gia_ban) || 0, gia: giaOf(p),
+      anh, anh_ds: [...new Set([anh, ...anhThem(p.anh_them)].filter(Boolean))].slice(0, ANH_MAX),
+      mo_ta: p.z_mo_ta || '', danh_muc: p.danh_muc || '', nhan: p.nhan || '',
+    };
+  };
 
   app.get('/oms/zalo/api/shop', wrap(async (req, res) => {
     if (!getPool()) return res.status(503).json({ error: 'Chưa cấu hình' });
@@ -363,10 +372,11 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
 
   app.get('/oms/api/zalo/sp', admin, wrap(async (req, res) => {
     await ensure();
-    res.json(await db(`SELECT p.id, p.ma_sp, p.ten_sp, p.gia_ban, p.hinh_anh, p.danh_muc, p.active, p.mo_ta,
+    // no-store: trình duyệt từng trả bản cũ (chưa có ảnh) → lưu lại bản cũ, mất ảnh (11/12/2026)
+    res.set('Cache-Control', 'no-store').json(await db(`SELECT p.id, p.ma_sp, p.ten_sp, p.gia_ban, p.hinh_anh, p.danh_muc, p.active, p.mo_ta,
         IFNULL(z.hien,0) AS hien, IFNULL(z.chi_nhanh_id,1) AS chi_nhanh_id, IFNULL(z.thu_tu,0) AS thu_tu,
         IFNULL(z.gia_km,0) AS gia_km, IFNULL(z.nhan,'') AS nhan, IFNULL(z.ten_hien,'') AS ten_hien,
-        IFNULL(z.mo_ta,'') AS z_mo_ta, IFNULL(z.anh,'') AS anh
+        IFNULL(z.mo_ta,'') AS z_mo_ta, IFNULL(z.anh,'') AS anh, IFNULL(z.anh_them,'[]') AS anh_them
       FROM oms_products p LEFT JOIN oms_zalo_sp z ON z.product_id=p.id ORDER BY IFNULL(z.hien,0) DESC, IFNULL(z.thu_tu,0), p.ten_sp`));
   }));
   app.post('/oms/api/zalo/sp', admin, jsonParser, wrap(async (req, res) => {
@@ -376,13 +386,17 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     if (!p) return res.status(404).json({ error: 'Không có sản phẩm' });
     const [br] = await db('SELECT id FROM oms_branches WHERE id=?', [Number(b.chi_nhanh_id) || 1]);
     if (!br) return res.status(400).json({ error: 'Chi nhánh không tồn tại' });
-    await db(`INSERT INTO oms_zalo_sp (product_id, hien, chi_nhanh_id, thu_tu, gia_km, nhan, ten_hien, mo_ta, anh, cap_nhat_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE hien=VALUES(hien), chi_nhanh_id=VALUES(chi_nhanh_id),
+    // anh_them không gửi (trang / script cũ) → giữ nguyên ảnh thêm đang có.
+    const them = Array.isArray(b.anh_them)
+      ? JSON.stringify(b.anh_them.map(u => String(u || '').trim()).filter(u => /^https?:\/\//.test(u) && u.length <= 500).slice(0, ANH_MAX - 1))
+      : null;
+    await db(`INSERT INTO oms_zalo_sp (product_id, hien, chi_nhanh_id, thu_tu, gia_km, nhan, ten_hien, mo_ta, anh, anh_them, cap_nhat_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE hien=VALUES(hien), chi_nhanh_id=VALUES(chi_nhanh_id),
         thu_tu=VALUES(thu_tu), gia_km=VALUES(gia_km), nhan=VALUES(nhan), ten_hien=VALUES(ten_hien), mo_ta=VALUES(mo_ta),
-        anh=VALUES(anh), cap_nhat_at=VALUES(cap_nhat_at)`,
+        anh=VALUES(anh), anh_them=${them === null ? 'anh_them' : 'VALUES(anh_them)'}, cap_nhat_at=VALUES(cap_nhat_at)`,
       [id, b.hien ? 1 : 0, br.id, Math.round(Number(b.thu_tu) || 0), Math.max(0, Math.round(Number(b.gia_km) || 0)),
        String(b.nhan || '').trim().slice(0, 40), String(b.ten_hien || '').trim().slice(0, 255), String(b.mo_ta || '').slice(0, 5000),
-       String(b.anh || '').trim().slice(0, 500), utcStr()]);
+       String(b.anh || '').trim().slice(0, 500), them ?? '[]', utcStr()]);
     res.json({ ok: true });
   }));
   // Tải ảnh: trình duyệt thu nhỏ (≤ 1000px, JPEG) rồi gửi base64

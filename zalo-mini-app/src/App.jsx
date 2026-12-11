@@ -1,8 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as Z from './zalo.js';
 
 const NGUON_KEY = 'tdm_nguon';
 const KHACH_KEY = 'tdm_khach'; // tên / SĐT / địa chỉ lần trước (chỉ trên máy khách)
+
+const giam = p => (p.gia_goc > p.gia && p.gia > 0 ? Math.round((1 - p.gia / p.gia_goc) * 100) : 0);
+const anhCua = p => (p.anh_ds && p.anh_ds.length ? p.anh_ds : p.anh ? [p.anh] : []);
 
 export default function App() {
   const [shop, setShop] = useState(null);
@@ -44,94 +47,197 @@ export default function App() {
   if (loi) return <div className="page center"><p>{loi}</p><button className="btn" onClick={() => location.reload()}>Thử lại</button></div>;
   if (!shop) return <div className="page center"><div className="spin" /></div>;
 
-  const back = <button className="back" onClick={() => go('home')}>‹ Quay lại</button>;
-  if (view.name === 'sp') return <ChiTiet sp={view.sp} back={back} onDat={() => go('dat', { sp: view.sp })} shop={shop} />;
-  if (view.name === 'dat') return <DatHang sp={view.sp} back={back} token={token} nguon={nguon} onXong={id => go('xong', { id, sp: view.sp })} />;
+  const home = () => go('home');
+  if (view.name === 'sp') return <ChiTiet sp={view.sp} onBack={home} onDat={() => go('dat', { sp: view.sp })} shop={shop} />;
+  if (view.name === 'dat') return <DatHang sp={view.sp} onBack={() => go('sp', { sp: view.sp })} token={token} nguon={nguon} onXong={id => go('xong', { id, sp: view.sp })} />;
   if (view.name === 'xong') return (
-    <div className="page center">
+    <div className="page center xong">
       <div className="ok">✓</div>
       <h2>Đặt hàng thành công</h2>
-      <p>Mã đơn #{view.id}. Shop sẽ gọi điện xác nhận trong thời gian sớm nhất.</p>
-      {shop.oa_id && !user?.followedOA && <button className="btn" onClick={quanTam}>Quan tâm OA để nhận khuyến mại</button>}
-      <button className="btn ghost" onClick={() => go('don')}>Xem đơn của tôi</button>
-      <button className="btn ghost" onClick={() => go('home')}>Tiếp tục mua sắm</button>
+      <p className="muted">Mã đơn <b>#{view.id}</b>. Shop sẽ gọi điện xác nhận đơn trong thời gian sớm nhất.</p>
+      {shop.oa_id && !user?.followedOA && <button className="btn full" onClick={quanTam}>Quan tâm OA để nhận khuyến mại</button>}
+      <button className="btn ghost full" onClick={() => go('don')}>Xem đơn của tôi</button>
+      <button className="btn line full" onClick={home}>Tiếp tục mua sắm</button>
     </div>
   );
-  if (view.name === 'don') return <DonCuaToi back={back} token={token} />;
+  if (view.name === 'don') return <DonCuaToi onBack={home} token={token} />;
 
   const dms = [...new Set(shop.san_pham.map(p => p.danh_muc).filter(Boolean))];
   const key = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
   const ds = shop.san_pham.filter(p => (!dm || p.danh_muc === dm) && (!q || key(p.ten).includes(key(q))));
 
   return (
-    <div className="page">
-      <header className="top">
-        <div>
-          <h1>{shop.ten_shop || 'Cửa hàng'}</h1>
-          {shop.gioi_thieu && <p className="muted">{shop.gioi_thieu}</p>}
+    <div className="home">
+      <header className="hd">
+        <div className="hd-row">
+          <div>
+            <div className="hd-hi">Xin chào 👋</div>
+            <div className="hd-sub">{shop.gioi_thieu || 'Sản phẩm chính hãng, giao tận nơi'}</div>
+          </div>
+          <button className="hd-btn" onClick={() => go('don')}><span>🧾</span>Đơn của tôi</button>
         </div>
-        <button className="chip" onClick={() => go('don')}>Đơn của tôi</button>
+        <div className="search-box">
+          <span>🔍</span>
+          <input placeholder="Tìm sản phẩm…" value={q} onChange={e => setQ(e.target.value)} />
+          {q && <button onClick={() => setQ('')}>✕</button>}
+        </div>
       </header>
 
-      {shop.oa_id && user && !user.followedOA && (
-        <div className="follow" onClick={quanTam}>🎁 Quan tâm OA để nhận ưu đãi mới nhất <b>›</b></div>
-      )}
-
-      {shop.khuyen_mai.length > 0 && (
-        <div className="banners">
-          {shop.khuyen_mai.map(k => (
-            <div key={k.id} className="banner" onClick={() => {
-              const sp = shop.san_pham.find(p => p.id === k.product_id);
-              if (sp) go('sp', { sp });
-            }}>
-              {k.anh ? <img src={k.anh} alt="" /> : null}
-              <div className="banner-txt"><b>{k.tieu_de}</b>{k.noi_dung && <span>{k.noi_dung}</span>}</div>
-            </div>
-          ))}
+      <div className="body">
+        <div className="perks">
+          <div><b>🚚</b>Giao hàng tận nơi</div>
+          <div><b>💵</b>Nhận hàng mới trả tiền</div>
+          <div><b>📞</b>Gọi xác nhận trước khi gửi</div>
         </div>
-      )}
 
-      <input className="search" placeholder="Tìm sản phẩm…" value={q} onChange={e => setQ(e.target.value)} />
-      {dms.length > 1 && (
-        <div className="chips">
-          <button className={'chip' + (!dm ? ' on' : '')} onClick={() => setDm('')}>Tất cả</button>
-          {dms.map(d => <button key={d} className={'chip' + (dm === d ? ' on' : '')} onClick={() => setDm(d)}>{d}</button>)}
-        </div>
-      )}
+        {shop.oa_id && user && !user.followedOA && (
+          <div className="follow" onClick={quanTam}><span>🎁</span><div><b>Quan tâm OA</b><br />Nhận ưu đãi và mã giảm giá mới nhất</div><i>›</i></div>
+        )}
 
-      <div className="grid">
-        {ds.map(p => (
-          <div key={p.id} className="card" onClick={() => go('sp', { sp: p })}>
-            <div className="img">{p.anh ? <img src={p.anh} alt="" loading="lazy" /> : <span>📦</span>}{p.nhan && <i className="tag">{p.nhan}</i>}</div>
-            <div className="name">{p.ten}</div>
-            <div><b className="price">{Z.money(p.gia)}</b>{p.gia < p.gia_goc && <s className="old">{Z.money(p.gia_goc)}</s>}</div>
+        {shop.khuyen_mai.length > 0 && (
+          <div className="banners">
+            {shop.khuyen_mai.map(k => (
+              <div key={k.id} className="banner" onClick={() => {
+                const sp = shop.san_pham.find(p => p.id === k.product_id);
+                if (sp) go('sp', { sp });
+              }}>
+                {k.anh ? <img src={k.anh} alt="" /> : null}
+                <div className="banner-txt"><b>{k.tieu_de}</b>{k.noi_dung && <span>{k.noi_dung}</span>}</div>
+              </div>
+            ))}
           </div>
-        ))}
-        {!ds.length && <p className="muted">Không có sản phẩm</p>}
-      </div>
+        )}
 
-      {shop.hotline && <div className="foot"><button className="btn ghost" onClick={() => Z.goiDien(shop.hotline)}>📞 Gọi {shop.hotline}</button></div>}
+        {dms.length > 1 && (
+          <div className="chips">
+            <button className={'chip' + (!dm ? ' on' : '')} onClick={() => setDm('')}>Tất cả</button>
+            {dms.map(d => <button key={d} className={'chip' + (dm === d ? ' on' : '')} onClick={() => setDm(d)}>{d}</button>)}
+          </div>
+        )}
+
+        <div className="sec"><h3>{q ? 'Kết quả tìm kiếm' : 'Sản phẩm nổi bật'}</h3><span>{ds.length} sản phẩm</span></div>
+        <div className="grid">
+          {ds.map(p => {
+            const pc = giam(p);
+            return (
+              <div key={p.id} className="card" onClick={() => go('sp', { sp: p })}>
+                <div className="img">
+                  {p.anh ? <img src={p.anh} alt="" loading="lazy" /> : <span>📦</span>}
+                  {p.nhan ? <i className="tag">{p.nhan}</i> : pc > 0 && <i className="tag">-{pc}%</i>}
+                </div>
+                <div className="info">
+                  <div className="name">{p.ten}</div>
+                  <div className="price-row">
+                    <b className="price">{p.gia > 0 ? Z.money(p.gia) : 'Liên hệ'}</b>
+                    {pc > 0 && <s className="old">{Z.money(p.gia_goc)}</s>}
+                  </div>
+                  <div className="buy">Mua ngay</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {!ds.length && <p className="muted empty">Không tìm thấy sản phẩm</p>}
+
+        {shop.hotline && (
+          <div className="hotline" onClick={() => Z.goiDien(shop.hotline)}>
+            <span>📞</span><div>Cần tư vấn? Gọi ngay<br /><b>{shop.hotline}</b></div><i>›</i>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-function ChiTiet({ sp, back, onDat, shop }) {
+// Ảnh trượt ngang (scroll-snap) + chấm + số thứ tự + dải ảnh nhỏ.
+function AnhTruot({ ds }) {
+  const ref = useRef(null);
+  const [i, setI] = useState(0);
+  const toi = n => { const el = ref.current; if (el) el.scrollTo({ left: n * el.clientWidth, behavior: 'smooth' }); };
+  if (!ds.length) return <div className="gal empty-img">📦</div>;
   return (
-    <div className="page pb">
-      {back}
-      <div className="hero">{sp.anh ? <img src={sp.anh} alt="" /> : <span>📦</span>}</div>
-      <h2>{sp.ten}</h2>
-      <div className="row"><b className="price big">{Z.money(sp.gia)}</b>{sp.gia < sp.gia_goc && <s className="old">{Z.money(sp.gia_goc)}</s>}{sp.nhan && <i className="tag inline">{sp.nhan}</i>}</div>
-      {sp.mo_ta && <div className="desc">{sp.mo_ta}</div>}
+    <>
+      <div className="gal">
+        <div className="gal-track" ref={ref} onScroll={e => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}>
+          {ds.map((u, n) => <img key={n} src={u} alt="" loading={n ? 'lazy' : 'eager'} />)}
+        </div>
+        {ds.length > 1 && <div className="gal-count">{i + 1}/{ds.length}</div>}
+        {ds.length > 1 && <div className="gal-dots">{ds.map((_, n) => <i key={n} className={n === i ? 'on' : ''} />)}</div>}
+      </div>
+      {ds.length > 1 && (
+        <div className="thumbs">
+          {ds.map((u, n) => <img key={n} src={u} alt="" className={n === i ? 'on' : ''} onClick={() => toi(n)} />)}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Mô tả: dòng "• …" / "- …" / "1. …" thành danh sách; dòng ngắn không dấu câu đứng trước danh sách thành tiêu đề nhỏ.
+function MoTa({ text }) {
+  const blocks = [];
+  let list = null;
+  const lines = String(text || '').split('\n').map(s => s.trim());
+  lines.forEach((l, n) => {
+    const m = l.match(/^([•\-–*]|\d+[.)])\s*(.*)$/);
+    if (m) {
+      const kieu = m[1] === '•' || m[1] === '*' ? 'tick' : /\d/.test(m[1]) ? 'so' : 'dot';
+      if (!list || list.kieu !== kieu) blocks.push(list = { list: [], kieu });
+      list.list.push(m[2]); return;
+    }
+    list = null;
+    if (!l) return;
+    const next = lines.slice(n + 1).find(Boolean) || '';
+    const tieuDe = l.length <= 40 && !/[.,:;!?]$/.test(l) && /^(?:[•\-–*]|\d+[.)])/.test(next);
+    blocks.push(tieuDe ? { h: l } : { p: l });
+  });
+  return (
+    <div className="mota">
+      {blocks.map((b, n) => b.h ? <h4 key={n}>{b.h}</h4>
+        : b.p ? <p key={n}>{b.p}</p>
+        : b.kieu === 'so' ? <ol key={n}>{b.list.map((x, k) => <li key={k}>{x}</li>)}</ol>
+        : <ul key={n} className={b.kieu}>{b.list.map((x, k) => <li key={k}>{x}</li>)}</ul>)}
+    </div>
+  );
+}
+
+function ChiTiet({ sp, onBack, onDat, shop }) {
+  const pc = giam(sp);
+  return (
+    <div className="detail">
+      <button className="fab-back" onClick={onBack}>‹</button>
+      <AnhTruot ds={anhCua(sp)} />
+      <div className="box price-box">
+        <div className="row">
+          <b className="price big">{sp.gia > 0 ? Z.money(sp.gia) : 'Liên hệ'}</b>
+          {pc > 0 && <><s className="old">{Z.money(sp.gia_goc)}</s><i className="tag inline">-{pc}%</i></>}
+          {sp.nhan && <i className="tag inline soft">{sp.nhan}</i>}
+        </div>
+        <h1 className="sp-name">{sp.ten}</h1>
+      </div>
+      <div className="box perks-list">
+        <div><span>💵</span>Thanh toán khi nhận hàng (COD)</div>
+        <div><span>📞</span>Shop gọi điện xác nhận trước khi gửi hàng</div>
+        <div><span>🚚</span>Giao hàng tận nơi, phí ship báo khi xác nhận</div>
+      </div>
+      {sp.mo_ta && (
+        <div className="box">
+          <h3 className="box-title">Mô tả sản phẩm</h3>
+          <MoTa text={sp.mo_ta} />
+        </div>
+      )}
       <div className="bar">
-        {shop.oa_id && <button className="btn ghost" onClick={() => Z.chatOA(shop.oa_id, `Tôi muốn hỏi về sản phẩm: ${sp.ten}`)}>💬 Nhắn shop</button>}
-        <button className="btn" onClick={onDat}>Đặt hàng</button>
+        {shop.oa_id && (
+          <button className="bar-ic" onClick={() => Z.chatOA(shop.oa_id, `Tôi muốn hỏi về sản phẩm: ${sp.ten}`)}><span>💬</span>Nhắn shop</button>
+        )}
+        {shop.hotline && <button className="bar-ic" onClick={() => Z.goiDien(shop.hotline)}><span>📞</span>Gọi</button>}
+        <button className="btn grow" onClick={onDat}>Đặt hàng ngay</button>
       </div>
     </div>
   );
 }
 
-function DatHang({ sp, back, token, nguon, onXong }) {
+function DatHang({ sp, onBack, token, nguon, onXong }) {
   const cu = (() => { try { return JSON.parse(localStorage.getItem(KHACH_KEY) || '{}'); } catch { return {}; } })();
   const [f, setF] = useState({ ten: cu.ten || '', sdt: cu.sdt || '', dia_chi: cu.dia_chi || '', so_luong: 1, ghi_chu: '' });
   const [dang, setDang] = useState(false);
@@ -168,28 +274,50 @@ function DatHang({ sp, back, token, nguon, onXong }) {
 
   const sl = Math.max(1, Number(f.so_luong) || 1);
   return (
-    <div className="page pb">
-      {back}
-      <div className="mini">{sp.anh && <img src={sp.anh} alt="" />}<div><b>{sp.ten}</b><div className="price">{Z.money(sp.gia)}</div></div></div>
-      <button className="btn ghost full" onClick={layZalo}>Dùng tên + số điện thoại Zalo</button>
-      <p className="muted small">Thông tin chỉ dùng để giao hàng và liên hệ xác nhận đơn.</p>
-      <label>Họ tên<input value={f.ten} onChange={set('ten')} autoComplete="name" /></label>
-      <label>Số điện thoại<input value={f.sdt} onChange={set('sdt')} inputMode="tel" autoComplete="tel" /></label>
-      <label>Địa chỉ nhận hàng (số nhà, đường, phường/xã, quận/huyện, tỉnh)<textarea rows={3} value={f.dia_chi} onChange={set('dia_chi')} /></label>
-      <label>Số lượng
-        <div className="qty"><button onClick={() => setF({ ...f, so_luong: Math.max(1, sl - 1) })}>−</button><span>{sl}</span><button onClick={() => setF({ ...f, so_luong: Math.min(99, sl + 1) })}>+</button></div>
-      </label>
-      <label>Ghi chú<input value={f.ghi_chu} onChange={set('ghi_chu')} /></label>
+    <div className="page pb form">
+      <button className="back" onClick={onBack}>‹ Quay lại</button>
+      <h2 className="title">Thông tin đặt hàng</h2>
+
+      <div className="box mini">
+        {sp.anh ? <img src={sp.anh} alt="" /> : <div className="mini-ph">📦</div>}
+        <div className="mini-info">
+          <div className="name2">{sp.ten}</div>
+          <b className="price">{Z.money(sp.gia)}</b>
+          <div className="qty">
+            <button onClick={() => setF({ ...f, so_luong: Math.max(1, sl - 1) })}>−</button>
+            <span>{sl}</span>
+            <button onClick={() => setF({ ...f, so_luong: Math.min(99, sl + 1) })}>+</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="box">
+        <div className="box-head"><h3 className="box-title">Người nhận</h3><button className="link" onClick={layZalo}>Dùng thông tin Zalo</button></div>
+        <label>Họ tên<input value={f.ten} onChange={set('ten')} autoComplete="name" placeholder="Nguyễn Văn A" /></label>
+        <label>Số điện thoại<input value={f.sdt} onChange={set('sdt')} inputMode="tel" autoComplete="tel" placeholder="09xx xxx xxx" /></label>
+        <label>Địa chỉ nhận hàng<textarea rows={3} value={f.dia_chi} onChange={set('dia_chi')} placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành" /></label>
+        <label>Ghi chú<input value={f.ghi_chu} onChange={set('ghi_chu')} placeholder="Ví dụ: giao giờ hành chính" /></label>
+        <p className="muted small note">🔒 Thông tin chỉ dùng để giao hàng và gọi xác nhận đơn.</p>
+      </div>
+
+      <div className="box sum-box">
+        <div className="row between"><span>Tạm tính ({sl} sản phẩm)</span><b>{Z.money(sp.gia * sl)}</b></div>
+        <div className="row between muted small"><span>Phí vận chuyển</span><span>Báo khi xác nhận</span></div>
+        <div className="row between muted small"><span>Thanh toán</span><span>Khi nhận hàng (COD)</span></div>
+      </div>
+
       {msg && <p className="err">{msg}</p>}
       <div className="bar">
-        <div className="sum">Tạm tính<b>{Z.money(sp.gia * sl)}</b><span className="muted small">Phí ship báo khi xác nhận</span></div>
-        <button className="btn" disabled={dang} onClick={gui}>{dang ? 'Đang gửi…' : 'Đặt hàng'}</button>
+        <div className="sum">Tổng tạm tính<b>{Z.money(sp.gia * sl)}</b></div>
+        <button className="btn grow" disabled={dang} onClick={gui}>{dang ? 'Đang gửi…' : 'Đặt hàng'}</button>
       </div>
     </div>
   );
 }
 
-function DonCuaToi({ back, token }) {
+const MAU_TT = { 'Chờ xác nhận': 'cho', 'Đã xác nhận': 'xn', 'Đang giao': 'giao', 'Đã giao': 'xong', 'Đã huỷ': 'huy' };
+
+function DonCuaToi({ onBack, token }) {
   const [ds, setDs] = useState(null);
   const [msg, setMsg] = useState('');
   useEffect(() => {
@@ -198,19 +326,19 @@ function DonCuaToi({ back, token }) {
   }, [token]);
   return (
     <div className="page">
-      {back}
-      <h2>Đơn của tôi</h2>
+      <button className="back" onClick={onBack}>‹ Quay lại</button>
+      <h2 className="title">Đơn của tôi</h2>
       {!ds ? <div className="spin" /> : ds.map(o => (
-        <div key={o.id} className="order">
-          <div className="row between"><b>#{o.id}</b><span className="st">{o.trang_thai}</span></div>
-          <div>{o.san_pham} × {o.so_luong}</div>
+        <div key={o.id} className="box order">
+          <div className="row between"><b>Đơn #{o.id}</b><span className={'st ' + (MAU_TT[o.trang_thai] || '')}>{o.trang_thai}</span></div>
+          <div className="order-sp">{o.san_pham} <span className="muted">× {o.so_luong}</span></div>
           <div className="row between muted small">
-            <span>{new Date(String(o.ngay).replace(' ', 'T') + 'Z').toLocaleString('vi-VN')}</span><b>{Z.money(o.tong)}</b>
+            <span>{new Date(String(o.ngay).replace(' ', 'T') + 'Z').toLocaleString('vi-VN')}</span><b className="price">{Z.money(o.tong)}</b>
           </div>
-          {o.ma_van_don && <div className="small">Mã vận đơn {o.dvvc}: {o.ma_van_don}</div>}
+          {o.ma_van_don && <div className="small vd">🚚 {o.dvvc}: {o.ma_van_don}</div>}
         </div>
       ))}
-      {ds && !ds.length && <p className="muted">{msg || 'Chưa có đơn nào.'}</p>}
+      {ds && !ds.length && <div className="empty"><div>🧾</div><p className="muted">{msg || 'Bạn chưa có đơn nào.'}</p></div>}
     </div>
   );
 }
