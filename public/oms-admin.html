@@ -556,7 +556,7 @@
     <button type="button" data-whchip="tt:Đã đăng" onclick="whFilterByTT('Đã đăng')" class="wh-chip" style="--c:#0284c7" title="Đã đăng vận đơn, hãng chưa đến lấy hàng"><span class="wh-badge" id="whStatDaDang">0</span><span class="wh-l">Đã đăng</span></button>
     <button type="button" data-whchip="tt:Đang ship" onclick="whFilterByTT('Đang ship')" class="wh-chip" style="--c:#65a30d"><span class="wh-badge" id="whStatShipping">0</span><span class="wh-l">Đang ship</span></button>
     <button type="button" data-whchip="quahan" onclick="whFilterSpecial('quahan')" class="wh-chip" style="--c:#dc2626" title="Đơn đã chốt quá số giờ này chưa đăng vận đơn"><span class="wh-badge" id="whStatQuaHan">0</span><span class="wh-l">⚠ Quá hạn <span id="whHanGio">24</span>h</span></button>
-    <button type="button" data-whchip="vtpduyet" onclick="whFilterSpecial('vtpduyet')" class="wh-chip" style="--c:#d97706" title="ViettelPost báo 505 Yêu cầu chuyển hoàn (khách từ chối…): Duyệt hoàn hoặc Phát tiếp ngay trên OMS thay vì chờ bưu tá gọi"><span class="wh-badge" id="whStatVtpDuyet">0</span><span class="wh-l">VTP chờ duyệt</span></button>
+    <button type="button" data-whchip="vtpduyet" onclick="whFilterSpecial('vtpduyet')" class="wh-chip" style="--c:#d97706" title="ViettelPost báo 505 Yêu cầu chuyển hoàn (khách từ chối…) hoặc bưu tá yêu cầu giao 1 phần: Duyệt hoàn / Phát tiếp / Giao 1 phần ngay trên OMS thay vì chờ bưu tá gọi"><span class="wh-badge" id="whStatVtpDuyet">0</span><span class="wh-l">VTP chờ duyệt</span></button>
     <button type="button" data-whchip="doisoat" onclick="whFilterSpecial('doisoat')" class="wh-chip" style="--c:#059669" title="Đã giao chưa đối soát COD"><span class="wh-badge" id="whStatDoiSoat">0</span><span class="wh-l">Chưa đối soát</span><span class="wh-s" id="whCodChua">0đ</span></button>
     <button type="button" data-whchip="hoan" onclick="whFilterSpecial('hoan')" class="wh-chip" style="--c:#9333ea" title="Đơn hoàn chưa nhận hàng về kho"><span class="wh-badge" id="whStatHoan">0</span><span class="wh-l">Hoàn chưa nhận</span></button>
     <button type="button" data-whchip="chuahd" onclick="whFilterSpecial('chuahd')" class="wh-chip" style="--c:#0369a1" title="Đã giao chưa có hoá đơn"><span class="wh-badge" id="whStatChuaHd">0</span><span class="wh-l">Chưa có HĐ <span id="whHdLoi" class="text-red-600"></span></span></button>
@@ -3078,6 +3078,7 @@ function renderWhOrders(page) {
         ${o.trang_thai_vc?`<div class="text-xs text-gray-500 mt-0.5">📋 ${esc(o.trang_thai_vc)}</div>`:''}
         ${whChoDuyet(o)?'<div class="text-xs font-semibold text-orange-700 bg-orange-50 rounded px-1.5 py-0.5 mt-0.5">↩ Chờ duyệt hoàn / phát tiếp</div>'
           :Number(o.vtp_status)===505&&o.vtp_duyet?`<div class="text-xs text-gray-500 mt-0.5">✔ Đã gửi ${o.vtp_duyet==='hoan'?'duyệt hoàn':'phát tiếp'}</div>`:''}
+        ${o.vtp_gmp?`<div class="text-xs ${o.vtp_gmp==='cho'?'font-semibold text-orange-700 bg-orange-50 rounded px-1.5 py-0.5':'text-gray-500'} mt-0.5">${GMP_TEN[o.vtp_gmp]||''}${Number(o.vtp_gmp_cod)?' · thu '+Number(o.vtp_gmp_cod).toLocaleString('vi-VN')+'đ':''}</div>`:''}
         ${o.nguoi_giao?`<div class="text-xs text-gray-500">🛵 ${esc(o.nguoi_giao)}</div>`:''}
         <div class="text-[10px] text-gray-400">MĐH: <code class="font-mono">${esc(o.ma_don_hang||'')}</code></div>`
       : `${planLine(o) || (o.trang_thai==='Đã chốt' ? '<div class="text-xs text-amber-700 bg-amber-50 rounded-lg px-2 py-1 mb-2">⚠ Chưa chọn đơn vị giao — bấm ✏️ Sửa</div>' : '')}
@@ -3087,6 +3088,7 @@ function renderWhOrders(page) {
         ${Number(o.vtp_status)===505 && o.don_vi_vc==='VTP' && o.trang_thai==='Đang ship'?`
           <button onclick="whVtpDuyet([${o.id}],'hoan')" class="${btn} bg-orange-500 text-white hover:bg-orange-600">↩ Duyệt hoàn</button>
           <button onclick="whVtpDuyet([${o.id}],'phat_tiep')" class="${btn} bg-teal-600 text-white hover:bg-teal-700">🔁 Phát tiếp</button>`:''}
+        ${o.don_vi_vc==='VTP' && o.trang_thai==='Đang ship'?`<button onclick="whGmp(${o.id})" class="${btn} ${o.vtp_gmp==='cho'?'bg-orange-500 text-white':'bg-cyan-100 text-cyan-800 hover:bg-cyan-200'}">📦 Giao 1 phần</button>`:''}
         ${['GHTK','VTP'].includes(o.don_vi_vc) && o.trang_thai==='Đang ship'?`<button onclick="whHuyDang([${o.id}])" class="${btn} bg-red-100 text-red-700 hover:bg-red-200">❌ Huỷ đăng</button>`:''}
         ${isTC(o) && o.trang_thai==='Đang ship'?`
           <button onclick="whKetQuaTC(${o.id},'giao')" class="${btn} bg-green-600 text-white">✅ Đã giao</button>
@@ -3118,7 +3120,61 @@ function renderWhOrders(page) {
 }
 
 // ViettelPost 505 "Yêu cầu chuyển hoàn" chưa gửi lệnh duyệt
-function whChoDuyet(o){ return o.don_vi_vc==='VTP' && o.trang_thai==='Đang ship' && Number(o.vtp_status)===505 && !o.vtp_duyet; }
+function whChoDuyet(o){ return o.don_vi_vc==='VTP' && o.trang_thai==='Đang ship' && ((Number(o.vtp_status)===505 && !o.vtp_duyet) || o.vtp_gmp==='cho'); }
+const GMP_TEN={cho:'📦 Bưu tá yêu cầu giao 1 phần — chờ shop trả lời',tao:'📦 Đã gửi yêu cầu giao 1 phần',dong_y:'📦 Đã đồng ý giao 1 phần',tu_choi:'📦 Đã từ chối giao 1 phần'};
+// Giao hàng 1 phần ViettelPost: khách trả một phần tiền (VD 30k phí ship), hàng hoàn về. Xem / tạo / sửa yêu cầu, hoặc đồng ý / từ chối yêu cầu của bưu tá
+async function whGmp(id){
+  const o=whOrders.find(x=>x.id===id)||{};
+  let d;
+  try{ const r=await fetch(API+'/kho/vtp-gmp/'+id); d=await r.json(); if(!r.ok) throw new Error(d.error||r.status); }
+  catch(e){ return alert('Lỗi: '+e.message); }
+  const g=d.gmp, money=v=>Number(v||0).toLocaleString('vi-VN');
+  const st=g?Number(g.status):null;
+  const anh=u=>u?`<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" class="w-20 h-20 object-cover rounded border"></a>`:'';
+  const cur=g?`<div class="bg-gray-50 rounded-lg p-3 text-sm space-y-1">
+      <div class="font-semibold">Yêu cầu hiện có trên ViettelPost${st===0?' <span class="text-orange-600">(chờ shop trả lời)</span>':st===1?' <span class="text-green-700">(đã đồng ý)</span>':st===-1?' <span class="text-red-600">(đã từ chối)</span>':st!=null&&!isNaN(st)?` (trạng thái ${st})`:''}</div>
+      <div>Tiền thu khách: <b>${money(g.cod)}đ</b> · Khối lượng hoàn: ${esc(String(g.weight??''))}g</div>
+      <div>Hàng giao cho khách: ${esc(g.content||'')}</div><div>Hàng hoàn về: ${esc(g.detail||'')}</div>
+      <div class="flex gap-2">${anh(g.imageDelivery)}${anh(g.imageReturn)}</div></div>`
+    : `<div class="text-sm text-gray-500">${d.loi?'ViettelPost: '+esc(d.loi):'Chưa có yêu cầu giao 1 phần trên ViettelPost.'}</div>`;
+  const box=document.createElement('div');
+  box.className='fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-3';
+  box.innerHTML=`<div class="bg-white rounded-xl shadow-xl w-full max-w-md p-4 space-y-3 max-h-[92vh] overflow-y-auto">
+    <div class="flex justify-between items-start"><div><div class="font-bold">📦 Giao hàng 1 phần — #${d.id}</div>
+      <div class="text-xs text-gray-500">${esc(d.ma_van_don)} · ${esc(d.san_pham||'')} × ${d.so_luong||1} · thu hộ ${money(d.cod_don)}đ</div>
+      <div class="text-xs text-gray-500">${esc(d.trang_thai_vc||'')}</div></div>
+      <button data-x class="text-gray-400 text-xl leading-none">×</button></div>
+    ${cur}
+    ${st===0?`<div class="flex gap-2"><button data-hd="dong_y" class="flex-1 bg-green-600 text-white rounded-lg py-2 font-medium">✅ Đồng ý giao 1 phần</button>
+      <button data-hd="tu_choi" class="flex-1 bg-red-100 text-red-700 rounded-lg py-2 font-medium">✖ Từ chối</button></div>`:''}
+    ${d.trang_thai==='Đang ship'?`<details ${g?'':'open'} class="border rounded-lg p-3"><summary class="text-sm font-semibold cursor-pointer">${g?'Sửa yêu cầu (gửi lại ViettelPost)':'Tạo yêu cầu giao 1 phần'}</summary>
+      <div class="space-y-2 mt-2 text-sm">
+        <label class="block">Tiền thu của khách (đ)<input data-f="cod" inputmode="numeric" class="w-full border rounded px-2 py-1.5" value="${g?money(g.cod):''}" placeholder="VD 30.000"></label>
+        <label class="block">Hàng giao cho khách<input data-f="hang_giao" class="w-full border rounded px-2 py-1.5" value="${esc(g?.content||'')}" placeholder="VD: không giao sản phẩm, khách trả phí ship"></label>
+        <label class="block">Hàng hoàn về shop<input data-f="hang_hoan" class="w-full border rounded px-2 py-1.5" value="${esc(g?.detail||((d.san_pham||'')+' × '+(d.so_luong||1)))}"></label>
+        ${g?`<label class="block">Khối lượng hàng hoàn (g)<input data-f="trong_luong" inputmode="numeric" class="w-full border rounded px-2 py-1.5" value="${esc(String(g.weight??''))}"></label>`:''}
+        <button data-hd="${g?'sua':'tao'}" class="w-full bg-teal-600 text-white rounded-lg py-2 font-medium">${g?'💾 Gửi sửa yêu cầu':'📦 Gửi yêu cầu giao 1 phần'}</button>
+        <div class="text-xs text-gray-500">Gửi thẳng lên ViettelPost (như "Phát tiếp 1 phần" trên web ViettelPost). Tài khoản VTP bật xác thực OTP thì phải làm trên web / app ViettelPost.</div>
+      </div></details>`:''}
+    <div data-msg class="text-sm"></div></div>`;
+  document.body.appendChild(box);
+  const close=()=>box.remove();
+  box.querySelector('[data-x]').onclick=close;
+  box.addEventListener('click',e=>{ if(e.target===box) close(); });
+  box.querySelectorAll('[data-hd]').forEach(b=>b.onclick=async()=>{
+    const hd=b.dataset.hd, f=k=>box.querySelector(`[data-f="${k}"]`)?.value||'';
+    const body={id,hanh_dong:hd};
+    if(hd==='tao'||hd==='sua'){ Object.assign(body,{cod:f('cod').replace(/\D/g,''),hang_giao:f('hang_giao'),hang_hoan:f('hang_hoan'),trong_luong:f('trong_luong')});
+      if(!confirm(`Gửi yêu cầu giao 1 phần lên ViettelPost: thu khách ${money(body.cod)}đ, phần hàng còn lại hoàn về shop?`)) return; }
+    else { if(hd==='dong_y') body.cod=g?.cod; if(!confirm(hd==='dong_y'?`Đồng ý giao 1 phần (thu ${money(g?.cod)}đ, hàng còn lại hoàn về)?`:'Từ chối yêu cầu giao 1 phần của bưu tá?')) return; }
+    const msg=box.querySelector('[data-msg]'); msg.textContent='⏳ Đang gửi ViettelPost...'; msg.className='text-sm text-gray-500';
+    box.querySelectorAll('[data-hd]').forEach(x=>x.disabled=true);
+    try{ const r=await fetch(API+'/kho/vtp-gmp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const j=await r.json(); if(!r.ok) throw new Error(j.error||r.status);
+      alert('✅ ViettelPost đã nhận'+(j.message?': '+j.message:'')); close(); loadWhView(); }
+    catch(e){ msg.textContent='❌ '+e.message; msg.className='text-sm text-red-600'; box.querySelectorAll('[data-hd]').forEach(x=>x.disabled=false); }
+  });
+}
 // Duyệt hoàn / Phát tiếp đơn ViettelPost 505 (UpdateOrder TYPE 2 / 3), thay cho duyệt trên app ViettelPost
 async function whVtpDuyet(ids, hd){
   const ok = ids.filter(id=>{const o=whOrders.find(x=>x.id===id); return o && o.don_vi_vc==='VTP' && o.trang_thai==='Đang ship' && Number(o.vtp_status)===505;});
