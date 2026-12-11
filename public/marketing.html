@@ -277,7 +277,25 @@ $('rows').addEventListener('click', function(e){
   const since=$('from').value, until=$('to').value;
   const url='/api/marketing/channel-breakdown?since='+since+'&until='+until+'&name='+encodeURIComponent(name);
   let tries=0;
-  const render=d=>{
+  // Đơn OMS (chi nhánh được tick) của NV này: chi tiết nguồn Sandbox không có, nên lấy riêng rồi nối vào cuối.
+  const omsP=fetch('/api/marketing/oms-nguon?since='+since+'&until='+until+'&name='+encodeURIComponent(name))
+    .then(r=>r.ok?r.json():null).catch(()=>null);
+  const addOms=()=>omsP.then(o=>{
+    if(!o||!o.ok||!o.rows||!o.rows.length||!cellTd.isConnected) return;
+    const byCn={};
+    o.rows.forEach(x=>{ (byCn[x.cn]=byCn[x.cn]||[]).push(x); });
+    let h='<div style="padding:6px 2px;border-top:1px solid rgba(255,255,255,.06);margin-top:4px">';
+    Object.keys(byCn).forEach(cn=>{
+      const arr=byCn[cn], tong=arr.reduce((a,x)=>a+x.contact,0), chot=arr.reduce((a,x)=>a+x.chot,0);
+      h+='<div style="margin:4px 0 2px;font-weight:600">OMS '+esc(cn)+': '+vnd(tong)+' đơn <span class="muted" style="font-weight:400">(chốt '+vnd(chot)+')</span></div>'
+        + arr.map(x=>'<div style="margin:1px 0"><span style="color:#A8DADC">'+esc(x.nguon||'(không ghi nguồn)')+'</span>: <b>'+vnd(x.contact)+'</b> đơn'
+            +(x.chot?' <span class="muted">(chốt '+vnd(x.chot)+')</span>':'')+'</div>').join('');
+    });
+    h+='<div class="muted" style="font-size:11px;margin-top:3px">Đơn về OMS của chi nhánh được tick (theo ngày đơn về), đã cộng vào số contact của dòng này.</div></div>';
+    cellTd.insertAdjacentHTML('beforeend',h);
+  });
+  const render=d=>{ render0(d); addOms(); };
+  const render0=d=>{
     // Nhân viên: hiển thị danh sách NGUỒN có đơn
     if(d.theoNguoi){
       if(!d.nguon||!d.nguon.length){ cellTd.innerHTML='<div style="padding:6px 2px" class="muted">Không có nguồn có đơn trong khoảng ngày này.</div>'; return; }
@@ -319,7 +337,8 @@ $('rows').addEventListener('click', function(e){
           setTimeout(poll, 5000); return;
         }
         cellTd.innerHTML='<span class="err">'+(d.loading?'Quá lâu — Sandbox đang giới hạn, bấm lại sau ít phút.':'Lỗi: '+esc(d.message||''))+'</span>';
-      }).catch(()=>{ cellTd.innerHTML='<span class="err">Không tải được chi tiết.</span>'; });
+        addOms();
+      }).catch(()=>{ cellTd.innerHTML='<span class="err">Không tải được chi tiết.</span>'; addOms(); });
   };
   poll();
 });

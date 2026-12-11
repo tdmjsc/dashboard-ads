@@ -2342,6 +2342,31 @@ async function fetchSandboxOrders(since, until, opts = {}) {
 
 const _isAdminOrder = o => { const k = _normNV(o.marketingDisplayName || o.marketingUserName || ''); return k === '' || k === 'admin' || k === '(trống)'; };
 
+// Đơn OMS (chi nhánh được tick ở trang Marketing) của 1 NV, theo chi nhánh + nguồn dữ liệu — hiện kèm chi tiết
+// khi bấm tên NV (chi tiết nguồn Sandbox không có đơn OMS). Ghép tên như /api/marketing/report (tên + bí danh, trống = Admin).
+app.get('/api/marketing/oms-nguon', async (req, res) => {
+  try {
+    const me = req.session.user || {};
+    const today = new Date().toISOString().slice(0, 10);
+    const since = req.query.since || today, until = req.query.until || since;
+    const canon = {};
+    for (const e of refreshEmployees()) [e.full, ...(e.aliases || [])].forEach(n => { if (n) canon[_normNV(n)] = e.full; });
+    const keyOf = n => { const k = _normNV(n); return _normNV(canon[k] || k || 'admin'); };
+    const target = keyOf(req.query.name || '');
+    if (me.role !== 'admin') {
+      const allow = new Set((me.employees || []).map(n => keyOf(n)));
+      if (!allow.has(target)) return res.status(403).json({ ok: false, message: 'Bạn không có quyền xem mục này' });
+    }
+    const d = (typeof global.__omsMktNguon === 'function') ? await global.__omsMktNguon(since, until) : null;
+    if (!d) return res.json({ ok: true, rows: [] });
+    const cnTen = Object.fromEntries((d.branches || []).map(b => [b.id, b.ten]));
+    const rows = d.rows.filter(r => keyOf(r.ten) === target)
+      .map(r => ({ cn: cnTen[r.cn] || ('CN ' + r.cn), nguon: r.nguon, contact: r.contact, chot: r.chot }))
+      .sort((a, b) => a.cn.localeCompare(b.cn) || b.contact - a.contact);
+    res.json({ ok: true, rows });
+  } catch (e) { res.json({ ok: false, message: e.message }); }
+});
+
 app.get('/api/marketing/channel-breakdown', async (req, res) => {
   const me = req.session.user || {};
   const isAdmin = me.role === 'admin';

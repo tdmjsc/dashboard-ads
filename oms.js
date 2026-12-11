@@ -830,6 +830,20 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       chot: +r.chot || 0, soSP: +r.soSP || 0, doanhThu: +r.doanhThu || 0 })) };
   };
 
+  // Cho trang Marketing (bấm tên NV): đơn OMS của chi nhánh được tick, gom theo NV + chi nhánh + nguồn dữ liệu.
+  global.__omsMktNguon = async (since, until) => {
+    const brs = await global.__omsMktBranches();
+    if (!brs) return null;
+    const cns = brs.filter(b => b.cong).map(b => b.id);
+    if (!cns.length) return { branches: brs, rows: [] };
+    const rows = await db(`SELECT nv_marketing AS ten, chi_nhanh_id AS cn, nguon_du_lieu AS nguon, COUNT(*) AS contact,
+      SUM(CASE WHEN trang_thai IN ('Đã chốt','Đang ship','Ship thành công') THEN 1 ELSE 0 END) AS chot
+      FROM oms_orders WHERE ngay_ve >= ? AND ngay_ve < ? AND chi_nhanh_id IN (${cns.map(() => '?').join(',')})
+      GROUP BY nv_marketing, chi_nhanh_id, nguon_du_lieu`, [omsDateBoundary(since), omsDateBoundary(until, true), ...cns]);
+    return { branches: brs, rows: rows.map(r => ({ ten: r.ten || '', cn: +r.cn, nguon: String(r.nguon || '').trim(),
+      contact: +r.contact || 0, chot: +r.chot || 0 })) };
+  };
+
   // Cho Lương MKT / Lương PTSP / Kết quả kinh doanh (server.js omsShipped): đơn Ship thành công của chi nhánh
   // được tick (như trạng thái Đã giao + Đã thanh toán Sandbox dùng cho lương), theo ngày đơn về, gom theo NV + SP.
   global.__omsShippedByNvSp = async (since, until) => {
