@@ -141,11 +141,20 @@ function DatHang({ sp, back, token, nguon, onXong }) {
   async function layZalo() {
     setMsg('');
     const u = await Z.userInfo(true);
-    const pt = await Z.phoneToken();
-    let sdt = '';
-    if (pt && token) sdt = (await Z.ghiKhach({ access_token: token, phone_token: pt, ten: u?.name, avatar: u?.avatar }).catch(() => ({})))?.sdt || '';
+    const p = await Z.phoneTokenR();
+    // Token mở app có thể trống / hết hạn → lấy mới.
+    const tk = token || (await Z.accessTokenR());
+    const at = typeof tk === 'string' ? tk : tk.token;
+    let sdt = '', loi = p.loi || (!at ? (tk.loi || 'không có access token') : '');
+    if (!loi) {
+      try {
+        const r = await Z.ghiKhach({ access_token: at, phone_token: p.token, ten: u?.name, avatar: u?.avatar });
+        sdt = r?.sdt || '';
+        if (!sdt) loi = r?.loi_sdt || 'máy chủ không trả SĐT';
+      } catch (e) { loi = 'máy chủ: ' + e.message; }
+    }
     setF(x => ({ ...x, ten: x.ten || u?.name || '', sdt: sdt || x.sdt }));
-    if (!sdt) setMsg('Chưa lấy được số điện thoại, bạn vui lòng nhập tay.');
+    if (!sdt) setMsg('Chưa lấy được số điện thoại, bạn vui lòng nhập tay. (' + loi + ')');
   }
 
   async function gui() {

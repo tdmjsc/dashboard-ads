@@ -137,6 +137,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
   // Không tin zalo_id do mini app tự gửi (ai cũng gửi được) — "Đơn của tôi" có địa chỉ / SĐT.
   // CHƯA KIỂM CHỨNG với Zalo thật: graph.zalo.me/v2.0/me, header access_token (+ appsecret_proof nếu có secret).
   const meCache = new Map();
+  let meLoi = ''; // phản hồi lỗi gần nhất của /me (trả về cho mini app để chẩn đoán)
   async function zaloMe(token) {
     token = String(token || '').trim();
     if (!token || token.length > 2000) return null;
@@ -146,7 +147,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     const headers = { access_token: token };
     if (sec) headers.appsecret_proof = crypto.createHmac('sha256', sec).update(token).digest('hex');
     const { j } = await zFetch('https://graph.zalo.me/v2.0/me?fields=id,name,picture', { headers });
-    if (!j?.id) { console.warn('[Zalo] /me lỗi:', JSON.stringify(j).slice(0, 300)); return null; }
+    if (!j?.id) { console.warn('[Zalo] /me lỗi:', JSON.stringify(j).slice(0, 300)); meLoi = JSON.stringify(j).slice(0, 200); return null; }
     const me = { id: String(j.id), name: j.name || '', avatar: j.picture?.data?.url || '' };
     meCache.set(token, { me, exp: Date.now() + 10 * 60000 });
     if (meCache.size > 5000) meCache.delete(meCache.keys().next().value);
@@ -157,11 +158,12 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
   // CHƯA KIỂM CHỨNG: GET graph.zalo.me/v2.0/me/info, header access_token (của khách) + code (token SĐT) + secret_key.
   async function zaloPhone(accessToken, code) {
     const { zalo_app_secret: sec } = await cfg();
-    if (!sec || !accessToken || !code) return '';
+    if (!sec) return { loi: 'chưa nhập Zalo App Secret Key ở Cấu hình' };
+    if (!accessToken || !code) return { loi: 'thiếu access token / token SĐT' };
     const { j } = await zFetch('https://graph.zalo.me/v2.0/me/info', { headers: { access_token: accessToken, code, secret_key: sec } });
     const n = j?.data?.number;
     if (!n) console.warn('[Zalo] đổi token SĐT lỗi:', JSON.stringify(j).slice(0, 300));
-    return n ? normPhone(n) : '';
+    return n ? { sdt: normPhone(n) } : { loi: 'Zalo me/info: ' + JSON.stringify(j).slice(0, 200) };
   }
 
   // Access token OA (gửi tin). Hết hạn ~25 giờ; refresh token dùng 1 lần → nhiều tiến trình làm mới cùng lúc sẽ
@@ -240,9 +242,10 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     await ensure();
     const b = req.body || {};
     const me = await zaloMe(b.access_token);
-    if (!me) return res.status(401).json({ error: 'Không xác thực được tài khoản Zalo' });
+    if (!me) return res.status(401).json({ error: 'Không xác thực được tài khoản Zalo' + (meLoi ? ' (Zalo /me: ' + meLoi + ')' : '') });
     const now = utcStr();
-    const sdt = b.phone_token ? await zaloPhone(b.access_token, String(b.phone_token)) : '';
+    const ph = b.phone_token ? await zaloPhone(b.access_token, String(b.phone_token)) : {};
+    const sdt = ph.sdt || '';
     const ten = String(b.ten || me.name || '').slice(0, 120), avatar = String(b.avatar || me.avatar || '').slice(0, 500);
     const idByOA = String(b.id_by_oa || '').slice(0, 64), nguon = String(b.nguon || '').slice(0, 120);
     const quanTam = b.quan_tam === undefined ? null : (b.quan_tam ? 1 : 0);
@@ -254,10 +257,12 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
         so_lan_mo=so_lan_mo+${b.mo_app ? 1 : 0}`,
       [me.id, idByOA, ten, avatar, sdt, quanTam ?? 0, nguon, now, now]);
     const [k] = await db('SELECT sdt FROM oms_zalo_khach WHERE zalo_id=?', [me.id]);
-    res.json({ ok: true, sdt: k?.sdt || '' });
+    res.json({ ok: true, sdt: (b.phone_token ? sdt : k?.sdt) || '', ...(ph.loi ? { loi_sdt: ph.loi } : {}) });
   }));
 
   // Đặt hàng: 1 SP / đơn (như đơn Ladipage). Bấm 2 lần / gửi lại trong 10 phút cùng SĐT + SP → trả đơn cũ.
+  // Đơn Zalo ghi NV marketing = Admin (người dùng chọn 11/12/2026); báo cáo coi 'Admin' và trống như nhau.
+  const NV_ZALO = 'Admin';
   const rate = new Map(); // ip → [thời điểm]; giới hạn 10 đơn / giờ / IP (mỗi tiến trình)
   app.post('/oms/zalo/api/dat-hang', jsonParser, wrap(async (req, res) => {
     if (!getPool()) return res.status(503).json({ error: 'Chưa cấu hình' });
@@ -286,7 +291,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       (ngay_ve, nv_marketing, ten_kh, sdt, dia_chi_full, tinh, quan, phuong, dia_chi, trang_thai, san_pham, so_luong, gia_ban, tong_tien,
        utm_source, utm_campaign, ghi_chu, tin_nhan_goc, nguon_du_lieu, chi_nhanh_id, sdt_norm)
       VALUES (?,?,?,?,?,?,?,?,?,'Đơn mới',?,?,?,?,?,?,?,?,?,?,?)`,
-      [now, '', v.ten, v.sdt, v.dia_chi, addr.tinh, addr.quan, addr.phuong, addr.diaChi, ten, v.so_luong, gia, gia * v.so_luong,
+      [now, NV_ZALO, v.ten, v.sdt, v.dia_chi, addr.tinh, addr.quan, addr.phuong, addr.diaChi, ten, v.so_luong, gia, gia * v.so_luong,
        'zalo_mini_app', nguon, ghiChu, `Zalo Mini App${me ? ' · Zalo: ' + (me.name || me.id) : ''}${nguon ? ' · QR: ' + nguon : ''}`,
        NGUON_ZALO, cn, v.sdt]);
     const id = r.insertId;
@@ -308,7 +313,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
   app.get('/oms/zalo/api/don-cua-toi', wrap(async (req, res) => {
     await ensure();
     const me = await zaloMe(req.get('X-Zalo-Token'));
-    if (!me) return res.status(401).json({ error: 'Không xác thực được tài khoản Zalo' });
+    if (!me) return res.status(401).json({ error: 'Không xác thực được tài khoản Zalo' + (meLoi ? ' (Zalo /me: ' + meLoi + ')' : '') });
     const rows = await db(`SELECT o.id, o.ngay_ve, o.san_pham, o.so_luong, o.tong_tien, o.phi_ship, o.trang_thai, o.ma_van_don, o.don_vi_vc
       FROM oms_zalo_don z JOIN oms_orders o ON o.id=z.order_id WHERE z.zalo_id=? ORDER BY o.id DESC LIMIT 30`, [me.id]);
     // Trạng thái nội bộ (KNM, Không mua…) → chữ cho khách

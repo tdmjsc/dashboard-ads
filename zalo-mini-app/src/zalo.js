@@ -27,6 +27,16 @@ export const accessToken = () => safe(() => getAccessToken(), '');
 // Không xin quyền tên / ảnh (Nghị định 13): chỉ lấy id, idByOA, followedOA. hoiQuyen = true khi khách bấm "Dùng thông tin Zalo".
 export const userInfo = (hoiQuyen = false) => safe(async () => (await getUserInfo({ autoRequestPermission: hoiQuyen })).userInfo, null);
 export const phoneToken = () => safe(async () => (await getPhoneNumber()).token || '', '');
+// Như trên nhưng trả kèm lý do lỗi (mã lỗi SDK) để hiện cho khách / admin khi không lấy được SĐT.
+const loiOf = e => [e?.code, e?.message].filter(x => x !== undefined && x !== '').join(' ') || String(e);
+export const phoneTokenR = async () => {
+  try { const r = await getPhoneNumber(); return r?.token ? { token: r.token } : { loi: 'Zalo không trả token SĐT ' + JSON.stringify(r || {}).slice(0, 120) }; }
+  catch (e) { return { loi: 'getPhoneNumber: ' + loiOf(e) }; }
+};
+export const accessTokenR = async () => {
+  try { const t = await getAccessToken(); return t ? { token: t } : { loi: 'getAccessToken trả rỗng' }; }
+  catch (e) { return { loi: 'getAccessToken: ' + loiOf(e) }; }
+};
 export const theoDoiOA = id => safe(async () => { await followOA({ id }); return true; }, false);
 export const chatOA = (id, message) => safe(() => openChat({ type: 'oa', id, message }));
 export const goiDien = phoneNumber => safe(() => openPhone({ phoneNumber }));
