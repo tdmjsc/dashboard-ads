@@ -356,9 +356,9 @@ function renderOmsCn(brs){
   }
   bar.style.display='';
   bar.innerHTML = 'Cộng thêm đơn OMS của: '
-    + brs.map(b=>'<label style="margin-right:12px;cursor:pointer;white-space:nowrap"><input type="checkbox" class="omsCnChk" value="'+b.id+'"'+(b.cong?' checked':'')+'> '+esc(b.ten)+'</label>').join('')
+    + brs.map(b=>'<label style="margin-right:12px;cursor:pointer;white-space:nowrap'+(b.khoa?';opacity:.5;cursor:not-allowed':'')+'"'+(b.khoa?' title="Đơn của chi nhánh này đã về Sandbox, cộng sẽ bị đếm 2 lần"':'')+'><input type="checkbox" class="omsCnChk" value="'+b.id+'"'+(b.cong?' checked':'')+(b.khoa?' disabled':'')+'> '+esc(b.ten)+(b.khoa?' (đã về Sandbox)':'')+'</label>').join('')
     + '<span class="muted" style="font-size:11px">Chỉ tick HKD KHÔNG đẩy đơn về Sandbox (đơn đã về Sandbox mà tick sẽ bị đếm 2 lần). Áp dụng cho mọi người xem trang.</span>';
-  bar.querySelectorAll('.omsCnChk').forEach(c=>c.addEventListener('change', async ()=>{
+  bar.querySelectorAll('.omsCnChk:not(:disabled)').forEach(c=>c.addEventListener('change', async ()=>{
     const ids=[...bar.querySelectorAll('.omsCnChk:checked')].map(x=>+x.value);
     bar.querySelectorAll('.omsCnChk').forEach(x=>x.disabled=true);
     try{

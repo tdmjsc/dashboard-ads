@@ -103,12 +103,12 @@
         <th data-sort="name_asc">Tên sản phẩm</th>
         <th>Người quản lý</th>
         <th class="num" data-sort="contact_desc">Số contact</th>
-        <th class="num" data-sort="oms_desc" title="Số đơn về OMS trong khoảng ngày (đơn đẩy cả về Sandbox và OMS)">Contact OMS</th>
+        <th class="num" data-sort="oms_desc" title="Trong cột Số contact: phần đơn OMS của chi nhánh không đẩy về Sandbox (tick ở trang Marketing, vd HKD Thắng). Đơn OMS HKD TD đã về Sandbox nên không cộng." id="thOms">Trong đó OMS</th>
         <th class="num" data-sort="chot_desc">Số đơn chốt</th>
         <th class="num" data-sort="sp_desc">SL sản phẩm chốt</th>
         <th class="num">Tỷ lệ chốt</th>
         <th class="num" data-sort="qc_desc" title="Chi tiêu quảng cáo sau thuế của các camp / nhóm gán cho SP">Chi tiêu QC</th>
-        <th class="num" data-sort="cpa_desc" title="Chi tiêu QC / contact OMS">CPA</th>
+        <th class="num" data-sort="cpa_desc" title="Chi tiêu QC / số contact (Sandbox + OMS chi nhánh được tick)">CPA</th>
       </tr>
     </thead>
     <tbody id="rows"></tbody>
@@ -122,8 +122,8 @@ const fmt=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pct=(c,t)=>t?Math.round(c/t*1000)/10+'%':'–';
 const cpaOf=(q,c)=>q&&c?q/c:null;
-// CPA chia cho contact OMS (đơn đẩy cả về Sandbox và OMS); không đọc được OMS thì dùng contact Sandbox
-const cnt=r=>DATA.oms?(r.contactOms||0):(r.contact||0);
+// CPA chia cho số contact = Sandbox + OMS chi nhánh được tick (HKD Thắng; HKD TD đã về Sandbox nên không cộng)
+const cnt=r=>r.contact||0;
 const cpaTxt=(q,c)=>!q?'<span class="muted">–</span>':(!c?'<span class="muted" title="Có chi tiêu, chưa có contact">∞</span>':vnd(Math.round(q/c)));
 let DATA={rows:[],managers:[]};
 let st={mgr:'all',q:'',sort:'contact_desc',hidezero:true};
@@ -153,7 +153,7 @@ function render(){
   if(st.mgr==='__none__') rows=rows.filter(r=>!r.manager);
   else if(st.mgr!=='all') rows=rows.filter(r=>r.manager===st.mgr);
   if(st.q) rows=rows.filter(r=>(r.product||'').toLowerCase().includes(st.q));
-  if(st.hidezero) rows=rows.filter(r=>(r.contact||0)>0 || (r.chot||0)>0 || (r.chiTieu||0)>0 || (r.contactOms||0)>0);
+  if(st.hidezero) rows=rows.filter(r=>(r.contact||0)>0 || (r.chot||0)>0 || (r.chiTieu||0)>0 || (r.soSP||0)>0);
   const dir=st.sort.endsWith('asc')?1:-1;
   if(st.sort.startsWith('name')) rows.sort((a,b)=>(a.product||'').localeCompare(b.product||'','vi')*dir);
   else if(st.sort.startsWith('chot')) rows.sort((a,b)=>((a.chot||0)-(b.chot||0))*dir);
@@ -170,14 +170,14 @@ function render(){
       <td>${esc(r.product)||'<span class="muted">(không tên)</span>'}${r.chiOms?' <span class="muted" title="Tên SP trên OMS, không khớp SP nào trong báo cáo Sandbox">(chỉ có trên OMS)</span>':''}</td>
       <td>${r.manager?`<span class="chip">${esc(r.manager)}</span>`:'<span class="chip none">chưa gán</span>'}</td>
       <td class="num">${vnd(r.contact)}</td>
-      <td class="num">${DATA.oms?vnd(r.contactOms):'<span class="muted">–</span>'}</td>
+      <td class="num">${DATA.oms?(r.contactOms?vnd(r.contactOms):'<span class="muted">0</span>'):'<span class="muted">–</span>'}</td>
       <td class="num ok">${vnd(r.chot)}</td>
       <td class="num">${vnd(r.soSP)}</td>
       <td class="num">${pct(r.chot,r.contact)}</td>
       <td class="num">${r.chiTieu?vnd(r.chiTieu):'<span class="muted">–</span>'}</td>
       <td class="num">${cpaTxt(r.chiTieu,cnt(r))}</td>
     </tr>`; }).join('');
-  html+=`<tr class="total"><td>Tổng (${rows.length} SP)</td><td></td><td class="num">${vnd(C)}</td><td class="num">${DATA.oms?vnd(O):'–'}</td><td class="num">${vnd(K)}</td><td class="num">${vnd(S)}</td><td class="num">${pct(K,C)}</td><td class="num">${vnd(Q)}</td><td class="num">${cpaTxt(Q,DATA.oms?O:C)}</td></tr>`;
+  html+=`<tr class="total"><td>Tổng (${rows.length} SP)</td><td></td><td class="num">${vnd(C)}</td><td class="num">${DATA.oms?vnd(O):'–'}</td><td class="num">${vnd(K)}</td><td class="num">${vnd(S)}</td><td class="num">${pct(K,C)}</td><td class="num">${vnd(Q)}</td><td class="num">${cpaTxt(Q,C)}</td></tr>`;
   tb.innerHTML=html;
 }
 
@@ -198,7 +198,8 @@ async function load(){
       let note='Cập nhật '+t.toLocaleString('vi-VN')+'  ·  '+(same?('ngày '+since):(since+' → '+until));
       if(!d.ownersCount) note+='  ·  ⚠ chưa đọc được Google Sheet (kiểm tra SHEET_CSV_URL)';
       else note+='  ·  '+d.ownersCount+' SP có người quản lý';
-      if(d.omsErr||!d.oms) note+='  ·  ⚠ chưa đọc được contact OMS'+(d.omsErr?': '+d.omsErr:'')+' → CPA tính theo contact Sandbox';
+      if(d.omsErr||!d.oms) note+='  ·  ⚠ chưa đọc được đơn OMS'+(d.omsErr?': '+d.omsErr:'')+' → chỉ có số Sandbox';
+      else note+='  ·  '+((d.omsCn||[]).length?'Cộng đơn OMS của: '+d.omsCn.join(', '):'Không cộng đơn OMS (chưa tick chi nhánh ở trang Marketing)');
       if(d.qcErr) note+='  ·  ⚠ chưa đọc được chi tiêu QC: '+d.qcErr;
       else if(d.qc) note+='  ·  Chi tiêu QC (sau thuế) '+vnd(d.qc.tong)+(d.qc.chuaRo?(', chưa rõ SP '+vnd(d.qc.chuaRo)):'');
       $('status').textContent=note;

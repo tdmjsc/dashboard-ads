@@ -787,29 +787,42 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       GROUP BY fb_campaign_id, fb_adset_id, san_pham`, [omsDateBoundary(since), omsDateBoundary(until, true)]);
   };
 
-  // Cho trang Sản phẩm: số contact (đơn về OMS) theo SP trong khoảng ngày (đơn đẩy cả về Sandbox lẫn OMS)
+  // Cho trang Sản phẩm: đơn OMS theo SP của chi nhánh được tick (như trang Marketing; HKD TD không bao giờ,
+  // đơn HKD TD đã về Sandbox). contact = mọi đơn, chốt / số SP = Đã chốt / Đang ship / Ship thành công.
   global.__omsContactsByProduct = async (since, until) => {
-    if (!getPool()) return null;
-    return db(`SELECT san_pham, COUNT(*) AS n FROM oms_orders WHERE ngay_ve >= ? AND ngay_ve < ?
-      GROUP BY san_pham`, [omsDateBoundary(since), omsDateBoundary(until, true)]);
+    const brs = await global.__omsMktBranches();
+    if (!brs) return null;
+    const cns = brs.filter(b => b.cong).map(b => b.id);
+    if (!cns.length) return { branches: brs, rows: [] };
+    const rows = await db(`SELECT san_pham, COUNT(*) AS n,
+      SUM(CASE WHEN trang_thai IN ('Đã chốt','Đang ship','Ship thành công') THEN 1 ELSE 0 END) AS chot,
+      SUM(CASE WHEN trang_thai IN ('Đã chốt','Đang ship','Ship thành công') THEN so_luong ELSE 0 END) AS soSP
+      FROM oms_orders WHERE ngay_ve >= ? AND ngay_ve < ? AND chi_nhanh_id IN (${cns.map(() => '?').join(',')})
+      GROUP BY san_pham`, [omsDateBoundary(since), omsDateBoundary(until, true), ...cns]);
+    return { branches: brs, rows: rows.map(r => ({ san_pham: r.san_pham, n: +r.n || 0, chot: +r.chot || 0, soSP: +r.soSP || 0 })) };
   };
 
   // Cho trang Marketing (/api/marketing/report ở server.js): cộng đơn OMS của các chi nhánh KHÔNG đẩy về
   // Sandbox (vd HKD Thắng). Chi nhánh được cộng lưu ở oms_config.mkt_cong_cn ('2,3'; chưa cài = '2').
   // Đừng tick chi nhánh đã đẩy đơn về Sandbox (HKD TD) → đơn bị đếm 2 lần.
   const MKT_CN_KEY = 'mkt_cong_cn';
+  // Chi nhánh đã đẩy đơn về Sandbox: không bao giờ cộng (người dùng 11/12/2026: đơn Sandbox cũng về OMS HKD TD)
+  const CN_DA_VE_SANDBOX = [1];
   global.__omsMktBranches = async () => {
     if (!getPool()) return null;
     await ensureTables(getPool());
     const [cfg] = await db('SELECT config_value FROM oms_config WHERE config_key=?', [MKT_CN_KEY]);
     const chon = String(cfg ? cfg.config_value : '2').split(',').map(Number).filter(n => n > 0);
     const brs = await db('SELECT id, ten FROM oms_branches ORDER BY id');
-    return brs.map(b => ({ id: +b.id, ten: b.ten, cong: chon.includes(+b.id) }));
+    return brs.map(b => {
+      const khoa = CN_DA_VE_SANDBOX.includes(+b.id);
+      return { id: +b.id, ten: b.ten, cong: !khoa && chon.includes(+b.id), khoa };
+    });
   };
   global.__omsSetMktBranches = async (ids) => {
     if (!getPool()) throw new Error('OMS DB chưa cấu hình');
     await ensureTables(getPool());
-    const v = [...new Set((ids || []).map(Number).filter(n => Number.isInteger(n) && n > 0))].sort((a, b) => a - b).join(',');
+    const v = [...new Set((ids || []).map(Number).filter(n => Number.isInteger(n) && n > 0 && !CN_DA_VE_SANDBOX.includes(n)))].sort((a, b) => a - b).join(',');
     await db(`INSERT INTO oms_config (config_key, config_value) VALUES (?,?) ON DUPLICATE KEY UPDATE config_value=?`, [MKT_CN_KEY, v, v]);
     return global.__omsMktBranches();
   };

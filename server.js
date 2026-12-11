@@ -3177,7 +3177,7 @@ function mapProductReport(j, owners) {
 }
 
 /* Chi tiêu quảng cáo theo sản phẩm Sandbox (cột CPA trang Sản phẩm, người dùng yêu cầu 25/11/2026).
-   CPA = chi tiêu (sau thuế, × 1 + QC_TAX như trang Ads) / số contact OMS của SP (omsContacts; không đọc được OMS thì contact Sandbox).
+   CPA = chi tiêu (sau thuế, × 1 + QC_TAX như trang Ads) / số contact của SP = Sandbox + OMS chi nhánh được tick (omsContacts; HKD TD không cộng).
    Mỗi nhóm quảng cáo (camp không đọc được nhóm thì cả camp) gán cho 1 SP, lần lượt:
      1. SP nhiều đơn OMS nhất của nhóm (camp 1 nhóm: của camp) trong khoảng ngày (đơn đã ra nhóm / chiến dịch);
      2. trang đích quảng cáo (ads[].land) khớp bảng "Đăng ký link" OMS; camp nhiều nhóm: tiếp theo SP nhiều đơn nhất của camp;
@@ -3224,21 +3224,22 @@ async function omsShipped(since, until, owners, sbNames) {
   }
 }
 
-// Số contact OMS theo SP Sandbox (người dùng 25/11/2026: đơn đẩy cả về Sandbox và OMS → dùng số OMS cho CPA).
-// SP OMS không ghép được tên Sandbox thì giữ tên OMS (thêm thành dòng riêng). null = không đọc được OMS.
+// Đơn OMS theo SP Sandbox của chi nhánh được tick ở trang Marketing (HKD Thắng; người dùng 11/12/2026: đơn Sandbox
+// cũng về OMS HKD TD nên chỉ cộng chi nhánh không đẩy về Sandbox, HKD TD không bao giờ). Cộng thêm vào contact /
+// chốt / số SP của Sandbox. SP OMS không ghép được tên Sandbox thì giữ tên OMS (dòng riêng). null = không đọc được OMS.
 async function omsContacts(since, until, sbNames) {
   if (typeof global.__omsContactsByProduct !== 'function') return null;
-  const rows = await global.__omsContactsByProduct(since, until);
-  if (!rows) return null;
+  const r = await global.__omsContactsByProduct(since, until);
+  if (!r) return null;
   const { matchName } = sbMatcher(sbNames);
   const by = {}, extra = {};
-  for (const r of rows) {
-    const n = +r.n || 0, name = String(r.san_pham || '').trim();
+  const add = (m, k, o) => { const x = m[k] ||= { contact: 0, chot: 0, soSP: 0 }; x.contact += o.n; x.chot += o.chot; x.soSP += o.soSP; };
+  for (const o of r.rows) {
+    const name = String(o.san_pham || '').trim();
     const sp = matchName(name);
-    if (sp) by[sp] = (by[sp] || 0) + n;
-    else { const k = name || '(không ghi SP)'; extra[k] = (extra[k] || 0) + n; }
+    if (sp) add(by, sp, o); else add(extra, name || '(không ghi SP)', o);
   }
-  return { by, extra };
+  return { by, extra, cn: r.branches.filter(b => b.cong).map(b => b.ten) };
 }
 // Bộ ghép nhóm / camp → SP (dùng chung cho productSpend và ô "Tìm theo sản phẩm" trang Ads).
 // names = danh sách tên SP chuẩn (SP Sandbox hoặc SP OMS); orders = __omsAdsetProductsRange; links = __omsLinkProducts.
@@ -3406,10 +3407,14 @@ app.get('/api/products/report', async (req, res) => {
     let oms = null, omsErr = '';
     try { oms = await omsContacts(since, until, sbNames); } catch (e) { omsErr = e.message; }
     if (oms) {
-      for (const r of rows) r.contactOms = oms.by[r.product] || 0;
-      for (const [name, n] of Object.entries(oms.extra)) {
+      // contact / chốt / số SP = Sandbox + đơn OMS chi nhánh được tick; contactSb, contactOms để hiện tách
+      const cong = (r, o) => { r.contactSb = +r.contact || 0; r.contactOms = o ? o.contact : 0;
+        if (o) { r.contact = (+r.contact || 0) + o.contact; r.chot = (+r.chot || 0) + o.chot; r.soSP = (+r.soSP || 0) + o.soSP; } };
+      for (const r of rows) cong(r, oms.by[r.product]);
+      for (const [name, o] of Object.entries(oms.extra)) {
         const own = owners[normProd(name)];
-        rows.push({ product: name, manager: own ? own.manager : '', contact: 0, chot: 0, soSP: 0, contactOms: n, chiOms: true });
+        const r = { product: name, manager: own ? own.manager : '', contact: 0, chot: 0, soSP: 0, chiOms: true };
+        cong(r, o); rows.push(r);
       }
     }
     // Chi tiêu QC theo SP (cho cột CPA). Meta chậm / lỗi thì vẫn trả số contact, kèm cảnh báo.
@@ -3428,7 +3433,7 @@ app.get('/api/products/report', async (req, res) => {
       managers = me.manager ? [me.manager] : [];
     }
     res.json({ ok: true, ver: 'prod-2026-06-15-v2', since, until, rows, managers, me: { role: me.role, manager: me.manager || '' }, ownersCount: Object.keys(owners).length,
-      oms: !!oms, omsErr, qc: qc && me.role !== 'product' ? { tong: Math.round(qc.tong), chuaRo: Math.round(qc.chuaRo) } : null, qcErr, lastUpdated: new Date().toISOString() });
+      oms: !!oms, omsCn: oms ? oms.cn : [], omsErr, qc: qc && me.role !== 'product' ? { tong: Math.round(qc.tong), chuaRo: Math.round(qc.chuaRo) } : null, qcErr, lastUpdated: new Date().toISOString() });
   } catch (e) { res.json({ ok: false, since, until, message: e.message }); }
 });
 
