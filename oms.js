@@ -11,6 +11,7 @@ import { misaClient, buildInvoice, seriesInfo, isTokenError, isRetryError, MisaE
 import { omsDateBoundary } from './oms-date.js';
 import { mountKhoHang, khopSp } from './oms-kho-hang.js';
 import { mountTonTuDong } from './oms-ton-tu-dong.js';
+import { mountKeToan } from './oms-ke-toan.js';
 import { mountZalo } from './oms-zalo.js';
 import { adRefFromUtm, hasUtm, findFbclid, adIdFromFbclid, utmFromUrl, landingKey, guessByLanding, landingCands, campLandings, addLandingHist, AD_REF_FROM } from './oms-ad-ref.js';
 
@@ -2870,6 +2871,8 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   const khoHang = mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, viewCns, ensureBase: () => ensureTables(getPool()) });
   // Tự trừ tồn theo đơn gửi đi trên OMS + trên Sandbox (oms-ton-tu-dong.js, tab "Tự trừ tồn" trang /oms-kho-hang.html)
   mountTonTuDong(app, { db, getPool, requireRole, jsonParser, wrap, khoHang, normPhone });
+  // Kế toán: sổ quỹ tiền mặt + tiền gửi theo giao diện MISA HKD (oms-ke-toan.js, trang /oms-ke-toan.html, chỉ admin)
+  mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase: () => ensureTables(getPool()) });
   // Zalo Mini App: khách xem SP + đặt hàng về OMS, gửi khuyến mại qua Zalo OA (oms-zalo.js, trang /oms-zalo.html)
   mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase: () => ensureTables(getPool()), pickSale, logOrder,
     normPhone, parseAddress, utcStr, push: (...a) => app._omsPush?.(...a) });

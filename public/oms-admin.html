@@ -295,6 +295,8 @@
     <button class="tab-btn" data-tab="links"></button>
     <button class="tab-btn" data-tab="config"></button>
   </nav>
+  <!-- Trang Kế toán (sổ quỹ tiền mặt / tiền gửi theo giao diện MISA, oms-ke-toan.html) — chỉ admin -->
+  <a id="navKeToan" href="/oms-ke-toan.html" class="tab-btn" style="display:none;text-decoration:none" title="Sổ quỹ tiền mặt, tiền gửi (giao diện như MISA)"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h3M8 18h3M14 14h2v4h-2z"/></svg><span>Kế toán</span></a>
   <div class="side-foot">
     <div class="who" id="userBadge"></div>
     <a href="/"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>Dashboard Ads</a>
@@ -1473,6 +1475,7 @@ function onLoggedIn() {
   };
   const allowed = tabPerms[role] || tabPerms.admin;
   buildNav(allowed);
+  document.getElementById('navKeToan').style.display = role === 'admin' ? '' : 'none';
   const firstTab = allowed[0];
   goTab(firstTab, false);
   const firstLoad = () => {
