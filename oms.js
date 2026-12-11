@@ -2704,6 +2704,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const bu = await db(`SELECT o.id FROM oms_orders o JOIN oms_branches b ON b.id = o.chi_nhanh_id
       WHERE b.misa_auto=1 AND o.trang_thai='Ship thành công' AND o.da_xuat_hd=0 AND o.misa_cho_at IS NULL
         AND (o.misa_loi IS NULL OR o.misa_loi='') AND o.ngay_ve >= COALESCE(b.misa_auto_tu, ?)
+        AND IFNULL(o.vtp_gmp,'') NOT IN ('tao','dong_y')
       ORDER BY o.id LIMIT 50`, [tu30]);
     if (bu.length) {
       console.log('[OMS] Quét bù xuất HĐ:', bu.map(o => o.id).join(','));
