@@ -1,3 +1,4 @@
+import { mountKeToanHang } from './oms-ke-toan-hang.js';
 // =====================================================================
 //  KẾ TOÁN OMS — oms-ke-toan.js, trang /oms-ke-toan.html (chỉ admin OMS)
 //  Người dùng yêu cầu 11/12/2026: sổ kế toán RIÊNG của OMS (không đồng bộ MISA), giao diện + tính năng theo
@@ -42,6 +43,11 @@ export const LOAI_CT = [
   L('nh_chi_bh', 'nh', 'chi', 'Nộp bảo hiểm', 'Nộp bảo hiểm', { tk: true }),
   L('nh_chi_luong', 'nh', 'chi', 'Trả lương', 'Trả lương', { tk: true }),
   L('nh_cknb', 'nh', 'chi', 'Chuyển tiền nội bộ', 'Chuyển tiền nội bộ', { tk: true, den: true }),
+  // Thu / trả tiền theo hoá đơn (đợt 2): mỗi dòng gắn 1 chứng từ bán / mua hàng (dong.hd_id) → công nợ
+  L('tm_thu_hd', 'tm', 'thu', 'Thu tiền khách hàng theo hóa đơn', 'Thu tiền khách hàng', { hd: 'ban' }),
+  L('nh_thu_hd', 'nh', 'thu', 'Thu tiền khách hàng theo hóa đơn', 'Thu tiền gửi từ khách hàng', { tk: true, hd: 'ban' }),
+  L('tm_chi_hd', 'tm', 'chi', 'Trả tiền nhà cung cấp theo hóa đơn', 'Trả tiền nhà cung cấp', { hd: 'mua' }),
+  L('nh_chi_hd', 'nh', 'chi', 'Trả tiền nhà cung cấp theo hóa đơn', 'Trả tiền nhà cung cấp', { tk: true, hd: 'mua' }),
 ];
 export const LOAI_MAP = Object.fromEntries(LOAI_CT.map(l => [l.ma, l]));
 
@@ -92,8 +98,8 @@ export function tinhSoDu(nhom, tonQuyDau = 0, tks = []) {
 }
 
 // Chuẩn hoá + kiểm tra chứng từ gửi lên. Trả về object sạch hoặc ném lỗi (tiếng Việt, hiện thẳng cho kế toán).
-const ngayOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(Date.parse(v + 'T00:00:00Z'));
-const s = (v, n) => String(v ?? '').trim().slice(0, n);
+export const ngayOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(Date.parse(v + 'T00:00:00Z'));
+export const s = (v, n) => String(v ?? '').trim().slice(0, n);
 // Số tiền đồng (số nguyên): nhận số hoặc chuỗi kiểu VN "1.250.000" (dấu chấm / phẩy / khoảng trắng = phân cách nghìn)
 export const tienSo = v => typeof v === 'number' ? Math.round(v) : (parseInt(String(v ?? '').replace(/[^\d-]/g, ''), 10) || 0);
 export function kiemTraCt(b) {
@@ -105,9 +111,11 @@ export function kiemTraCt(b) {
   if (ngay_ct > ngay_ht) throw new Error('Ngày chứng từ không được sau ngày hạch toán');
   const dong = (Array.isArray(b.dong) ? b.dong : []).map(d => ({
     dien_giai: s(d.dien_giai, 500), so_tien: tienSo(d.so_tien),
-    cp_khl: d.cp_khl ? 1 : 0, khoan_muc: s(d.khoan_muc, 120),
+    cp_khl: d.cp_khl ? 1 : 0, khoan_muc: s(d.khoan_muc, 120), hd_id: l.hd ? Number(d.hd_id) || 0 : 0,
   })).filter(d => d.so_tien || d.dien_giai);
-  if (!dong.length) throw new Error('Chưa có dòng hạch toán');
+  if (!dong.length) throw new Error(l.hd ? 'Chưa chọn chứng từ ' + (l.hd === 'ban' ? 'bán hàng' : 'mua hàng') + ' nào' : 'Chưa có dòng hạch toán');
+  if (l.hd && dong.some(d => !d.hd_id)) throw new Error('Mỗi dòng phải gắn 1 chứng từ ' + (l.hd === 'ban' ? 'bán hàng' : 'mua hàng'));
+  if (l.hd && new Set(dong.map(d => d.hd_id)).size !== dong.length) throw new Error('Một chứng từ bị chọn 2 lần');
   if (dong.some(d => d.so_tien <= 0)) throw new Error('Số tiền từng dòng phải lớn hơn 0');
   const tong_tien = dong.reduce((a, d) => a + d.so_tien, 0);
   if (tong_tien > 1e14) throw new Error('Số tiền quá lớn');
@@ -215,6 +223,8 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
       nguoi VARCHAR(160) NOT NULL DEFAULT '', at VARCHAR(19) NOT NULL DEFAULT '', del_key INT NOT NULL DEFAULT 0,
       INDEX idx_cn (chi_nhanh_id, ngay)
     ) CHARACTER SET utf8mb4`);
+    for (const sql of ["ALTER TABLE oms_kt_ct_dong ADD COLUMN hd_id INT NOT NULL DEFAULT 0", "ALTER TABLE oms_kt_ct_dong ADD INDEX idx_hd (hd_id)",
+      "ALTER TABLE oms_kt_ct ADD COLUMN hd_goc_id INT NOT NULL DEFAULT 0"]) { try { await db(sql); } catch (e) { /* đã có */ } }
     await db(`CREATE TABLE IF NOT EXISTS oms_kt_log (
       id INT AUTO_INCREMENT PRIMARY KEY, ct_id INT NOT NULL, at VARCHAR(19) NOT NULL,
       nguoi VARCHAR(160) NOT NULL DEFAULT '', hanh_dong VARCHAR(40) NOT NULL, chi_tiet TEXT,
@@ -276,7 +286,8 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
     await ensure();
     const [ct] = await db('SELECT * FROM oms_kt_ct WHERE id=?', [Number(req.params.id)]);
     if (!ct) return res.status(404).json({ error: 'Không tìm thấy chứng từ' });
-    const dong = await db('SELECT * FROM oms_kt_ct_dong WHERE ct_id=? ORDER BY stt, id', [ct.id]);
+    const dong = await db(`SELECT d.*, h.so_ct AS hd_so_ct, h.ngay_ht AS hd_ngay, h.so_hd AS hd_so_hd, h.tong_tt AS hd_tong, h.dt_ten AS hd_dt_ten
+      FROM oms_kt_ct_dong d LEFT JOIN oms_kt_hd h ON h.id=d.hd_id WHERE d.ct_id=? ORDER BY d.stt, d.id`, [ct.id]).catch(() => db('SELECT * FROM oms_kt_ct_dong WHERE ct_id=? ORDER BY stt, id', [ct.id]));
     const lichSu = await db('SELECT at, nguoi, hanh_dong, chi_tiet FROM oms_kt_log WHERE ct_id=? ORDER BY id DESC LIMIT 100', [ct.id]);
     res.json({ ct: { ...ct, tong_tien: Number(ct.tong_tien), kieu: kieuCt(ct.loai_ct).ten },
       dong: dong.map(d => ({ ...d, so_tien: Number(d.so_tien) })), lichSu });
@@ -313,6 +324,11 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
       if (cu.so !== c.so || cu.chieu !== c.chieu) return res.status(400).json({ error: 'Không đổi được phiếu thu ↔ phiếu chi / tiền mặt ↔ tiền gửi; xoá rồi lập phiếu mới' });
       dongCu = await db('SELECT dien_giai, so_tien FROM oms_kt_ct_dong WHERE ct_id=? ORDER BY stt, id', [id]);
     }
+    if (cu && Number(cu.hd_goc_id)) return res.status(400).json({ error: 'Phiếu này lập tự động từ chứng từ mua / bán hàng "thanh toán ngay": sửa ở chứng từ gốc' });
+    if (LOAI_MAP[c.loai_ct].hd) {
+      const loi = await hang.kiemTraThanhToan(cn, LOAI_MAP[c.loai_ct].hd, c.dong, id);
+      if (loi) return res.status(400).json({ error: loi });
+    }
     const tuSinh = !c.so_ct;
     const conn = await getPool().getConnection();
     let ctId = id;
@@ -332,8 +348,8 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
               [cn, ...cot.map(k => c[k]), nguoi(req), utcStr()]);
             ctId = r.insertId;
           }
-          await conn.query('INSERT INTO oms_kt_ct_dong (ct_id, stt, dien_giai, so_tien, cp_khl, khoan_muc) VALUES ?',
-            [c.dong.map((d, i) => [ctId, i + 1, d.dien_giai, d.so_tien, d.cp_khl, d.khoan_muc])]);
+          await conn.query('INSERT INTO oms_kt_ct_dong (ct_id, stt, dien_giai, so_tien, cp_khl, khoan_muc, hd_id) VALUES ?',
+            [c.dong.map((d, i) => [ctId, i + 1, d.dien_giai, d.so_tien, d.cp_khl, d.khoan_muc, d.hd_id])]);
           await conn.commit();
           break;
         } catch (e) {
@@ -364,6 +380,8 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
     const id = Number(req.params.id);
     const [ct] = await db('SELECT so_ct, tong_tien FROM oms_kt_ct WHERE id=? AND del_key=0', [id]);
     if (!ct) return res.status(404).json({ error: 'Chứng từ không còn' });
+    const [goc] = await db('SELECT hd_goc_id FROM oms_kt_ct WHERE id=?', [id]);
+    if (Number(goc?.hd_goc_id)) return res.status(400).json({ error: 'Phiếu này lập tự động từ chứng từ mua / bán hàng "thanh toán ngay": xoá hoặc đổi sang "chưa thanh toán" ở chứng từ gốc' });
     await db('UPDATE oms_kt_ct SET del_key=id, xoa_at=?, nguoi_xoa=? WHERE id=? AND del_key=0', [utcStr(), nguoi(req), id]);
     await db('UPDATE oms_kt_kiem_ke SET ct_id=0 WHERE ct_id=?', [id]);
     await log(id, req, 'Xoá', `${ct.so_ct}, ${Number(ct.tong_tien).toLocaleString('vi-VN')}đ`);
@@ -493,4 +511,7 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
       [v, v ? utcStr() : null, cnOf(req), ...ids]);
     res.json({ ok: true });
   }));
+
+  // ---- Mua hàng, Bán hàng, Kho (đợt 2, oms-ke-toan-hang.js) ----
+  const hang = mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ensure, nguoi, utcStr, log, cnOf, soCtMoiCt: soCtMoi });
 }
