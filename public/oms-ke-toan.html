@@ -44,6 +44,18 @@
   #balBox .ref { color: var(--mu); font-size: 11px; display: flex; flex-direction: column; align-items: flex-end; }
   #balBox .ref button { border: 0; background: none; color: var(--mu); padding: 0; }
   #content { flex: 1; min-height: 0; padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+  /* Lấy hóa đơn meInvoice */
+  .mif { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; height: 34px; font-size: 13px; color: var(--mu); }
+  .mif select { border: 0; height: 30px; width: auto; color: var(--tx); font-weight: 600; } #miTbl tr.sel td { background: #ecfdf5; }
+  /* Báo cáo */
+  .bcg { margin-top: 14px; } .bch { font-size: 15px; font-weight: 700; padding: 6px 4px; }
+  .bcl { column-count: 2; column-gap: 28px; } .bcl .bci { break-inside: avoid; }
+  .bci { display: flex; align-items: center; padding: 11px 6px; border-bottom: 1px solid var(--line); } .bci a { color: var(--tx); } .bci a:hover { color: var(--g2); }
+  .bci .star { cursor: pointer; color: #9ca3af; font-size: 16px; } .bci .star.on { color: var(--g); }
+  .bctit { text-align: center; padding: 14px 0 10px; } .bctit .t { font-size: 16px; font-weight: 700; } .bctit .s { font-size: 12px; font-style: italic; font-weight: 600; }
+  table.bct tr.bcn1 td { background: #fff; font-weight: 700; cursor: pointer; } table.bct tr.bcn2 td { font-weight: 700; cursor: pointer; padding-left: 22px; }
+  table.bct tr.bcn2 td.bcgr { padding-left: 24px; } table.bct .tg { display: inline-block; width: 12px; color: var(--mu); }
+  table.bct tr.bcb td { font-weight: 700; } table.bct td.neg { color: #b91c1c; }
   .card { background: #fff; border-radius: 6px; border: 1px solid var(--line); }
 
   /* Danh sách */
@@ -159,6 +171,7 @@
     <div class="it" data-hmod="mh">🛒 Mua hàng</div>
     <div class="it" data-hmod="bh">🏷️ Bán hàng</div>
     <div class="it" data-hmod="kho">📦 Kho</div>
+    <div class="it" data-bc>📊 Báo cáo</div>
     <hr>
     <div class="it" data-dm="dt">👥 Đối tượng</div>
     <div class="it" data-dm="tk">💳 Tài khoản NH</div>
@@ -259,7 +272,7 @@ async function api(url, body) {
 
 // ---------------- Trạng thái ----------------
 let INIT = null, CN = Number(localStorage.omsKtCn) || 1;
-let MOD = ['nh', 'mh', 'bh', 'kho'].includes(localStorage.omsKtMod) ? localStorage.omsKtMod : 'tm';   // tm / nh (mh / bh / kho: oms-ke-toan-hang.js)
+let MOD = ['nh', 'mh', 'bh', 'kho', 'bc'].includes(localStorage.omsKtMod) ? localStorage.omsKtMod : 'tm';   // tm / nh (mh / bh / kho: oms-ke-toan-hang.js)
 let TAB = 'all';                                          // all / thu / chi / kk / dc
 let PER = JSON.parse(localStorage.omsKtPer || 'null') || { k: 'daunam' };
 let PAGE = 1, SIZE = Number(localStorage.omsKtSize) || 20, TOTAL = 0, ROWS = [], SELID = 0, LOAI_LOC = '';
@@ -344,16 +357,20 @@ async function init(giuView) {
   $('cnSel').innerHTML = INIT.branches.map(b => `<option value="${b.id}">${esc(b.ten)}</option>`).join('');
   $('cnSel').value = CN;
   $('namDL').textContent = 'Sổ kế toán OMS ' + INIT.homNay.slice(0, 4);
+  if (typeof BCDS !== 'undefined') BCDS = null;
+  if (!giuView && MOD === 'bc' && typeof setBaoCao === 'function') return setBaoCao();
   if (!giuView) setMod(MOD, ['mh', 'bh', 'kho'].includes(MOD) ? '' : (TAB === 'kk' || TAB === 'dc' ? 'all' : TAB)); else renderBal();
 }
 $('cnSel').onchange = () => { CN = Number($('cnSel').value); localStorage.omsKtCn = CN; PAGE = 1; SELID = 0; init(); };
 document.querySelectorAll('#side [data-mod]').forEach(el => el.onclick = () => setMod(el.dataset.mod, 'all'));
+document.querySelectorAll('#side [data-bc]').forEach(el => el.onclick = () => setBaoCao());
 document.querySelectorAll('#side [data-dm]').forEach(el => el.onclick = () => ({ dt: dmDoiTuong, tk: dmTaiKhoan, dau: dmSoDuDau })[el.dataset.dm]());
 
 function setMod(mod, tab) {
   if (typeof setHang === 'function' && ['mh', 'bh', 'kho'].includes(mod)) return setHang(mod, tab);
+  if (mod === 'bc') return setBaoCao();
   MOD = mod; TAB = tab; localStorage.omsKtMod = mod; PAGE = 1; SELID = 0; LOAI_LOC = '';
-  document.querySelectorAll('#side [data-mod], #side [data-hmod]').forEach(el => el.classList.toggle('on', el.dataset.mod === mod));
+  document.querySelectorAll('#side [data-mod], #side [data-hmod], #side [data-bc]').forEach(el => el.classList.toggle('on', el.dataset.mod === mod));
   $('vHang').classList.add('hidden');
   const tabs = mod === 'tm' ? [['all', 'Thu, chi tiền'], ['thu', 'Thu tiền'], ['chi', 'Chi tiền'], ['kk', 'Kiểm kê']]
     : [['all', 'Thu, chi tiền'], ['thu', 'Thu tiền'], ['chi', 'Chi tiền'], ['dc', 'Đối chiếu ngân hàng']];
@@ -645,7 +662,7 @@ function renderLines() {
     <td><input data-k="so_tien" class="num" value="${d.so_tien ? fmt(d.so_tien) : ''}" ${v} inputmode="numeric"></td>
     ${chi ? `<td class="cb"><input type="checkbox" data-k="cp_khl" ${d.cp_khl ? 'checked' : ''} ${v} style="width:auto;height:auto"></td><td><input data-k="khoan_muc" value="${esc(d.khoan_muc || '')}" ${v} list="kmList"></td>` : ''}
     <td class="del">${F.view ? '' : '<button title="Xóa dòng" data-del>🗑</button>'}</td></tr>`).join('')
-    + `<datalist id="kmList">${['Chi phí bán hàng', 'Chi phí quảng cáo', 'Chi phí vận chuyển', 'Chi phí quản lý', 'Lương nhân viên', 'Thuê mặt bằng', 'Điện nước', 'Văn phòng phẩm'].map(x => `<option value="${x}">`).join('')}</datalist>`;
+    + `<datalist id="kmList">${['Chi phí nguyên liệu, vật liệu, nhiên liệu, năng lượng, hàng hóa sử dụng vào sản xuất, kinh doanh', 'Chi phí tiền lương, tiền công, phụ cấp, bảo hiểm cho người lao động', 'Chi phí khấu hao tài sản cố định', 'Chi phí dịch vụ mua ngoài như điện, nước, điện thoại, internet, vận chuyển, thuê tài sản, sửa chữa, bảo dưỡng', 'Chi phí lãi vay', 'Các khoản chi khác phục vụ trực tiếp hoạt động sản xuất, kinh doanh', 'Chi phí quảng cáo', 'Thuế môn bài / lệ phí'].map(x => `<option value="${x}">`).join('')}</datalist>`;
   $('fLines').tFoot.innerHTML = `<tr><td></td><td></td><td class="num" id="fLTong">0</td>${chi ? '<td></td><td></td>' : ''}<td></td></tr>`;
 }
 function tinhTong() {
@@ -792,7 +809,7 @@ async function luu(sau) {
     if (F.kiemKeId) await api(`/oms/api/kt/kiem-ke/${F.kiemKeId}/ct`, { ct_id: r.id }).catch(() => {});
     toast(`Đã cất ${tieuDe(LM()[c.loai_ct]).toLowerCase()} ${r.so_ct}`);
     F.dirty = false; SELID = r.id;
-    refreshBal(); if (typeof hangSauLuuCt === 'function' && ['mh', 'bh', 'kho'].includes(MOD)) hangSauLuuCt(); else if (TAB === 'kk') loadKiemKe(); else if (TAB !== 'dc') load();
+    refreshBal(); if (MOD === 'bc') { if (typeof bcTai === 'function' && BCR) bcTai(); } else if (typeof hangSauLuuCt === 'function' && ['mh', 'bh', 'kho'].includes(MOD)) hangSauLuuCt(); else if (TAB === 'kk') loadKiemKe(); else if (TAB !== 'dc') load();
     if (sau === 'them') return openCt({ loai_ct: c.loai_ct });
     if (sau === 'in') inCt(r.id);
     if (sau === 'dong' || sau === 'in') return dongForm();
@@ -1023,7 +1040,7 @@ function dmSoDuDau() {
 document.addEventListener('input', e => { if (['sdTm', 'tkDau'].includes(e.target.id)) { const n = parseTien(e.target.value); e.target.value = n ? fmt(n) : ''; } });
 
 </script>
-<script src="/oms-ke-toan-hang.js"></script>
+<script src="/oms-ke-toan-hang.js"></script><script src="/oms-ke-toan-bao-cao.js"></script>
 <script>init();</script>
 </body>
 </html>

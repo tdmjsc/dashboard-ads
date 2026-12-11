@@ -1,4 +1,5 @@
 import { mountKeToanHang } from './oms-ke-toan-hang.js';
+import { mountKeToanBaoCao } from './oms-ke-toan-bao-cao.js';
 // =====================================================================
 //  KẾ TOÁN OMS — oms-ke-toan.js, trang /oms-ke-toan.html (chỉ admin OMS)
 //  Người dùng yêu cầu 11/12/2026: sổ kế toán RIÊNG của OMS (không đồng bộ MISA), giao diện + tính năng theo
@@ -167,7 +168,7 @@ export function docSo(n) {
 export const homNayVN = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
 
 // =====================================================================
-export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase = async () => {} }) {
+export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase = async () => {}, misa = null }) {
   const utcStr = (d = new Date()) => new Date(d).toISOString().slice(0, 19).replace('T', ' ');
   const nguoi = req => String(req.session.omsUser?.ho_ten || req.session.omsUser?.username || '').slice(0, 120)
     + (req.session.user?.user && req.session.omsUser?.ho_ten === 'Admin' ? ` (${req.session.user.user})` : '');
@@ -513,5 +514,7 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
   }));
 
   // ---- Mua hàng, Bán hàng, Kho (đợt 2, oms-ke-toan-hang.js) ----
-  const hang = mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ensure, nguoi, utcStr, log, cnOf, soCtMoiCt: soCtMoi });
+  const hang = mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ensure, nguoi, utcStr, log, cnOf, soCtMoiCt: soCtMoi, misa });
+  // ---- Báo cáo / sổ (oms-ke-toan-bao-cao.js) ----
+  mountKeToanBaoCao(app, { db, admin, jsonParser, wrap, ensure: async () => { await ensure(); await hang.ensure(); }, cnOf });
 }

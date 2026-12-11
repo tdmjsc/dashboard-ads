@@ -64,6 +64,13 @@ mật khẩu meInvoice của từng hộ** (HKD TD, HKD Thắng…).
   `Data[]`: `TransactionID, PublishStatus, InvoiceCode, SendTaxStatus, IsDelete, …`. Đang xử lý → hỏi lại sau 3–5 giây, tối đa 3 lần.
 - Xem / tải sau phát hành, gửi email khách: có API riêng (chưa đọc chi tiết).
 
+## Danh sách hoá đơn đã phát hành (đã kiểm chứng 11/12/2026, tài khoản kiểm thử)
+- `POST /invoice/paging?invoiceWithCode=true|false` body `{ FromDate, ToDate (yyyy-MM-dd), Skip, Take, ListInvTemplate: ['1C26MXX'] }` (giới hạn 60 lần / 60 giây).
+  `Data` = chuỗi JSON `{ PageData: "<chuỗi JSON mảng hoá đơn>", TotalCount, Summary }`. Hoá đơn có đủ trường InvoiceData + `TransactionID`
+  + `OriginalInvoiceDetail[]` (ItemType, ItemCode, ItemName, UnitName, Quantity, UnitPrice, AmountOC, DiscountAmountOC, VATRateName, VATAmountOC).
+  `ListInvTemplate` phải là ký hiệu đủ 7 ký tự (`C26MXX` → 0 hoá đơn). `invoiceCalcu` không đổi kết quả.
+- Tải file: `POST /invoice/Download?downloadDataType=Pdf|Xml|Html|All&invoiceWithCode=&invoiceCalcu=` body `[TransactionID]`.
+
 ## Lỗi hay gặp
 `TemplateNotExist` / `InvoiceTemplateNotExist` (sai ký hiệu), `InvalidInvoiceData`, `InvoiceDetail_{field}` / `RequireError_{field}`
 (sai trường), `LicenseInfo_NotBuy` / `LicenseInfo_OutOfInvoice` / `LicenseInfo_Expired` (hết tài nguyên — mua thêm),

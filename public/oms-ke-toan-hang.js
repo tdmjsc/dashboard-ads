@@ -36,7 +36,7 @@ async function setHang(mod, tab) {
   HMOD = mod; HTAB = tab || (HTABS[mod].some(t => t[0] === localStorage['omsKtHTab_' + mod]) ? localStorage['omsKtHTab_' + mod] : HTABS[mod][0][0]);
   localStorage['omsKtHTab_' + mod] = HTAB;
   MOD = mod; localStorage.omsKtMod = mod; HPAGE = 1; HSEL = 0; HLOAI = ''; HOMS = '';
-  document.querySelectorAll('#side [data-mod], #side [data-hmod]').forEach(el => el.classList.toggle('on', el.dataset.hmod === mod));
+  document.querySelectorAll('#side [data-mod], #side [data-hmod], #side [data-bc]').forEach(el => el.classList.toggle('on', el.dataset.hmod === mod));
   $('subbar').innerHTML = HTABS[mod].map(([k, t]) => `<span class="st ${k === HTAB ? 'on' : ''}" data-t="${k}">${t}</span>`).join('') + '<div id="balBox"></div>';
   $('subbar').querySelectorAll('.st').forEach(el => el.onclick = () => setHang(HMOD, el.dataset.t));
   document.title = 'OMS — Kế toán — ' + HTEN[mod];
@@ -74,7 +74,7 @@ function hCols() {
 function hListView() {
   const addTxt = { mua: 'Thêm chứng từ mua hàng', mua_nhan: 'Thêm chứng từ mua hàng', tra_mua: 'Thêm trả lại hàng mua', ban: 'Thêm chứng từ bán hàng', ban_hd: 'Thêm chứng từ bán hàng',
     tra_ban: 'Thêm trả lại hàng bán', nk: 'Thêm nhập kho', xk: 'Thêm xuất kho', ck: 'Thêm chuyển kho' }[HTAB];
-  const extra = HMOD === 'bh' ? `<button class="wbtn" id="hOms" title="Chứng từ bán hàng tự lập từ đơn OMS Ship thành công">🔁 Lấy đơn OMS</button>`
+  const extra = HMOD === 'bh' ? `<button class="wbtn" id="hMeInv" title="Lấy hóa đơn đã phát hành trên meInvoice để lập chứng từ bán hàng">Lấy hóa đơn từ meInvoice</button>`
     : HMOD === 'kho' ? `<button class="wbtn" id="hTinhGia" title="Tính lại giá xuất kho theo bình quân tức thời">Tính giá xuất kho</button>` : '';
   $('vHang').innerHTML = `<div class="card" style="flex:1 1 60%;min-height:160px;display:flex;flex-direction:column">
       <div class="tb"><div class="search"><input id="hQ" placeholder="Nhập từ khóa tìm kiếm"></div><span class="per" id="hPer"></span>
@@ -107,7 +107,7 @@ function hListView() {
     ...HDM.loai.filter(l => hNhomCuaTab().includes(l.nhom) && !(HTAB === 'nk' && l.nhom !== 'nk') && !(HTAB === 'xk' && l.nhom !== 'xk')).map(l => ({ t: l.ten, f: () => hOpen({ loai_ct: l.ma }) })),
     ...(HMOD === 'mh' ? ['-', { t: 'Trả tiền nhà cung cấp theo hóa đơn', f: () => openCt({ loai_ct: 'tm_chi_hd' }) }] : []),
     ...(HMOD === 'bh' ? ['-', { t: 'Thu tiền khách hàng theo hóa đơn', f: () => openCt({ loai_ct: 'tm_thu_hd' }) }] : [])]); };
-  if ($('hOms')) $('hOms').onclick = hOmsCauHinh;
+  if ($('hMeInv')) $('hMeInv').onclick = () => miMo();
   if ($('hTinhGia')) $('hTinhGia').onclick = async () => { try { const r = await api('/oms/api/kt/hang/tinh-gia', { cn: CN }); toast(`Đã tính giá xuất kho (${r.capNhat} dòng thay đổi)`); hLoad(); } catch (e) { toast(e.message, 1); } };
   $('hXuat').onclick = hXuatCsv;
   $('hTbl').tBodies[0].onclick = e => {
@@ -319,7 +319,7 @@ function hRender() {
   const ip = (k, val, ex = '') => `<input id="hf_${k}" value="${esc(val ?? '')}" ${v} ${ex}>`;
   const fl = (cls, lb, html) => `<div class="${cls}"><label>${lb}</label>${html}</div>`;
   $('hfTitle').textContent = `${TIEUDE[l.nhom]} ${h.so_ct || ''}`;
-  $('hfTag').innerHTML = h.order_id ? `<span class="tag">Lập tự động từ đơn OMS #${h.order_id}${h.don_tt ? ' · ' + esc(h.don_tt) : ''}</span>` : (h.id && l.nhom !== 'ck' && (l.nhom === 'ban' || l.nhom === 'mua') ? `<span class="tag ${h.con_no > 0 ? 'gr' : ''}">${esc(h.tt_thanh_toan || '')}</span>` : '');
+  $('hfTag').innerHTML = h.order_id ? `<span class="tag">Lập tự động từ đơn OMS #${h.order_id}${h.don_tt ? ' · ' + esc(h.don_tt) : ''}</span>` : h.meinv_tid && !h.id ? `<span class="tag">Từ hóa đơn meInvoice ${esc(h.ky_hieu_hd)} số ${esc(h.so_hd)} — kiểm tra rồi bấm Cất</span>` : (h.id && l.nhom !== 'ck' && (l.nhom === 'ban' || l.nhom === 'mua') ? `<span class="tag ${h.con_no > 0 ? 'gr' : ''}">${esc(h.tt_thanh_toan || '')}</span>` : '');
   const nhom = HDM.loai.filter(x => x.nhom === l.nhom);
   const khoSel = (k, val) => `<select id="hf_${k}" ${v}><option value="0">— Chọn kho —</option>${HDM.kho.map(w => `<option value="${w.id}" ${w.id === Number(val) ? 'selected' : ''}>${esc(w.ten_kho)}${Number(w.active) === 0 ? ' (ngừng)' : ''}</option>`).join('')}</select>`;
   // Dòng trên cùng: loại chứng từ + thanh toán (như MISA)
@@ -535,6 +535,7 @@ async function hLuu(sau) {
     const r = await api('/oms/api/kt/hang', body);
     toast(`Đã cất ${TIEUDE[h.nhom || HL()[h.loai_ct].nhom].toLowerCase()} ${r.so_ct}`);
     HF.dirty = false; HSEL = r.id;
+    if (h.meinv_tid && typeof miSauLuu === 'function') miSauLuu(h.meinv_tid, r);
     if (HTAB !== 'kk' && HTAB !== 'ton' && $('hTbl')) hLoad();
     if (sau === 'them') return hOpen({ loai_ct: h.loai_ct });
     if (sau === 'in') hIn(r.id);
@@ -647,4 +648,181 @@ async function hTon() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'ton-kho.csv'; a.click();
   };
   tai();
+}
+
+// ====================== LẤY HÓA ĐƠN TỪ MEINVOICE (như MISA Bán hàng → Lấy hóa đơn từ meInvoice) ======================
+// Đọc hoá đơn đã phát hành của hộ trên meInvoice (/oms/api/kt/meinv), lập chứng từ bán hàng từng hoá đơn (mở form như MISA)
+// hoặc nhiều hoá đơn đã tick cùng lúc.
+let MI = null;
+function miMo() {
+  if (!$('miPg')) {
+    const d = document.createElement('div'); d.id = 'miPg';
+    d.style.cssText = 'position:fixed;inset:0;background:#eceef1;z-index:70;display:flex;flex-direction:column';
+    document.body.appendChild(d);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && MI && !$('miPg').classList.contains('hidden') && $('hfrm')?.classList.contains('hidden') !== false && $('modal').classList.contains('hidden') && !MENU) miDong(); }, true); // capture: chạy trước Esc của form chứng từ
+  }
+  let p; try { p = JSON.parse(localStorage.omsKtMiP || 'null'); } catch { }
+  MI = { p: p || { code: '1', ht: 'chua', k: 'thangnay', ky: [] }, items: null, sel: new Set(), page: 1, size: Number(localStorage.omsKtMiSize) || 20, q: '', kyDs: null };
+  const [tu, den] = kyRange(MI.p.k === 'tuy' ? MI.p : { k: MI.p.k });
+  const pg = $('miPg'); pg.classList.remove('hidden');
+  pg.innerHTML = `<div style="background:#fff;height:56px;display:flex;align-items:center;gap:14px;padding:0 18px">
+      <h2 style="margin:0;font-size:22px">Lấy hóa đơn từ meInvoice</h2><span class="hint" id="miCn"></span>
+      <button id="miX" title="Đóng (Esc)" style="margin-left:auto;border:0;background:none;font-size:24px;color:#6b7280">✕</button></div>
+    <div style="display:flex;gap:8px;align-items:center;padding:10px 14px;flex-wrap:wrap">
+      <label class="mif">Loại hóa đơn: <select id="miCode"><option value="1">Hóa đơn NĐ 123 (Có mã CQT)</option><option value="0">Hóa đơn NĐ 123 (Không có mã CQT)</option></select></label>
+      <label class="mif">TT hạch toán: <select id="miHt"><option value="chua">Chưa hạch toán</option><option value="da">Đã hạch toán</option><option value="">Tất cả</option></select></label>
+      <label class="mif">Thời gian: <select id="miKy">${KY.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+      <input type="date" id="miTu" value="${MI.p.k === 'tuy' ? MI.p.tu : tu}" style="width:140px"><input type="date" id="miDen" value="${MI.p.k === 'tuy' ? MI.p.den : den}" style="width:140px">
+      <span class="mif" id="miKyHd" style="min-width:260px;cursor:pointer">Ký hiệu HĐ: <b id="miKyTxt">Tất cả</b> ▾</span>
+      <button class="wbtn" id="miLay">Lấy dữ liệu</button></div>
+    <section class="card" style="flex:1;margin:0 14px 14px;display:flex;flex-direction:column;min-height:0">
+      <div class="tb"><div class="search"><input id="miQ" placeholder="Nhập từ khóa tìm kiếm"></div><span id="miSelBar" class="hint"></span><span class="sp"></span>
+        <button class="gbtn hidden" id="miLapNhieu">Lập chứng từ bán hàng</button><button class="ib" id="miRef" title="Lấy lại dữ liệu">⟳</button><button class="ib" id="miXuat" title="Xuất ra Excel (CSV)">⇩</button></div>
+      <div class="tblWrap"><table class="g" id="miTbl"><thead><tr><th class="ck"><input type="checkbox" id="miAll"></th><th>Ngày hóa đơn</th><th>Số hóa đơn</th><th>Mẫu số</th><th>Ký hiệu</th><th>Khách hàng</th><th>Mã số thuế</th>
+        <th class="num">Giá trị hóa đơn</th><th>TT hóa đơn</th><th>TT hạch toán</th><th>Loại</th><th class="act">Chức năng</th></tr></thead><tbody></tbody></table></div>
+      <div class="pager"><span>Tổng số: <b id="miTong">0</b></span><span class="sp"></span>Số dòng/trang
+        <select id="miSize">${[20, 50, 100, 200].map(n => `<option ${n === MI.size ? 'selected' : ''}>${n}</option>`).join('')}</select><span id="miPgInfo"></span>
+        <button id="miFirst">«</button><button id="miPrev">‹</button><button id="miNext">›</button><button id="miLast">»</button></div></section>`;
+  $('miCode').value = MI.p.code; $('miHt').value = MI.p.ht; $('miKy').value = MI.p.k;
+  $('miCn').textContent = INIT.branches.find(b => b.id === CN)?.ten || '';
+  $('miX').onclick = miDong;
+  $('miKy').onchange = () => { if ($('miKy').value === 'tuy') return; const [a, b] = kyRange({ k: $('miKy').value }); $('miTu').value = a; $('miDen').value = b; };
+  $('miTu').onchange = $('miDen').onchange = () => { $('miKy').value = 'tuy'; };
+  $('miHt').onchange = () => { MI.p.ht = $('miHt').value; miLuuP(); MI.page = 1; miVe(); };
+  $('miCode').onchange = () => { MI.p.code = $('miCode').value; MI.p.ky = []; miKyTxt(); };
+  $('miKyHd').onclick = e => { e.stopPropagation(); miChonKy(); };
+  $('miLay').onclick = $('miRef').onclick = miLay;
+  let t = null; $('miQ').oninput = () => { clearTimeout(t); t = setTimeout(() => { MI.q = $('miQ').value; MI.page = 1; miVe(); }, 250); };
+  $('miSize').onchange = () => { MI.size = Number($('miSize').value); localStorage.omsKtMiSize = MI.size; MI.page = 1; miVe(); };
+  const trang = f => () => { const n = Math.max(1, Math.ceil(miLoc().length / MI.size)); MI.page = Math.min(n, Math.max(1, f(MI.page, n))); miVe(); };
+  $('miFirst').onclick = trang(() => 1); $('miPrev').onclick = trang(p => p - 1); $('miNext').onclick = trang(p => p + 1); $('miLast').onclick = trang((p, n) => n);
+  $('miAll').onchange = () => { const ds = miTrang(); ds.forEach(x => { if (x.ht) return; $('miAll').checked ? MI.sel.add(x.tid) : MI.sel.delete(x.tid); }); miVe(); };
+  $('miLapNhieu').onclick = miLapNhieu;
+  $('miXuat').onclick = miXuat;
+  $('miTbl').onclick = miClick;
+  miKyTxt();
+  miLay();
+}
+function miDong() { $('miPg')?.classList.add('hidden'); MI = null; if ($('hTbl')) hLoad(); }
+function miLuuP() { localStorage.omsKtMiP = JSON.stringify(MI.p); }
+function miKyTxt() { $('miKyTxt').textContent = MI.p.ky?.length ? MI.p.ky.join(', ') : 'Tất cả'; }
+async function miChonKy() {
+  if (!MI.kyDs) {
+    try { MI.kyDs = (await api(`/oms/api/kt/meinv/ky-hieu?cn=${CN}&nam=${($('miDen').value || INIT.homNay).slice(0, 4)}`)).ky; } catch (e) { return toast(e.message, 1); }
+  }
+  const ds = MI.kyDs.filter(k => k.co_ma === (MI.p.code === '1'));
+  const chon = new Set(MI.p.ky || []);
+  openModal('Ký hiệu hóa đơn', `<label style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" id="miKyAll" ${chon.size ? '' : 'checked'} style="width:auto;height:auto"> Tất cả</label>
+    <div style="max-height:320px;overflow:auto;border:1px solid var(--line)"><table class="g"><thead><tr><th class="ck"></th><th>Ký hiệu</th><th>Tên mẫu</th></tr></thead><tbody id="miKyB">
+    ${ds.map(k => `<tr><td class="ck"><input type="checkbox" value="${esc(k.ky)}" ${chon.has(k.ky) ? 'checked' : ''}></td><td>${esc(k.ky)}${k.ngung ? ' <span class="hint">(ngừng)</span>' : ''}</td><td>${esc(k.ten)}</td></tr>`).join('') || `<tr><td colspan="3" class="empty">meInvoice không trả ký hiệu nào cho loại hóa đơn này</td></tr>`}</tbody></table></div>`,
+  [['Đồng ý', () => { MI.p.ky = $('miKyAll').checked ? [] : [...document.querySelectorAll('#miKyB input:checked')].map(i => i.value); miLuuP(); miKyTxt(); closeModal(); }]], '560px');
+  $('miKyAll').onchange = () => { if ($('miKyAll').checked) document.querySelectorAll('#miKyB input').forEach(i => (i.checked = false)); };
+  $('miKyB').onchange = () => { $('miKyAll').checked = !document.querySelector('#miKyB input:checked'); };
+}
+async function miLay() {
+  if (!MI) return;
+  const k = $('miKy').value, tu = $('miTu').value, den = $('miDen').value;
+  if (!tu || !den || tu > den) return toast('Chọn khoảng ngày hợp lệ', 1);
+  Object.assign(MI.p, { code: $('miCode').value, ht: $('miHt').value, k, tu, den }); miLuuP();
+  MI.sel.clear(); MI.page = 1;
+  $('miTbl').tBodies[0].innerHTML = `<tr><td colspan="12" class="empty">Đang lấy hóa đơn từ meInvoice…</td></tr>`;
+  $('miLay').disabled = true;
+  try {
+    const r = await api(`/oms/api/kt/meinv?cn=${CN}&since=${tu}&until=${den}&code=${MI.p.code}&ky=${encodeURIComponent((MI.p.ky || []).join(','))}`);
+    MI.items = r.items;
+    if (!r.du) toast(`meInvoice có ${r.total} hóa đơn, mới lấy ${r.items.length} — thu hẹp khoảng ngày để lấy hết`, 1);
+    miVe();
+  } catch (e) { MI.items = []; $('miTbl').tBodies[0].innerHTML = `<tr><td colspan="12" class="empty err">${esc(e.message)}</td></tr>`; miDem(); }
+  finally { $('miLay').disabled = false; }
+}
+function miLoc() {
+  if (!MI?.items) return [];
+  const q = boDauMi(MI.q), ht = MI.p.ht;
+  return MI.items.filter(x => (!ht || (ht === 'da') === !!x.ht) && (!q || boDauMi(`${x.so} ${x.ky} ${x.kh} ${x.mst} ${x.ten_loai} ${x.ht?.so_ct || ''}`).includes(q)));
+}
+const boDauMi = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+const miTrang = () => miLoc().slice((MI.page - 1) * MI.size, MI.page * MI.size);
+function miDem() {
+  const ds = miLoc(), n = Math.max(1, Math.ceil(ds.length / MI.size));
+  $('miTong').textContent = ds.length;
+  $('miPgInfo').textContent = ds.length ? `${(MI.page - 1) * MI.size + 1} - ${Math.min(ds.length, MI.page * MI.size)}` : '';
+  [...MI.sel].forEach(t => { const x = MI.items?.find(i => i.tid === t); if (!x || x.ht) MI.sel.delete(t); });
+  $('miSelBar').textContent = MI.sel.size ? `Đã chọn ${MI.sel.size} hóa đơn` : '';
+  $('miLapNhieu').classList.toggle('hidden', !MI.sel.size);
+  $('miLapNhieu').textContent = `Lập chứng từ bán hàng (${MI.sel.size})`;
+  void n;
+}
+function miVe() {
+  if (!MI || !MI.items) return;
+  const ds = miTrang();
+  $('miTbl').tBodies[0].innerHTML = ds.map(x => `<tr data-tid="${esc(x.tid)}" class="${MI.sel.has(x.tid) ? 'sel' : ''}">
+      <td class="ck"><input type="checkbox" ${MI.sel.has(x.tid) ? 'checked' : ''} ${x.ht ? 'disabled title="Đã hạch toán"' : ''}></td>
+      <td>${dmy(x.ngay)}</td><td><a href="#" data-xem="${esc(x.tid)}">${esc(x.so)}</a></td><td>${esc(x.mau)}</td><td>${esc(x.ky.slice(1) ? x.ky : x.ky)}</td>
+      <td>${esc(x.kh)}</td><td>${esc(x.mst)}</td><td class="num">${fmt(Math.round(x.tong))}</td>
+      <td><span class="tag">● ${esc(x.tt_hd)}</span></td><td>${x.ht ? `<span class="tag gr">● Đã hạch toán</span>` : `<span class="tag">● Chưa hạch toán</span>`}</td>
+      <td>${x.may_tinh_tien ? 'Hóa đơn từ máy tính tiền' : 'Hóa đơn điện tử'}</td>
+      <td class="act">${x.ht ? `<a href="#" data-ct="${x.ht.id}">Xem ${esc(x.ht.so_ct)}</a>` : `<a href="#" data-lap="${esc(x.tid)}">Lập Chứng từ bán hàng</a>`}</td></tr>`).join('')
+    || `<tr><td colspan="12" class="empty">Không có hóa đơn</td></tr>`;
+  $('miAll').checked = ds.length > 0 && ds.filter(x => !x.ht).every(x => MI.sel.has(x.tid)) && ds.some(x => !x.ht);
+  miDem();
+}
+async function miClick(e) {
+  const tr = e.target.closest('tr[data-tid]'); if (!tr) return;
+  const x = MI.items.find(i => i.tid === tr.dataset.tid); if (!x) return;
+  if (e.target.type === 'checkbox') { e.target.checked ? MI.sel.add(x.tid) : MI.sel.delete(x.tid); tr.classList.toggle('sel', e.target.checked); return miDem(); }
+  const a = e.target.closest('a'); if (!a) return;
+  e.preventDefault();
+  if (a.dataset.ct) return hOpen({ id: Number(a.dataset.ct) }, true);
+  if (a.dataset.xem) return miXem(x);
+  if (a.dataset.lap) return miLap(x);
+}
+// Mở form chứng từ bán hàng điền sẵn từ hoá đơn (chưa lưu; kế toán kiểm tra rồi Cất)
+async function miLap(x) {
+  try {
+    const r = await api('/oms/api/kt/meinv/body', { cn: CN, inv: x });
+    if (r.da) { x.ht = r.da; miVe(); return toast(`Hóa đơn này đã có chứng từ ${r.da.so_ct}`, 1); }
+    await hOpen({ from: r.hd, dong: r.dong });
+    if (r.hd.chuaGhepSp) toast(`${r.hd.chuaGhepSp} dòng chưa ghép được mã hàng trong danh mục Sản phẩm — chọn mã hàng để xuất kho`, 1);
+  } catch (e) { toast(e.message, 1); }
+}
+function miSauLuu(tid, r) { const x = MI?.items?.find(i => i.tid === tid); if (x) { x.ht = { id: r.id, so_ct: r.so_ct }; MI.sel.delete(tid); miVe(); } }
+async function miLapNhieu() {
+  const invs = MI.items.filter(x => MI.sel.has(x.tid) && !x.ht);
+  if (!invs.length) return;
+  xacNhan(`Lập ${invs.length} chứng từ bán hàng (kiêm phiếu xuất kho) từ các hóa đơn đã chọn? Mã hàng ghép theo mã / tên hàng trong danh mục Sản phẩm; dòng chưa ghép được thì không xuất kho.`, async () => {
+    $('miLapNhieu').disabled = true;
+    try {
+      const out = { lap: 0, trung: 0, chuaGhepSp: 0, loi: [] };
+      for (let i = 0; i < invs.length; i += 100) {
+        const r = await api('/oms/api/kt/meinv/lap', { cn: CN, invs: invs.slice(i, i + 100) });
+        out.lap += r.lap; out.trung += r.trung; out.chuaGhepSp += r.chuaGhepSp; out.loi.push(...r.loi);
+        for (const [tid, h] of Object.entries(r.ht || {})) { const x = MI.items.find(z => z.tid === tid); if (x) x.ht = h; MI.sel.delete(tid); }
+      }
+      miVe();
+      if (out.loi.length) openModal('Kết quả lập chứng từ', `<div>Đã lập <b>${out.lap}</b> chứng từ${out.trung ? `, ${out.trung} hóa đơn đã có chứng từ` : ''}${out.chuaGhepSp ? `, ${out.chuaGhepSp} chứng từ có dòng chưa ghép mã hàng` : ''}.</div>
+        <div class="err" style="margin-top:8px;max-height:300px;overflow:auto">${out.loi.map(esc).join('<br>')}</div>`, [], '620px');
+      else toast(`Đã lập ${out.lap} chứng từ bán hàng${out.trung ? `, ${out.trung} hóa đơn đã có chứng từ` : ''}${out.chuaGhepSp ? ` · ${out.chuaGhepSp} chứng từ có dòng chưa ghép mã hàng` : ''}`);
+    } catch (e) { toast(e.message, 1); }
+    finally { $('miLapNhieu').disabled = false; }
+  }, 'Lập chứng từ');
+}
+// Xem hoá đơn (dòng hàng như trên meInvoice)
+function miXem(x) {
+  const thue = x.dong.some(d => d.tien_thue);
+  openModal(`Hóa đơn ${x.ky} số ${x.so} — ${dmy(x.ngay)}`, `<div class="hint" style="margin-bottom:8px">${esc(x.ten_loai)} · ${esc(x.tt_hd)}${x.goc ? ' (HĐ gốc ' + esc(x.goc) + ')' : ''} · Mã tra cứu ${esc(x.tid)}</div>
+    <div>Khách hàng: <b>${esc(x.kh || 'Người mua không lấy hóa đơn')}</b>${x.mst ? ' · MST ' + esc(x.mst) : ''}${x.sdt ? ' · ' + esc(x.sdt) : ''}</div>
+    ${x.dia_chi ? `<div>Địa chỉ: ${esc(x.dia_chi)}</div>` : ''}${x.don ? `<div>Mã đơn hàng: ${esc(x.don)}</div>` : ''}<div>Hình thức thanh toán: ${esc(x.pttt)}</div>
+    <div style="overflow:auto;margin-top:10px"><table class="g"><thead><tr><th>#</th><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th><th class="num">Số lượng</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th><th class="num">Chiết khấu</th>${thue ? '<th>Thuế suất</th><th class="num">Tiền thuế</th>' : ''}</tr></thead>
+    <tbody>${x.dong.map((d, i) => `<tr><td>${i + 1}</td><td>${esc(d.ma)}</td><td>${esc(d.ten)}${d.loai === 2 ? ' <span class="hint">(khuyến mại)</span>' : d.loai === 3 ? ' <span class="hint">(chiết khấu)</span>' : d.loai === 4 ? ' <span class="hint">(ghi chú)</span>' : ''}</td><td>${esc(d.dvt)}</td>
+      <td class="num">${d.loai >= 3 && d.loai <= 4 ? '' : fmtSl(d.sl)}</td><td class="num">${d.loai >= 3 && d.loai <= 4 ? '' : fmt(d.gia)}</td><td class="num">${d.loai === 4 ? '' : fmt(Math.round(d.tien))}</td><td class="num">${d.ck ? fmt(Math.round(d.ck)) : ''}</td>${thue ? `<td>${esc(d.thue)}</td><td class="num">${d.tien_thue ? fmt(Math.round(d.tien_thue)) : ''}</td>` : ''}</tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="${thue ? 9 : 7}" class="num"><b>Tổng tiền thanh toán</b></td><td class="num"><b>${fmt(Math.round(x.tong))}</b></td></tr></tfoot></table></div>`,
+  x.ht ? [['Xem chứng từ ' + x.ht.so_ct, () => { closeModal(); hOpen({ id: x.ht.id }, true); }]] : [['Lập Chứng từ bán hàng', () => { closeModal(); miLap(x); }]], '900px');
+}
+function miXuat() {
+  const ds = miLoc(); if (!ds.length) return toast('Không có hóa đơn', 1);
+  const q = v => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = [['Ngày hóa đơn', 'Số hóa đơn', 'Mẫu số', 'Ký hiệu', 'Khách hàng', 'Mã số thuế', 'Giá trị hóa đơn', 'TT hóa đơn', 'TT hạch toán', 'Loại', 'Chứng từ'].join(','),
+    ...ds.map(x => [dmy(x.ngay), x.so, x.mau, x.ky, x.kh, x.mst, Math.round(x.tong), x.tt_hd, x.ht ? 'Đã hạch toán' : 'Chưa hạch toán', x.may_tinh_tien ? 'Hóa đơn từ máy tính tiền' : 'Hóa đơn điện tử', x.ht?.so_ct || ''].map(q).join(','))];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  a.download = `hoa-don-meinvoice_${MI.p.tu}_${MI.p.den}.csv`; a.click();
 }

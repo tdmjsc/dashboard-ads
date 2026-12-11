@@ -2872,7 +2872,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   // Tự trừ tồn theo đơn gửi đi trên OMS + trên Sandbox (oms-ton-tu-dong.js, tab "Tự trừ tồn" trang /oms-kho-hang.html)
   mountTonTuDong(app, { db, getPool, requireRole, jsonParser, wrap, khoHang, normPhone });
   // Kế toán: sổ quỹ tiền mặt + tiền gửi theo giao diện MISA HKD (oms-ke-toan.js, trang /oms-ke-toan.html, chỉ admin)
-  mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase: () => ensureTables(getPool()) });
+  mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase: () => ensureTables(getPool()), misa: { app: misaApp, withToken: misaWithToken } });
   // Zalo Mini App: khách xem SP + đặt hàng về OMS, gửi khuyến mại qua Zalo OA (oms-zalo.js, trang /oms-zalo.html)
   mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase: () => ensureTables(getPool()), pickSale, logOrder,
     normPhone, parseAddress, utcStr, push: (...a) => app._omsPush?.(...a) });

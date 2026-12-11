@@ -156,6 +156,14 @@ export function misaClient({ clientId, clientSecret, fetchImpl = fetch }) {
       if (!ok(d) && !results.length) throw fail(d);
       return results;
     },
+    // Danh sách hoá đơn đã phát hành (có dòng hàng), phân trang. withCode: true = có mã CQT. Data = chuỗi JSON { PageData, TotalCount }
+    // (đã kiểm chứng 11/12/2026 trên tài khoản kiểm thử). series = ['2C26MYY'…] (ký hiệu đủ 7 ký tự), [] = mọi ký hiệu.
+    async paging(token, { withCode = true, from, to, skip = 0, take = 100, series = [] } = {}) {
+      const d = await call('/invoice/paging', { headers: { ...base, Authorization: `Bearer ${token}` }, query: { invoiceWithCode: String(!!withCode) },
+        body: { FromDate: from, ToDate: to, Skip: skip, Take: take, ListInvTemplate: series }, fetchImpl, timeoutMs: 60000 });
+      if (!ok(d)) throw fail(d);
+      return d;
+    },
     // Trạng thái theo RefID (inputType 2) hoặc TransactionID (1)
     async status(token, ids, { byRef = true, withCode = false, mayTinhTien = false } = {}) {
       const d = await call('/invoice/status', { headers: { ...base, Authorization: `Bearer ${token}` }, body: ids,

@@ -107,6 +107,7 @@ export function kiemTraHd(b) {
     tt_tt, pt_tt, tk_id, so_ngay_no, han_tt: ngayOk(b.han_tt) ? b.han_tt : null,
     kho_id: l.kho ? khoHd : 0, kho_den_id: khoDen, hd_lq_id: l.nhom.startsWith('tra_') ? Number(b.hd_lq_id) || 0 : 0,
     dong, tong_hang, tong_ck, tong_thue, tong_tt,
+    meinv_tid: l.nhom === 'ban' ? s(b.meinv_tid, 40) || null : null,
   };
 }
 
@@ -200,11 +201,74 @@ export function ctTuDon(o, sps, map, khoId, ngayHt) {
   };
 }
 
+// ---- Hoá đơn meInvoice (POST /invoice/paging, đã kiểm chứng 11/12/2026 trên tài khoản kiểm thử MISA) ----
+// Data là chuỗi JSON { PageData: chuỗi JSON mảng hoá đơn, TotalCount }. Mỗi hoá đơn có đủ dòng hàng (OriginalInvoiceDetail).
+export function docTrangMeInv(d) {
+  const p = v => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
+  const D = p(d?.Data ?? d?.data) || {};
+  const items = p(D.PageData ?? D.pageData) || [];
+  return { items: Array.isArray(items) ? items : [], total: Number(D.TotalCount ?? D.totalCount) || 0 };
+}
+const thueMeInv = v => { const m = /^(\d+(?:[.,]\d+)?)\s*%$/.exec(String(v || '').trim()); return m && THUE.includes(String(Number(m[1].replace(',', '.')))) ? String(Number(m[1].replace(',', '.'))) : ''; };
+// Hoá đơn meInvoice → bản gọn gửi trình duyệt (chỉ trường cần dùng)
+export function gonMeInv(x) {
+  const n = v => Number(v) || 0;
+  const loai = x.ReferenceType === 1 ? 'Hóa đơn thay thế' : x.ReferenceType === 2 ? 'Hóa đơn điều chỉnh' : 'Hóa đơn mới';
+  return {
+    tid: String(x.TransactionID || ''), ref: String(x.RefID || ''), so: String(x.InvNo || ''), ky: String(x.InvSeries || ''), mau: String(x.InvTemplateNo || String(x.InvSeries || '').slice(0, 1)),
+    ngay: String(x.InvDate || '').slice(0, 10), ten_loai: String(x.InvoiceName || ''), tt_hd: loai,
+    may_tinh_tien: String(x.InvSeries || '')[4] === 'M',
+    kh_ma: String(x.BuyerCode || '').trim(), kh: String(x.BuyerLegalName || x.BuyerFullName || '').trim(), nguoi: String(x.BuyerFullName || '').trim(),
+    mst: String(x.BuyerTaxCode || '').trim(), dia_chi: String(x.BuyerAddress || '').trim(), sdt: String(x.BuyerPhoneNumber || '').trim(),
+    don: String(x.BuyerOrderCode || '').trim(), pttt: String(x.PaymentMethodName || ''),
+    tong_hang: n(x.TotalSaleAmountOC ?? x.TotalAmountWithoutVATOC), tong_ck: n(x.TotalDiscountAmountOC), tong_thue: n(x.TotalVATAmountOC), tong: n(x.TotalAmountOC ?? x.TotalAmount),
+    goc: x.ReferenceType ? `${x.OrgInvTemplateNo || ''}${x.OrgInvSeries || ''} số ${x.OrgInvNo || ''}` : '',
+    dong: (x.OriginalInvoiceDetail || []).map(d => ({ loai: n(d.ItemType) || 1, ma: String(d.ItemCode || '').trim(), ten: String(d.ItemName || '').trim(), dvt: String(d.UnitName || '').trim(),
+      sl: n(d.Quantity), gia: n(d.UnitPrice), tien: n(d.AmountOC ?? d.Amount), ck: n(d.DiscountAmountOC ?? d.DiscountAmount), thue: String(d.VATRateName || ''), tien_thue: n(d.VATAmountOC ?? d.VATAmount) })),
+  };
+}
+// Hoá đơn (bản gọn) → body chứng từ bán hàng (như "Lập Chứng từ bán hàng" của MISA).
+// Dòng: 1 / 5 hàng hoá, 2 khuyến mại (giá 0), 3 chiết khấu thương mại → chia vào chiết khấu các dòng hàng, 4 ghi chú → bỏ.
+// Mã hàng: ItemCode = mã SP OMS → ghép tay ở tab Tự trừ tồn (ten:) → tên gần đúng (khopSp). Không ghép được → dòng không mã hàng (không xuất kho).
+export function ctTuMeInv(inv, sps, map, khoId) {
+  const spMa = Object.fromEntries(sps.filter(p => p.ma_sp).map(p => [String(p.ma_sp).trim().toUpperCase(), p]));
+  const dong = [];
+  let ckTm = 0, chuaGhep = 0;
+  for (const d of inv.dong || []) {
+    if (d.loai === 4) continue;
+    if (d.loai === 3) { ckTm += Math.abs(Math.round(d.tien)); continue; }
+    const ten = d.ten || 'Hàng hoá';
+    const m = map['ten:' + spKey(ten)];
+    const sp = (d.ma && spMa[d.ma.toUpperCase()]) || sps.find(p => Number(p.id) === Number(m?.product_id || khopSp(ten, sps)));
+    const he = sp && m && Number(m.product_id) === Number(sp.id) ? m.he_so || 1 : 1;
+    const km = d.loai === 2;
+    const tien = km ? 0 : Math.max(0, Math.round(d.tien || d.sl * d.gia));
+    const sl = Math.max(0, Number(d.sl) || 0) * he;
+    if (!sp) chuaGhep++;
+    dong.push({ product_id: sp ? Number(sp.id) : 0, ma_hang: sp?.ma_sp || d.ma || '', ten_hang: (km ? ten + ' (khuyến mại)' : ten).slice(0, 255), dvt: d.dvt.slice(0, 30),
+      kho_id: sp ? khoId : 0, so_luong: sl, don_gia: sl ? Math.round(tien / sl) : Math.round(d.gia), thanh_tien: tien, ck_tien: Math.min(tien, Math.max(0, Math.round(d.ck))), thue: thueMeInv(d.thue) });
+  }
+  // Chiết khấu thương mại chia theo tỷ lệ thành tiền còn lại
+  if (ckTm) {
+    const con = dong.map(d => d.thanh_tien - d.ck_tien), tong = con.reduce((a, b) => a + b, 0);
+    let du = Math.min(ckTm, tong);
+    dong.forEach((d, i) => { if (!tong) return; const v = i === dong.length - 1 ? du : Math.min(du, Math.round(ckTm * con[i] / tong)); d.ck_tien += Math.min(v, d.thanh_tien - d.ck_tien); du -= v; });
+  }
+  if (!dong.length) dong.push({ product_id: 0, ma_hang: '', ten_hang: inv.ten_loai || 'Hàng hoá', dvt: '', kho_id: 0, so_luong: 1, don_gia: Math.round(inv.tong), thanh_tien: Math.round(inv.tong), ck_tien: 0, thue: '' });
+  const kh = inv.kh || 'Bán cho người tiêu dùng';
+  return {
+    loai_ct: 'ban_1', ngay_ht: inv.ngay, ngay_ct: inv.ngay, dt_ma: inv.kh_ma.slice(0, 50), dt_ten: kh.slice(0, 255), mst: inv.mst.slice(0, 20), dia_chi: inv.dia_chi.slice(0, 255),
+    nguoi: (inv.nguoi || '').slice(0, 120), dien_giai: `Bán hàng ${kh} theo hóa đơn số ${inv.so}`.slice(0, 500),
+    tham_chieu: (inv.don ? 'ĐH ' + inv.don : '').slice(0, 255), so_hd: inv.so, ky_hieu_hd: inv.ky, ngay_hd: inv.ngay, lap_hd: 1,
+    tt_tt: 'chua', pt_tt: 'tm', kho_id: khoId, dong, meinv_tid: inv.tid, chuaGhepSp: chuaGhep,
+  };
+}
+
 // Ngày (giờ VN) của 1 thời điểm UTC "YYYY-MM-DD HH:MM:SS" / Date
 export const ngayVN = v => { if (!v) return ''; const d = v instanceof Date ? v : new Date(String(v).replace(' ', 'T') + 'Z'); return isNaN(d) ? '' : new Date(d.getTime() + 7 * 3600000).toISOString().slice(0, 10); };
 
 // =====================================================================
-export function mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ensure: ensureCt, nguoi, utcStr, log: logCt, cnOf, soCtMoiCt }) {
+export function mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ensure: ensureCt, nguoi, utcStr, log: logCt, cnOf, soCtMoiCt, misa = null }) {
   let ready = null;
   const ensure = () => (ready ||= ensureNow().catch(e => { ready = null; throw e; }));
   async function ensureNow() {
@@ -248,6 +312,9 @@ export function mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ens
       id INT AUTO_INCREMENT PRIMARY KEY, hd_id INT NOT NULL, at VARCHAR(19) NOT NULL,
       nguoi VARCHAR(160) NOT NULL DEFAULT '', hanh_dong VARCHAR(40) NOT NULL, chi_tiet TEXT, INDEX idx_hd (hd_id)
     ) CHARACTER SET utf8mb4`);
+    // meinv_tid: TransactionID hoá đơn meInvoice đã lập chứng từ (Lấy hóa đơn từ meInvoice); xoá chứng từ thì lập lại được
+    await db('ALTER TABLE oms_kt_hd ADD COLUMN meinv_tid VARCHAR(40) NULL').catch(e => { if (e.code !== 'ER_DUP_FIELDNAME') throw e; });
+    await db('ALTER TABLE oms_kt_hd ADD UNIQUE KEY uq_meinv (chi_nhanh_id, meinv_tid, del_key)').catch(e => { if (e.code !== 'ER_DUP_KEYNAME') throw e; });
     // Kiểm kê kho (kế toán): dong = JSON [{product_id, ma, ten, so_so, gt_so, so_dem}]
     await db(`CREATE TABLE IF NOT EXISTS oms_kt_kk_kho (
       id INT AUTO_INCREMENT PRIMARY KEY, chi_nhanh_id INT NOT NULL DEFAULT 1, kho_id INT NOT NULL DEFAULT 0,
@@ -497,8 +564,8 @@ export function mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ens
             await conn.query(`UPDATE oms_kt_hd SET ${cot.map(k => k + '=?').join(', ')}, so_kho=?, nguoi_sua=?, sua_at=? WHERE id=?`, [...vals, who, utcStr(), id]);
             await conn.query('DELETE FROM oms_kt_hd_dong WHERE hd_id=?', [id]);
           } else {
-            const [r] = await conn.query(`INSERT INTO oms_kt_hd (chi_nhanh_id, ${cot.join(', ')}, so_kho, order_id, nguoi_tao, tao_at) VALUES (?, ${cot.map(() => '?').join(', ')}, ?, ?, ?, ?)`,
-              [cn, ...vals, orderId, who, utcStr()]);
+            const [r] = await conn.query(`INSERT INTO oms_kt_hd (chi_nhanh_id, ${cot.join(', ')}, so_kho, order_id, meinv_tid, nguoi_tao, tao_at) VALUES (?, ${cot.map(() => '?').join(', ')}, ?, ?, ?, ?, ?)`,
+              [cn, ...vals, orderId, c.meinv_tid || null, who, utcStr()]);
             hdId = r.insertId;
           }
           await conn.query(`INSERT INTO oms_kt_hd_dong (hd_id, stt, product_id, ma_hang, ten_hang, dvt, kho_id, so_luong, don_gia, thanh_tien, ck_pct, ck_tien, thue, tien_thue, cp_khl, nhom_nn) VALUES ?`,
@@ -513,6 +580,7 @@ export function mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ens
           await conn.rollback().catch(() => {});
           if (e.code === 'ER_DUP_ENTRY') {
             if (/uq_don/.test(e.message)) throw Object.assign(new Error('Đơn OMS này đã có chứng từ'), { status: 409, trung: true });
+            if (/uq_meinv/.test(e.message)) throw Object.assign(new Error('Hóa đơn meInvoice này đã có chứng từ bán hàng'), { status: 409, trung: true });
             if ((tuSinh || tuSinhKho) && lan < 5) continue;
             throw Object.assign(new Error(`Số chứng từ ${c.so_ct}${c.so_kho ? ' / ' + c.so_kho : ''} đã có. Đổi số khác hoặc để trống để tự sinh.`), { status: 409 });
           }
@@ -744,5 +812,110 @@ export function mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ens
     setInterval(() => dongBoTatCa().catch(() => {}), 10 * 60 * 1000);
   }
 
-  return { kiemTraThanhToan, tinhGia };
+  // ---- Lấy hóa đơn từ meInvoice (như MISA Bán hàng → Lấy hóa đơn từ meInvoice) ----
+  // Đọc hoá đơn đã phát hành của hộ (tài khoản meInvoice ở Cấu hình OMS → chi nhánh) qua OpenAPI /invoice/paging (có dòng hàng),
+  // đánh dấu đã hạch toán = có chứng từ bán chưa xoá cùng TransactionID hoặc cùng số + ký hiệu HĐ. Lập chứng từ: ctTuMeInv.
+  async function meInvBranch(cn) {
+    if (!misa) throw Object.assign(new Error('Máy chủ chưa nối meInvoice'), { status: 500 });
+    const [br] = await db('SELECT * FROM oms_branches WHERE id=?', [cn]);
+    if (!br) throw Object.assign(new Error('Chi nhánh không tồn tại'), { status: 400 });
+    if (!br.ma_so_thue || !br.misa_username || !br.misa_password)
+      throw Object.assign(new Error(`Chi nhánh ${br.ten} chưa nhập MST / tài khoản / mật khẩu meInvoice (OMS → Cấu hình → Chi nhánh → Hoá đơn điện tử MISA)`), { status: 400 });
+    let client; try { client = await misa.app(); } catch (e) { throw Object.assign(new Error(e.message), { status: 400 }); }
+    return { br, client };
+  }
+  const meInvLoi = e => Object.assign(new Error(`meInvoice: ${e.message}${e.code && !String(e.message).includes(e.code) ? ` (${e.code})` : ''}`), { status: 502 });
+  app.get('/oms/api/kt/meinv/ky-hieu', admin, wrap(async (req, res) => {
+    await ensure();
+    const { br, client } = await meInvBranch(cnOf(req));
+    const nam = Number(String(req.query.nam || '').slice(0, 4)) || new Date().getFullYear();
+    const out = [];
+    for (const withCode of [true, false]) {
+      try {
+        const ds = await misa.withToken(br, client, tok => client.templates(tok, { withCode, year: nam }));
+        for (const t of ds) if (t.InvSeries && !out.some(x => x.ky === t.InvSeries)) out.push({ ky: t.InvSeries, ten: t.TemplateName || '', co_ma: withCode, ngung: !!t.Inactive });
+      } catch (e) { if (!out.length && withCode === false) throw meInvLoi(e); }
+    }
+    res.json({ ky: out });
+  }));
+  app.get('/oms/api/kt/meinv', admin, wrap(async (req, res) => {
+    await ensure();
+    const cn = cnOf(req), q = req.query;
+    const since = String(q.since || ''), until = String(q.until || '');
+    if (!ngayOk(since) || !ngayOk(until) || since > until) return res.status(400).json({ error: 'Khoảng ngày không hợp lệ' });
+    const withCode = q.code !== '0';
+    const series = String(q.ky || '').split(',').map(x => x.trim()).filter(x => /^[0-9A-Z]{7}$/i.test(x));
+    const { br, client } = await meInvBranch(cn);
+    // Mỗi trang 100 hoá đơn, tối đa 40 trang (4.000 hoá đơn); MISA giới hạn 60 lần gọi / 60 giây
+    const items = []; let total = 0;
+    try {
+      for (let p = 0; p < 40; p++) {
+        const r = docTrangMeInv(await misa.withToken(br, client, tok => client.paging(tok, { withCode, from: since, to: until, skip: p * 100, take: 100, series })));
+        total = r.total; items.push(...r.items.map(gonMeInv));
+        if (r.items.length < 100 || items.length >= total) break;
+      }
+    } catch (e) { if (e.status) throw e; throw meInvLoi(e); }
+    // Đã hạch toán: chứng từ bán chưa xoá cùng TransactionID, hoặc cùng số + ký hiệu hoá đơn
+    const sos = [...new Set(items.map(x => x.so).filter(Boolean))];
+    const ht = sos.length ? await db(`SELECT id, so_ct, so_hd, ky_hieu_hd, meinv_tid FROM oms_kt_hd WHERE chi_nhanh_id=? AND del_key=0 AND nhom='ban'
+      AND (meinv_tid IN (?) OR so_hd IN (?))`, [cn, items.map(x => x.tid).filter(Boolean).concat(['-']), sos]) : [];
+    const byTid = {}, bySo = {};
+    for (const h of ht) { if (h.meinv_tid) byTid[h.meinv_tid] = h; bySo[`${h.ky_hieu_hd}|${h.so_hd}`] ||= h; }
+    for (const x of items) {
+      const h = byTid[x.tid] || bySo[`${x.ky}|${x.so}`] || bySo[`${x.ky.slice(1)}|${x.so}`];
+      x.ht = h ? { id: Number(h.id), so_ct: h.so_ct } : null;
+    }
+    res.json({ items, total, du: items.length >= total, chi_nhanh: br.ten });
+  }));
+  // Hoá đơn (bản gọn từ /oms/api/kt/meinv) → body chứng từ để mở form, hoặc lập luôn nhiều chứng từ
+  async function boGhepMeInv(cn) {
+    const [sps, mapRows, khos] = await Promise.all([db('SELECT id, ma_sp, ten_sp FROM oms_products'),
+      db('SELECT khoa, product_id, he_so FROM oms_ton_sp_map').catch(() => []), khoCuaCn(cn)]);
+    const map = Object.fromEntries(mapRows.map(r => [r.khoa, { product_id: Number(r.product_id), he_so: Number(r.he_so) || 1 }]));
+    const khoActive = khos.filter(k => Number(k.active) !== 0);
+    const khoId = khoActive.length === 1 ? Number(khoActive[0].id) : (khos.length === 1 ? Number(khos[0].id) : 0);
+    return inv => {
+      const b = ctTuMeInv(inv, sps, map, khoId);
+      if (!khoId) b.dong.forEach(d => { d.kho_id = 0; });
+      return b;
+    };
+  }
+  const invOk = inv => inv && typeof inv === 'object' && /^[\w-]{1,40}$/.test(String(inv.tid || '')) && ngayOk(String(inv.ngay || '')) && Array.isArray(inv.dong) && inv.dong.length <= 400;
+  // Hoá đơn của RefID = misa_ref_id của đơn OMS (OMS tự xuất) → gắn order_id để "Lấy đơn OMS" không lập trùng
+  async function donCuaRef(refs) {
+    const ok = refs.filter(r => /^[0-9a-f-]{36}$/i.test(r));
+    if (!ok.length) return {};
+    const rows = await db('SELECT id, misa_ref_id FROM oms_orders WHERE misa_ref_id IN (?)', [ok]).catch(() => []);
+    return Object.fromEntries(rows.map(r => [r.misa_ref_id, Number(r.id)]));
+  }
+  app.post('/oms/api/kt/meinv/body', admin, jsonParser, wrap(async (req, res) => {
+    await ensure();
+    const inv = req.body?.inv;
+    if (!invOk(inv)) return res.status(400).json({ error: 'Dữ liệu hoá đơn không hợp lệ' });
+    const cn = cnOf(req);
+    const b = (await boGhepMeInv(cn))(inv);
+    const [h] = await db("SELECT id, so_ct FROM oms_kt_hd WHERE chi_nhanh_id=? AND del_key=0 AND nhom='ban' AND (meinv_tid=? OR (so_hd=? AND ky_hieu_hd=?)) LIMIT 1", [cn, inv.tid, inv.so, inv.ky]);
+    res.json({ hd: { ...b, id: 0, nhom: 'ban', so_ct: '', so_kho: '' }, dong: b.dong, da: h ? { id: Number(h.id), so_ct: h.so_ct } : null });
+  }));
+  app.post('/oms/api/kt/meinv/lap', admin, jsonParser, wrap(async (req, res) => {
+    await ensure();
+    const invs = Array.isArray(req.body?.invs) ? req.body.invs : [];
+    if (!invs.length || invs.length > 300) return res.status(400).json({ error: 'Chọn từ 1 đến 300 hoá đơn' });
+    const cn = cnOf(req);
+    const ghep = await boGhepMeInv(cn), don = await donCuaRef(invs.map(x => String(x?.ref || '')));
+    const out = { lap: 0, trung: 0, chuaGhepSp: 0, loi: [], ht: {} };
+    for (const inv of invs) {
+      if (!invOk(inv)) { out.loi.push(`HĐ ${inv?.so || '?'}: dữ liệu không hợp lệ`); continue; }
+      const [h] = await db("SELECT id, so_ct FROM oms_kt_hd WHERE chi_nhanh_id=? AND del_key=0 AND nhom='ban' AND (meinv_tid=? OR (so_hd=? AND ky_hieu_hd=?)) LIMIT 1", [cn, inv.tid, inv.so, inv.ky]);
+      if (h) { out.trung++; out.ht[inv.tid] = { id: Number(h.id), so_ct: h.so_ct }; continue; }
+      const b = ghep(inv);
+      try {
+        const r = await luuHd({ cn, id: 0, c: kiemTraHd(b), orderId: don[inv.ref] || null, req, who: nguoi(req) });
+        out.lap++; if (b.chuaGhepSp) out.chuaGhepSp++; out.ht[inv.tid] = { id: r.id, so_ct: r.so_ct };
+      } catch (e) { if (e.trung) out.trung++; else out.loi.push(`HĐ ${inv.so}: ${e.message}`); }
+    }
+    res.json(out);
+  }));
+
+  return { kiemTraThanhToan, tinhGia, ensure };
 }
