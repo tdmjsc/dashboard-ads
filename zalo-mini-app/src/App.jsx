@@ -53,7 +53,7 @@ export default function App() {
   const home = () => go('home');
   if (view.name === 'home') return <BaoHanh shop={shop} user={user} token={token} nguon={nguon} bhSp={params.bh} onQuanTam={quanTam}
     onShop={() => go('shop')} onDon={() => go('don')} onHdsd={sp => go('hdsd', { sp })} />;
-  if (view.name === 'hdsd') return <HuongDan sp={view.sp} onBack={home} />;
+  if (view.name === 'hdsd') return <HuongDan sp={view.sp} shop={shop} onBack={home} />;
   if (view.name === 'sp') return <ChiTiet sp={view.sp} onBack={() => go('shop')} onDat={() => go('dat', { sp: view.sp })} shop={shop} />;
   if (view.name === 'dat') return <DatHang sp={view.sp} onBack={() => go('sp', { sp: view.sp })} token={token} nguon={nguon} onXong={id => go('xong', { id, sp: view.sp })} />;
   if (view.name === 'xong') return (
@@ -175,8 +175,12 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
   const daQT = !!user?.followedOA;
   const ten = shop.ten_shop || 'Zalo OA';
   const coBh = !sp || sp.bh_thang > 0;
-  const coHdsd = sp && (sp.hdsd || (sp.video || []).length);
   const daKH = kq?.bao_hanh || (sp ? (cua || []).find(b => b.product_id === sp.id && conHan(b)) : null);
+  // SP để xem HDSD: SP của QR; QR không gắn SP thì SP vừa kích hoạt (máy chủ đoán theo đơn của SĐT).
+  // Nút luôn hiện khi có SP (người dùng báo 12/12/2026 không thấy nút): chưa nhập HDSD thì trang HDSD mời nhắn OA.
+  const spOf = id => (shop.sp_qr || []).find(p => p.id === id) || null;
+  const spHd = sp || (daKH ? spOf(daKH.product_id) : null);
+  const soVid = (spHd?.video || []).length;
 
   // Khách tự nhập SĐT mua hàng (người dùng chọn 12/12/2026: mục đích chính là khách quan tâm OA; Zalo chặn đổi
   // token SĐT với máy chủ ở nước ngoài). Bấm 1 nút: quan tâm OA (nếu chưa) → máy chủ đối chiếu đơn → nhắn tin OA.
@@ -241,7 +245,7 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
               <button className="btn zalo full big" disabled={dang} onClick={kichHoat}>
                 {dang ? 'Đang kích hoạt…' : daQT ? '🛡️ Kích hoạt bảo hành' : '🛡️ Quan tâm OA & kích hoạt'}</button>)}
 
-          {coHdsd && <button className="btn line full" onClick={() => onHdsd(sp)}>📖 Xem hướng dẫn sử dụng{(sp.video || []).length ? ' (có video)' : ''}</button>}
+          {spHd && <button className="btn line full" onClick={() => onHdsd(spHd)}>📖 Xem hướng dẫn sử dụng{soVid ? ' (có video)' : ''}</button>}
         </div>
 
         {!daKH && coBh && (
@@ -257,13 +261,14 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
           <div className="box bh-cua">
             <h3 className="box-title">Bảo hành của tôi</h3>
             {cua.filter(b => !daKH || b.id !== daKH.id).map(b => (
-              <div key={b.id} className="bh-cua-it">
+              <div key={b.id} className="bh-cua-it" onClick={() => spOf(b.product_id) && onHdsd(spOf(b.product_id))}>
                 {b.anh ? <img src={b.anh} alt="" /> : <span className="bh-sp-ph">🛡️</span>}
                 <div>
                   <b>{b.ten_sp || 'Bảo hành sản phẩm'}</b>
                   <span>Kích hoạt {ngayVN(b.ngay)}{b.het_han ? ` · đến ${ngayVN(b.het_han)}` : ''}{b.order_id ? ` · Đơn #${b.order_id}` : ''}</span>
                 </div>
                 <i className={conHan(b) ? 'ok' : 'het'}>{conHan(b) ? 'Còn hạn' : 'Hết hạn'}</i>
+                {spOf(b.product_id) && <small className="bh-cua-hd">📖 HDSD</small>}
               </div>
             ))}
           </div>
@@ -284,7 +289,7 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
 }
 
 // Hướng dẫn sử dụng của SP: video YouTube (ảnh thu nhỏ, bấm mở YouTube) + văn bản (cùng cách hiện như mô tả SP).
-function HuongDan({ sp, onBack }) {
+function HuongDan({ sp, shop, onBack }) {
   const vids = sp.video || [];
   return (
     <div className="page hdsd">
@@ -308,6 +313,12 @@ function HuongDan({ sp, onBack }) {
               </button>
             ))}
           </div>
+        </div>
+      )}
+      {!sp.hdsd && !vids.length && (
+        <div className="box">
+          <p className="muted">Shop đang cập nhật hướng dẫn sử dụng cho sản phẩm này. Bạn nhắn tin cho shop để được hướng dẫn nhé.</p>
+          {shop?.oa_id && <button className="btn zalo full" onClick={() => Z.chatOA(shop.oa_id, `Tôi cần hướng dẫn sử dụng sản phẩm: ${sp.ten}`)}>💬 Nhắn tin hỏi shop</button>}
         </div>
       )}
       {sp.hdsd && (
