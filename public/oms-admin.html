@@ -592,6 +592,10 @@
       <select id="whDvvc" class="text-sm" onchange="whPage=1;loadWhView()" title="Đơn đã đăng: theo đơn vị đã đăng; chưa đăng: theo đơn vị chọn lúc chốt đơn">
         <option value="">Mọi đơn vị giao hàng</option>
       </select>
+      <select id="whSp" class="text-sm" style="max-width:240px" onchange="whPage=1;loadWhView()" title="Lọc theo tên sản phẩm của đơn (số trong ngoặc = số đơn)">
+        <option value="">Mọi sản phẩm</option>
+      </select>
+      <div class="flex items-center gap-1" title="Lọc theo số lượng sản phẩm của đơn: từ … đến … (để trống 1 ô = không giới hạn phía đó)"><span class="text-xs text-gray-500">SL từ</span><input type="number" id="whSlTu" min="1" class="text-sm w-16" onchange="whPage=1;loadWhView()"><span class="text-xs text-gray-500">đến</span><input type="number" id="whSlDen" min="1" class="text-sm w-16" onchange="whPage=1;loadWhView()"></div>
       <button onclick="loadWhView()" class="bg-amber-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">Lọc</button>
     </div>
     <div class="text-xs text-gray-500 mb-1 font-medium">Trạng thái vận chuyển:</div>
@@ -3001,6 +3005,19 @@ async function loadWhView() {
     dvSel.value = whDV;
   }
   if (whDV) whOrders = whOrders.filter(o => dvvcOf(o) === whDV);
+
+  // Lọc số lượng SP (từ … đến …, ô trống = không giới hạn) rồi theo tên SP (ô chọn đếm số đơn sau lọc số lượng)
+  const slTu = parseInt(document.getElementById('whSlTu')?.value, 10), slDen = parseInt(document.getElementById('whSlDen')?.value, 10);
+  if (slTu > 0 || slDen > 0) whOrders = whOrders.filter(o => { const n = Number(o.so_luong) || 1; return !(slTu > 0 && n < slTu) && !(slDen > 0 && n > slDen); });
+  const spSel = document.getElementById('whSp'), whSP = spSel?.value || '';
+  if (spSel) {
+    const cnt = {}; whOrders.forEach(o => { const k = (o.san_pham || '').trim() || '(Không tên SP)'; cnt[k] = (cnt[k]||0) + 1; });
+    if (whSP && !cnt[whSP]) cnt[whSP] = 0;
+    const names = Object.keys(cnt).sort((x, y) => x.localeCompare(y, 'vi'));
+    spSel.innerHTML = `<option value="">Mọi sản phẩm (${whOrders.length})</option>` + names.map(k => `<option value="${esc(k)}">${esc(k)} (${cnt[k]})</option>`).join('');
+    spSel.value = whSP;
+  }
+  if (whSP) whOrders = whOrders.filter(o => ((o.san_pham || '').trim() || '(Không tên SP)') === whSP);
 
   const ready = whOrders.filter(o=>o.trang_thai==='Đã chốt').length;
   const shipping = whOrders.filter(o=>ttOf(o)==='Đang ship').length;
