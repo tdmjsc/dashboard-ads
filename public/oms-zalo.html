@@ -83,11 +83,11 @@
         <label class="f flex-1 min-w-[200px]">Tìm (tên khách / SĐT / SP / số đơn / nguồn QR)<input id="bhQ"></label>
         <button class="btn bg-gray-100" onclick="bhCsv()">⬇️ CSV</button>
       </div>
-      <p class="muted">Khách quét QR → quan tâm Zalo OA trên trang chủ mini app → bảo hành được kích hoạt cho sản phẩm khách chọn (QR bảo hành tạo ở tab Mã QR thì chọn sẵn SP). Hạn = ngày kích hoạt + số tháng bảo hành của SP (sửa ở tab Sản phẩm, ✏️). Đơn OMS ghép tự động: đơn khách đặt qua mini app, hoặc đơn cùng SĐT có tên SP khớp (đã chốt trở đi, trong 1 năm).</p>
+      <p class="muted">Khách quét QR bảo hành của SP → quan tâm Zalo OA + cho phép chia sẻ SĐT (từ chối thì tự nhập) → đối chiếu đơn OMS: đơn khách đặt qua mini app, hoặc đơn cùng SĐT Đang ship / Ship thành công trong 1 năm có tên SP khớp → OA nhắn khách (tin tư vấn). Hạn = ngày kích hoạt + số tháng bảo hành của SP. SĐT khách tự nhập (⚠️) không được Zalo xác thực: shop vẫn thấy đơn ghép được, khách chỉ nhận tin "shop sẽ đối chiếu".</p>
       <div id="bhTong" class="flex flex-wrap gap-2 text-sm"></div>
     </div>
     <div class="card overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-500">
-      <th>Kích hoạt</th><th>Khách</th><th>SĐT</th><th>Sản phẩm</th><th>Hết hạn</th><th>Đơn OMS</th><th>Nguồn QR</th><th>Ghi chú</th><th></th>
+      <th>Kích hoạt</th><th>Khách</th><th>SĐT</th><th>Sản phẩm</th><th>Hết hạn</th><th>Đơn OMS</th><th>Tin OA</th><th>Nguồn QR</th><th>Ghi chú</th><th></th>
     </tr></thead><tbody id="bhBody"></tbody></table></div>
   </section>
 
@@ -103,9 +103,9 @@
 
   <section id="tab-qr" class="space-y-3 hidden">
     <div class="card space-y-2">
-      <p class="muted"><b>QR bảo hành</b> (dán lên hộp hàng / phiếu bảo hành): mở trang chủ mini app "Kích hoạt bảo hành" với SP chọn sẵn (chỉ SP có số tháng bảo hành). <b>QR mua hàng</b>: mở cửa hàng / trang SP để đặt hàng. Mỗi chỗ đặt QR (tờ rơi, hộp hàng, quầy, bài Facebook…) nên dùng 1 "nguồn" riêng để biết khách đến từ đâu (tab Khách). Có thể mở thẳng 1 sản phẩm.</p>
+      <p class="muted"><b>QR bảo hành + HDSD</b> (dán lên hộp hàng): mở trang của SP có nút "Kích hoạt bảo hành" (khách quan tâm OA + cho phép chia sẻ SĐT → đối chiếu đơn OMS → OA nhắn khách đơn đã được kích hoạt) và nút "Xem hướng dẫn sử dụng". Danh sách: SP có số tháng bảo hành hoặc có HDSD (sửa ở ✏️ tab Sản phẩm). <b>QR mua hàng</b>: mở cửa hàng / trang SP để đặt hàng. Mỗi chỗ đặt QR (tờ rơi, hộp hàng, quầy, bài Facebook…) nên dùng 1 "nguồn" riêng để biết khách đến từ đâu (tab Khách). Có thể mở thẳng 1 sản phẩm.</p>
       <div class="flex flex-wrap gap-2">
-        <label class="f w-44">Loại QR<select id="qrLoai" onchange="qrInit()"><option value="bh">🛡️ Kích hoạt bảo hành</option><option value="mua">🛍️ Mua hàng</option></select></label>
+        <label class="f w-44">Loại QR<select id="qrLoai" onchange="qrInit()"><option value="bh">🛡️ Bảo hành + HDSD</option><option value="mua">🛍️ Mua hàng</option></select></label>
         <label class="f flex-1 min-w-[160px]">Nguồn (không dấu, vd <code>hop-hang</code>)<input id="qrNguon" value="hop-hang"></label>
         <label class="f flex-1 min-w-[200px]">Mở sản phẩm (tuỳ chọn)<select id="qrSp"><option value="">— Trang chủ —</option></select></label>
         <label class="f w-28">Cỡ (cm)<input id="qrCm" type="number" value="5" min="2" max="20"></label>
@@ -189,7 +189,7 @@ function renderSp() {
       <td><b>${esc(p.ten_hien || p.ten_sp)}</b>${p.ten_hien ? `<div class="muted">${esc(p.ten_sp)}</div>` : ''}${p.nhan ? ` <span class="text-xs bg-red-100 text-red-700 rounded px-1">${esc(p.nhan)}</span>` : ''}
         ${p.active ? '' : '<div class="text-xs text-red-600">SP đang tắt trong OMS</div>'}</td>
       <td class="num">${money(p.gia_ban)}</td><td class="num">${p.gia_km ? money(p.gia_km) : ''}</td>
-      <td>${p.bh_thang ? p.bh_thang + ' tháng' : ''}</td>
+      <td>${p.bh_thang ? p.bh_thang + ' tháng' : ''}${p.hdsd || p.hdsd_video ? '<div class="muted">📖 có HDSD</div>' : ''}</td>
       <td>${esc(brName(p.chi_nhanh_id))}</td>
       <td><input type="checkbox" ${p.hien ? 'checked' : ''} onchange="spToggle(${p.id}, this.checked)"></td>
       <td><button class="btn bg-gray-100" onclick="spEdit(${p.id})">✏️</button></td></tr>`;
@@ -197,7 +197,7 @@ function renderSp() {
 }
 const ANH_MAX = 8;
 const anhThemOf = p => { try { const a = JSON.parse(p.anh_them || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
-const spBody = p => ({ product_id: p.id, hien: p.hien, chi_nhanh_id: p.chi_nhanh_id, thu_tu: p.thu_tu, gia_km: p.gia_km, nhan: p.nhan, ten_hien: p.ten_hien, mo_ta: p.z_mo_ta, anh: p.anh, anh_them: anhThemOf(p), bh_thang: p.bh_thang || 0 });
+const spBody = p => ({ product_id: p.id, hien: p.hien, chi_nhanh_id: p.chi_nhanh_id, thu_tu: p.thu_tu, gia_km: p.gia_km, nhan: p.nhan, ten_hien: p.ten_hien, mo_ta: p.z_mo_ta, anh: p.anh, anh_them: anhThemOf(p), bh_thang: p.bh_thang || 0, hdsd: p.hdsd || '', hdsd_video: p.hdsd_video || '' });
 async function spToggle(id, on) {
   const p = SP.find(x => x.id === id); p.hien = on ? 1 : 0;
   try { await api('/oms/api/zalo/sp', { body: spBody(p) }); renderSp(); } catch (e) { alert(e.message); loadSp(); }
@@ -217,6 +217,9 @@ function spEdit(id) {
     <div class="flex items-center gap-2 mt-2 flex-wrap"><input type="file" id="e_file" accept="image/*" multiple style="border:0;padding:0;width:auto">
       <input id="e_link" placeholder="hoặc dán link ảnh rồi bấm Thêm" style="flex:1;min-width:180px"><button class="btn bg-gray-100" id="e_addlink">Thêm</button><span id="e_up" class="muted"></span></div>
     <label class="f">Mô tả cho khách<textarea id="e_mota" rows="6">${esc(p.z_mo_ta)}</textarea></label>
+    <h4 class="font-bold mt-4">📖 Hướng dẫn sử dụng <span class="muted font-normal">(hiện khi khách quét QR bảo hành của SP này)</span></h4>
+    <label class="f">Nội dung (dòng bắt đầu bằng "- " / "• " / "1. " thành danh sách; dòng ngắn đứng trước danh sách thành tiêu đề)<textarea id="e_hdsd" rows="8">${esc(p.hdsd)}</textarea></label>
+    <label class="f">Video YouTube (mỗi dòng 1 link, có thể ghi "Tiêu đề | link")<textarea id="e_vid" rows="3" placeholder="Cách đo huyết áp | https://youtu.be/xxxxxxxxxxx">${esc(p.hdsd_video)}</textarea></label>
     <div class="flex gap-2 justify-end mt-3"><button class="btn bg-gray-200" onclick="closeModal()">Huỷ</button><button class="btn bg-blue-600 text-white" id="e_save">Lưu</button></div>`);
   // Danh sách ảnh đang sửa: [ảnh đại diện, ...ảnh thêm]
   let imgs = [p.anh, ...anhThemOf(p)].filter(Boolean);
@@ -254,7 +257,7 @@ function spEdit(id) {
   };
   $('e_save').onclick = async () => {
     Object.assign(p, { hien: $('e_hien').checked ? 1 : 0, chi_nhanh_id: Number($('e_cn').value), ten_hien: $('e_ten').value.trim(), gia_km: Number($('e_km').value) || 0,
-      nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, bh_thang: Math.max(0, Number($('e_bh').value) || 0), anh: imgs[0] || '', anh_them: JSON.stringify(imgs.slice(1)), z_mo_ta: $('e_mota').value });
+      nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, bh_thang: Math.max(0, Number($('e_bh').value) || 0), hdsd: $('e_hdsd').value, hdsd_video: $('e_vid').value, anh: imgs[0] || '', anh_them: JSON.stringify(imgs.slice(1)), z_mo_ta: $('e_mota').value });
     try { await api('/oms/api/zalo/sp', { body: spBody(p) }); closeModal(); renderSp(); } catch (e) { alert(e.message); }
   };
 }
@@ -354,14 +357,15 @@ async function loadBh() {
     const het = r.het_han && r.het_han < BH.today;
     return `<tr><td>${fmtT(r.kich_hoat_at)}</td>
     <td><div class="flex items-center gap-2">${r.avatar ? `<img src="${esc(r.avatar)}" class="w-7 h-7 rounded-full">` : ''}<span>${esc(r.ten || r.ten_kh || '(chưa cho xem tên)')}</span></div></td>
-    <td>${esc(r.sdt)}</td><td>${esc(r.ten_sp || '(không chọn SP)')}${r.bh_thang ? `<div class="muted">${r.bh_thang} tháng</div>` : ''}</td>
+    <td>${esc(r.sdt)}${r.sdt && !r.sdt_xac_thuc ? ' <span title="Khách tự nhập, Zalo không xác thực">⚠️</span>' : ''}</td><td>${esc(r.ten_sp || '(không rõ SP)')}${r.bh_thang ? `<div class="muted">${r.bh_thang} tháng</div>` : ''}</td>
     <td class="${het ? 'text-red-600' : ''}">${r.het_han ? fmtD(r.het_han) + (het ? ' (hết hạn)' : '') : '—'}</td>
     <td>${r.order_id ? `<b>#${r.order_id}</b><div class="muted">${esc(r.trang_thai || '')}${r.don_ngay ? ' · ' + fmtT(r.don_ngay) : ''}</div>` : '<span class="muted">chưa ghép</span>'}
       <button class="text-xs text-blue-600" onclick="bhDon(${r.id}, ${r.order_id || 0})">sửa</button></td>
+    <td class="text-xs">${r.tin_oa === 'ok' ? '✅ đã nhắn' : r.tin_oa ? `<span class="text-red-600">❌ ${esc(r.tin_oa)}</span>` : ''}</td>
     <td>${esc(r.nguon)}</td>
     <td class="text-xs">${esc(r.ghi_chu)} <button class="text-xs text-blue-600" onclick="bhGhiChu(${r.id})">✏️</button></td>
     <td><button class="text-xs text-red-600" onclick="bhXoa(${r.id})">Xoá</button></td></tr>`;
-  }).join('') || '<tr><td colspan="9" class="muted">Chưa có khách kích hoạt bảo hành</td></tr>';
+  }).join('') || '<tr><td colspan="10" class="muted">Chưa có khách kích hoạt bảo hành</td></tr>';
 }
 async function bhDon(id, cu) {
   const v = prompt('Số đơn OMS của lần mua này (để trống = bỏ ghép):', cu || '');
@@ -378,8 +382,8 @@ async function bhXoa(id) {
   try { await api('/oms/api/zalo/bh/xoa', { body: { id } }); loadBh(); } catch (e) { alert(e.message); }
 }
 function bhCsv() {
-  const head = ['Kích hoạt', 'Khách', 'SĐT', 'Sản phẩm', 'Số tháng', 'Hết hạn', 'Đơn OMS', 'Nguồn QR', 'Ghi chú'];
-  const rows = BH.rows.map(r => [fmtT(r.kich_hoat_at), r.ten || r.ten_kh || '', r.sdt, r.ten_sp, r.bh_thang || '', fmtD(r.het_han), r.order_id || '', r.nguon, r.ghi_chu]);
+  const head = ['Kích hoạt', 'Khách', 'SĐT', 'SĐT Zalo xác thực', 'Sản phẩm', 'Số tháng', 'Hết hạn', 'Đơn OMS', 'Tin OA', 'Nguồn QR', 'Ghi chú'];
+  const rows = BH.rows.map(r => [fmtT(r.kich_hoat_at), r.ten || r.ten_kh || '', r.sdt, r.sdt_xac_thuc ? 'có' : 'không', r.ten_sp, r.bh_thang || '', fmtD(r.het_han), r.order_id || '', r.tin_oa, r.nguon, r.ghi_chu]);
   const csv = '\ufeff' + [head, ...rows].map(a => a.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'bao-hanh-zalo.csv'; a.click();
 }
@@ -405,8 +409,10 @@ async function qrInit() {
   if (!SP.length) SP = await api('/oms/api/zalo/sp');
   if (!CFG.zalo_mini_app_id) CFG = await api('/oms/api/zalo/config');
   const bh = $('qrLoai').value === 'bh';
-  $('qrSp').innerHTML = (bh ? '<option value="">— Khách tự chọn SP —</option>' : '<option value="">— Trang chủ —</option>')
-    + SP.filter(p => bh ? p.bh_thang > 0 && p.active : p.hien).map(p => `<option value="${p.id}">${esc(p.ten_hien || p.ten_sp)}${bh ? ` (${p.bh_thang} tháng)` : ''}</option>`).join('');
+  $('qrSp').innerHTML = (bh ? '<option value="">— Không gắn SP (đối chiếu đơn mới nhất của SĐT) —</option>' : '<option value="">— Trang chủ —</option>')
+    + SP.filter(p => bh ? (p.bh_thang > 0 || p.hdsd || p.hdsd_video) && p.active : p.hien)
+      .map(p => `<option value="${p.id}" ${bh ? 'selected' : ''}>${esc(p.ten_hien || p.ten_sp)}${bh ? ` (${p.bh_thang ? p.bh_thang + ' tháng BH' : 'không BH'}${p.hdsd || p.hdsd_video ? ', có HDSD' : ''})` : ''}</option>`).join('');
+  if (bh) $('qrSp').selectedIndex = Math.min(1, $('qrSp').options.length - 1);
   if (bh && $('qrNguon').value === 'hop-hang') $('qrNguon').value = 'bao-hanh';
   if (!bh && $('qrNguon').value === 'bao-hanh') $('qrNguon').value = 'hop-hang';
 }
