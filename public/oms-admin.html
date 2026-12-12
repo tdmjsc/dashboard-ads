@@ -2493,6 +2493,15 @@ function applyMktFilters() {
   document.getElementById('mktOrderCount').textContent = (loc ? `${orders.length} đơn khớp bộ lọc / ${mktRaw.length} đơn` : `${orders.length} / ${d.total||0} đơn`)
     + (mktSdtLoaded ? ` — tìm SĐT trên mọi ngày, mọi NV` : (nv ? ` — NV: ${nv}` : ' — Tất cả Marketing'));
 }
+// Tên nguồn → link trang của đơn (url_page, bỏ ?query/#: không mang fbclid / UTM khi mở thử), mở tab mới
+function nguonLink(o) {
+  const ten = esc(o.nguon_du_lieu || '');
+  let u = String(o.url_page || '').trim().split(/[?#]/)[0];
+  if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
+  if (!/^https?:\/\/[^\s"'<>]+$/i.test(u)) return ten;
+  const href = u.replace(/&/g, '&amp;');
+  return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-700 hover:underline" title="Mở trang ${href}">${ten || esc(u)}</a>`;
+}
 let mktOrdersAll = [], mktMaskPhone = x => x, mktPage = 1;
 function renderMktOrders(page) {
   if (page) mktPage = page;
@@ -2503,7 +2512,7 @@ function renderMktOrders(page) {
   document.getElementById('mktOrderTable').innerHTML = orders.map((o,j)=>{ const i = start + j; return `
     <tr class="border-t hover:bg-orange-50/40"><td class="p-3 text-gray-400">${i+1}<div>${cnTag(o)}</div></td><td class="p-3 text-xs whitespace-nowrap">${fmtDate(o.ngay_ve)}</td>
     <td class="p-3 font-medium" style="min-width:120px">${esc(o.ten_kh)}</td><td class="p-3 whitespace-nowrap">${esc(maskPhone(o.sdt))}</td><td class="p-3 text-xs" style="min-width:160px">${esc(o.san_pham||'')}</td>
-    <td class="p-3 text-xs" style="min-width:150px">${esc(o.nguon_du_lieu||'')}</td>
+    <td class="p-3 text-xs" style="min-width:150px">${nguonLink(o)}</td>
     <td class="p-3 text-xs" style="min-width:240px;max-width:380px">${adRefLine(o)}</td>
     <td class="p-3 text-right whitespace-nowrap">${fmt(o.tong_tien)}</td><td class="p-3 text-center">${badgeTT(o.trang_thai, o)}</td>
     <td class="p-3" style="min-width:170px;max-width:260px">${noteCell(o)}</td></tr>
