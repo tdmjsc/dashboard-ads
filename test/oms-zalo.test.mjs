@@ -217,3 +217,49 @@ test('kích hoạt bảo hành: SĐT khách tự nhập → vẫn ghép đơn ch
     assert.doesNotMatch(oa[0].message.text, /#901/);
   } finally { s.close(); globalThis.fetch = realFetch; }
 });
+
+test('Zalo chặn /me (-501, IP ngoài VN): xác thực qua API OA user/detail, SĐT tự nhập → báo đã kích hoạt nhưng không lộ số đơn', async () => {
+  let bh = null; const oa = []; const khach = [];
+  const db = async (sql, params = []) => {
+    if (/WHERE \(z.bh_thang>0/.test(sql)) return [{ id: 7, ten_sp: 'Máy đo huyết áp', ten_hien: '', bh_thang: 6 }];
+    if (/FROM oms_config/.test(sql)) return [{ config_key: 'zalo_oa_access_token', config_value: 'oa-tk' }, { config_key: 'zalo_oa_token_at', config_value: String(Date.now()) }];
+    if (/FROM oms_orders o WHERE o.sdt_norm=/.test(sql)) return [{ id: 901, san_pham: 'Máy đo huyết áp', ngay_ve: '2026-12-04 03:00:00' }];
+    if (/^\s*INSERT INTO oms_zalo_khach/.test(sql)) { khach.push(params); return {}; }
+    if (/^\s*INSERT IGNORE INTO oms_zalo_bh/.test(sql)) { bh = { id: 3, zalo_id: params[0], order_id: params[4], sdt_xac_thuc: params[10], het_han: params[8], ngay: params[7] }; return {}; }
+    if (/SELECT \* FROM oms_zalo_bh WHERE zalo_id=\? AND product_id=\? AND ngay=\?/.test(sql)) return bh ? [bh] : [];
+    if (/FROM oms_zalo_bh b\s+LEFT JOIN/.test(sql)) return bh ? [bh] : [];
+    if (/FROM oms_zalo_don z JOIN oms_orders o ON o.id=z.order_id WHERE z.zalo_id=\?/.test(sql)) return [];
+    return [];
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opt) => {
+    const u = String(url);
+    if (u.startsWith('https://graph.zalo.me/')) return new Response(JSON.stringify({ error: -501, message: 'Personal information is limited due to IP address not inside Vietnam' }));
+    if (u.startsWith('https://openapi.zalo.me/v3.0/oa/user/detail')) {
+      const id = JSON.parse(decodeURIComponent(u.split('data=')[1])).user_id;
+      return new Response(JSON.stringify(id === 'OA3' ? { error: 0, data: { user_id: 'OA3', user_id_by_app: 'APP3', display_name: 'Lan', user_is_follower: true } } : { error: -213, message: 'not follower' }));
+    }
+    if (u.startsWith('https://openapi.zalo.me/v3.0/oa/message/')) { oa.push(JSON.parse(opt.body)); return new Response(JSON.stringify({ error: 0 })); }
+    return realFetch(url, opt);
+  };
+  const s = await server(db);
+  try {
+    const r = await realFetch(s.url + '/oms/zalo/api/bao-hanh', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zalo-Oa': 'OA3', 'X-Zalo-Uid': 'GIA' },
+      body: JSON.stringify({ access_token: 'tk', product_id: 7, sdt: '0912345678' }) });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(bh.zalo_id, 'APP3'); // ID theo app lấy từ OA, không tin X-Zalo-Uid
+    assert.equal(bh.order_id, 901); assert.equal(j.tim_thay_don, true); assert.equal(j.don, null);
+    assert.equal(oa[0].recipient.user_id, 'OA3');
+    assert.match(oa[0].message.text, /Kích hoạt bảo hành thành công/); assert.match(oa[0].message.text, /0912\*\*\*678/);
+    assert.doesNotMatch(oa[0].message.text, /#901/);
+    assert.equal(khach[0][0], 'APP3');
+    // ID OA không tra được (chưa quan tâm…) → vẫn ghi bảo hành theo ID mini app gửi
+    const r2 = await realFetch(s.url + '/oms/zalo/api/bao-hanh', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zalo-Uid': 'U9', 'X-Zalo-Oa': 'OA9' },
+      body: JSON.stringify({ product_id: 7, sdt: '0912345678' }) });
+    assert.equal(r2.status, 200); assert.equal(bh.zalo_id, 'U9');
+    // Đơn của tôi (có địa chỉ): ID tự khai không được xem, ID OA tra được thì xem
+    assert.equal((await realFetch(s.url + '/oms/zalo/api/don-cua-toi', { headers: { 'X-Zalo-Uid': 'U9' } })).status, 401);
+    assert.equal((await realFetch(s.url + '/oms/zalo/api/don-cua-toi', { headers: { 'X-Zalo-Oa': 'OA3' } })).status, 200);
+  } finally { s.close(); globalThis.fetch = realFetch; }
+});

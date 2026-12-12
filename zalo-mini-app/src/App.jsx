@@ -29,7 +29,7 @@ export default function App() {
     }).catch(e => setLoi(e.message));
     (async () => {
       const [tk, u] = [await Z.accessToken(), await Z.userInfo()];
-      setToken(tk); setUser(u);
+      setToken(tk); setUser(u); Z.setIdent(u);
       if (tk) Z.ghiKhach({ access_token: tk, id_by_oa: u?.idByOA || '', quan_tam: u?.followedOA, nguon, mo_app: 1 }).catch(() => {});
     })();
   }, []);
@@ -42,7 +42,7 @@ export default function App() {
     if (!(await Z.theoDoiOA(shop.oa_id))) return null;
     const u = await Z.userInfo();
     const nu = u ? { ...u, followedOA: true } : { followedOA: true };
-    setUser(nu);
+    setUser(nu); if (u) Z.setIdent(u);
     if (token) Z.ghiKhach({ access_token: token, id_by_oa: u?.idByOA || '', quan_tam: true, nguon }).catch(() => {});
     return nu;
   }
@@ -157,7 +157,7 @@ export default function App() {
 }
 
 // Trang chủ = trang QR in trên hộp hàng (?bh=<id SP>): nút Kích hoạt bảo hành + nút Xem hướng dẫn sử dụng của SP.
-// Kích hoạt: quan tâm OA → cho phép chia sẻ SĐT (không cho thì tự nhập) → máy chủ đối chiếu đơn OMS theo SĐT,
+// Kích hoạt: khách nhập SĐT mua hàng → quan tâm OA → máy chủ đối chiếu đơn OMS theo SĐT,
 // ghi oms_zalo_bh và nhắn tin OA cho khách "đơn … đã được kích hoạt bảo hành". Không có danh sách SP để chọn.
 const homNay = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
 const ngayVN = d => (d ? d.split('-').reverse().join('/') : '');
@@ -167,11 +167,10 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
   const sp = (shop.sp_qr || []).find(p => String(p.id) === String(bhSp)) || null;
   const [cua, setCua] = useState(null); // bảo hành của tôi
   const [kq, setKq] = useState(null);   // kết quả lần kích hoạt vừa rồi
-  const [canSdt, setCanSdt] = useState(false);
   const [sdt, setSdt] = useState(() => { try { return JSON.parse(localStorage.getItem(KHACH_KEY) || '{}').sdt || ''; } catch { return ''; } });
   const [dang, setDang] = useState(false);
   const [msg, setMsg] = useState('');
-  useEffect(() => { if (token) Z.bhCuaToi(token).then(setCua).catch(() => setCua([])); }, [token]);
+  useEffect(() => { if (token || user?.id || user?.idByOA) Z.bhCuaToi(token).then(x => setCua(Array.isArray(x) ? x : [])).catch(() => setCua([])); }, [token, user?.id, user?.idByOA]);
 
   const daQT = !!user?.followedOA;
   const ten = shop.ten_shop || 'Zalo OA';
@@ -179,32 +178,22 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
   const coHdsd = sp && (sp.hdsd || (sp.video || []).length);
   const daKH = kq?.bao_hanh || (sp ? (cua || []).find(b => b.product_id === sp.id && conHan(b)) : null);
 
-  async function gui(extra) {
-    const tk = token || (await Z.accessToken());
-    if (!tk) { setMsg('Không lấy được tài khoản Zalo, vui lòng mở lại mini app trong Zalo'); return; }
+  // Khách tự nhập SĐT mua hàng (người dùng chọn 12/12/2026: mục đích chính là khách quan tâm OA; Zalo chặn đổi
+  // token SĐT với máy chủ ở nước ngoài). Bấm 1 nút: quan tâm OA (nếu chưa) → máy chủ đối chiếu đơn → nhắn tin OA.
+  async function kichHoat() {
+    setMsg('');
+    const so = sdt.replace(/\D/g, '');
+    if (!/^(0|84)\d{9}$/.test(so)) return setMsg('Vui lòng nhập đúng số điện thoại đã dùng khi mua hàng');
+    setDang(true);
     try {
-      const r = await Z.kichHoatBh({ access_token: tk, product_id: sp ? sp.id : 0, nguon, id_by_oa: user?.idByOA || '', ...extra });
-      setKq(r); setCua(r.ds || []); setCanSdt(false);
-    } catch (e) {
-      setMsg(e.message);
-      if (/số điện thoại/i.test(e.message)) setCanSdt(true);
-    }
-  }
-  async function bam() {
-    setMsg(''); setDang(true);
-    try {
-      if (!daQT && !(await onQuanTam())) return setMsg('Bạn cần quan tâm Zalo OA để kích hoạt bảo hành');
-      const p = await Z.phoneTokenR();
-      if (!p.token) { setCanSdt(true); return setMsg('Bạn chưa chia sẻ số điện thoại. Vui lòng nhập số điện thoại đã dùng khi mua hàng.'); }
-      await gui({ phone_token: p.token });
-    } finally { setDang(false); }
-  }
-  async function guiSdt() {
-    setMsg(''); setDang(true);
-    try {
+      let u = user;
+      if (!daQT) { u = await onQuanTam(); if (!u) return setMsg('Bạn cần bấm Quan tâm Zalo OA để kích hoạt bảo hành'); }
       try { localStorage.setItem(KHACH_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KHACH_KEY) || '{}'), sdt: sdt.trim() })); } catch {}
-      await gui({ sdt: sdt.trim() });
-    } finally { setDang(false); }
+      const tk = token || (await Z.accessToken());
+      const r = await Z.kichHoatBh({ access_token: tk || '', product_id: sp ? sp.id : 0, nguon, id_by_oa: u?.idByOA || '', zalo_uid: u?.id || '', sdt: sdt.trim() });
+      setKq(r); setCua(r.ds || []);
+    } catch (e) { setMsg(e.message); }
+    finally { setDang(false); }
   }
 
   return (
@@ -235,7 +224,7 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
             </div>
           )}
 
-          {canSdt && !daKH && (
+          {!daKH && coBh && shop.oa_id && (
             <label className="bh-sdt">Số điện thoại đã dùng khi mua hàng
               <input value={sdt} onChange={e => setSdt(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="09xx xxx xxx" />
             </label>
@@ -248,9 +237,9 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
                 <button className="btn zalo full" onClick={() => Z.moOA(shop.oa_id)}>Mở Zalo OA</button>
                 <button className="btn ghost full" onClick={() => Z.chatOA(shop.oa_id, `Tôi cần hỗ trợ bảo hành sản phẩm${daKH.ten_sp ? ': ' + daKH.ten_sp : ''}`)}>💬 Nhắn tin yêu cầu bảo hành</button>
               </>
-            ) : coBh && (canSdt
-              ? <button className="btn zalo full big" disabled={dang || !sdt.trim()} onClick={guiSdt}>{dang ? 'Đang kích hoạt…' : 'Kích hoạt bảo hành'}</button>
-              : <button className="btn zalo full big" disabled={dang} onClick={bam}>{dang ? 'Đang kích hoạt…' : '🛡️ Kích hoạt bảo hành'}</button>)}
+            ) : coBh && (
+              <button className="btn zalo full big" disabled={dang} onClick={kichHoat}>
+                {dang ? 'Đang kích hoạt…' : daQT ? '🛡️ Kích hoạt bảo hành' : '🛡️ Quan tâm OA & kích hoạt'}</button>)}
 
           {coHdsd && <button className="btn line full" onClick={() => onHdsd(sp)}>📖 Xem hướng dẫn sử dụng{(sp.video || []).length ? ' (có video)' : ''}</button>}
         </div>
@@ -258,8 +247,8 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
         {!daKH && coBh && (
           <div className="box bh-steps">
             <h3 className="box-title">Cách kích hoạt</h3>
-            <div><i>1</i><span>Bấm <b>Kích hoạt bảo hành</b> và quan tâm Zalo OA {ten}</span></div>
-            <div><i>2</i><span>Cho phép chia sẻ số điện thoại để shop tìm đơn hàng của bạn</span></div>
+            <div><i>1</i><span>Nhập số điện thoại bạn đã dùng khi mua hàng</span></div>
+            <div><i>2</i><span>Bấm <b>Kích hoạt bảo hành</b> và quan tâm Zalo OA {ten}</span></div>
             <div><i>3</i><span>Nhận tin nhắn xác nhận đơn hàng đã được kích hoạt bảo hành qua Zalo OA</span></div>
           </div>
         )}
@@ -442,7 +431,7 @@ function DatHang({ sp, onBack, token, nguon, onXong }) {
       } catch (e) { loi = 'máy chủ: ' + e.message; }
     }
     setF(x => ({ ...x, ten: x.ten || u?.name || '', sdt: sdt || x.sdt }));
-    if (!sdt) setMsg('Chưa lấy được số điện thoại, bạn vui lòng nhập tay. (' + loi + ')');
+    if (!sdt) { console.warn('Không lấy được SĐT Zalo:', loi); setMsg('Chưa lấy được số điện thoại, bạn vui lòng nhập tay.'); }
   }
 
   async function gui() {

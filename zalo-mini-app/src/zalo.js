@@ -5,10 +5,16 @@ import {
 
 export const API = (import.meta.env.VITE_API_BASE || 'https://ads.tdmjsc.com').replace(/\/$/, '');
 
+// ID Zalo của khách (getUserInfo: id theo app + idByOA). Máy chủ ở nước ngoài bị Zalo chặn /me (-501), nên gửi kèm
+// để máy chủ tra qua API OA / ghi nhận khách (setIdent gọi sau khi lấy userInfo).
+let ident = {};
+export const setIdent = u => { ident = { uid: u?.id || '', oa: u?.idByOA || '' }; };
+
 async function call(path, { body, token } = {}) {
   const r = await fetch(API + path, {
     method: body ? 'POST' : 'GET',
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'X-Zalo-Token': token } : {}) },
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'X-Zalo-Token': token } : {}),
+      ...(ident.uid ? { 'X-Zalo-Uid': ident.uid } : {}), ...(ident.oa ? { 'X-Zalo-Oa': ident.oa } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   let j = null; try { j = await r.json(); } catch {}
