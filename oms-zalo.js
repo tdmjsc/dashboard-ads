@@ -256,8 +256,8 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
   const CFG_KEYS = ['zalo_mini_app_id', 'zalo_app_id', 'zalo_app_secret', 'zalo_oa_id', 'zalo_oa_access_token',
     'zalo_oa_refresh_token', 'zalo_oa_token_at', 'zalo_ten_shop', 'zalo_hotline', 'zalo_gioi_thieu',
     'zalo_cs_bao_hanh', 'zalo_cs_doi_tra', 'zalo_cs_bao_mat', // chính sách (trống = CS_MAU)
-    'zalo_ma_bh_loai', 'zalo_ma_bh_gia_tri', 'zalo_ma_bh_ngay', 'zalo_ma_bh_toi_thieu']; // quà kích hoạt bảo hành (giá trị 0 = tắt)
-  const SECRET = new Set(['zalo_app_secret', 'zalo_oa_access_token', 'zalo_oa_refresh_token']);
+    'zalo_ma_bh_loai', 'zalo_ma_bh_gia_tri', 'zalo_ma_bh_ngay', 'zalo_ma_bh_toi_thieu', 'zalo_mini_api_key']; // quà kích hoạt bảo hành (giá trị 0 = tắt)
+  const SECRET = new Set(['zalo_app_secret', 'zalo_oa_access_token', 'zalo_oa_refresh_token', 'zalo_mini_api_key']);
   async function cfg() {
     const rows = await db(`SELECT config_key, config_value FROM oms_config WHERE config_key IN (${CFG_KEYS.map(() => '?').join(',')})`, CFG_KEYS);
     const o = Object.fromEntries(CFG_KEYS.map(k => [k, '']));
@@ -389,6 +389,45 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     if (r.j?.error === -216 || r.j?.error === -124) r = await call(await oaToken(true)); // token sai / hết hạn → làm mới 1 lần
     return r.j;
   }
+
+  // ---------------- Webhook Zalo Mini App (bắt buộc khi gửi duyệt, 12/12/2026) ----------------
+  // Zalo POST {event, appId, userId, timestamp, …}, header X-ZEvent-Signature = sha256(giá trị các trường xếp theo tên A–Z
+  // nối liền + API key của mini app) (docs.zaloplatforms.com …/webhook/verifysignature, đọc 12/12/2026). Có API key ở tab
+  // Cấu hình thì sai chữ ký → 401; chưa có thì vẫn nhận (ghi log).
+  // user.revoke.consent = khách rút lại sự đồng ý → xoá dữ liệu khách (oms_zalo_khach), bỏ liên kết Zalo ở đơn / bảo hành.
+  // Đơn OMS + SĐT trong phiếu bảo hành giữ lại (chứng từ bán hàng, bảo hành) — ghi trong điều khoản sử dụng.
+  // userId = ID người dùng theo mini app (như zalo_id lưu khi khách mở app). Chưa nhận bản tin thật.
+  app.post('/oms/zalo/webhook', jsonParser, wrap(async (req, res) => {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const c = await cfg().catch(() => ({}));
+    const key = c.zalo_mini_api_key || '';
+    let ky = 'không kiểm tra (chưa có API key)';
+    if (key) {
+      const content = Object.keys(b).sort().map(k => (b[k] !== null && typeof b[k] === 'object' ? JSON.stringify(b[k]) : String(b[k]))).join('');
+      const sig = crypto.createHash('sha256').update(content + key).digest('hex');
+      const got = String(req.get('X-ZEvent-Signature') || '').toLowerCase();
+      if (got !== sig) {
+        await setCfg('zalo_webhook_last', JSON.stringify({ at: utcStr(), loi: 'sai chữ ký', body: b }).slice(0, 4000)).catch(() => {});
+        return res.status(401).json({ error: 'invalid signature' });
+      }
+      ky = 'đúng';
+    }
+    let kq = '';
+    if (b.event === 'user.revoke.consent' && b.userId) {
+      await ensure();
+      const uid = String(b.userId).slice(0, 64);
+      const [k] = await db('SELECT id_by_oa FROM oms_zalo_khach WHERE zalo_id=?', [uid]);
+      const a = await db('DELETE FROM oms_zalo_khach WHERE zalo_id=?', [uid]);
+      const d = await db("UPDATE oms_zalo_don SET zalo_id='' WHERE zalo_id=?", [uid]);
+      // zalo_id thuộc UNIQUE (zalo_id, product_id, ngay) → đổi sang mã không lần ngược được, không để trống
+      const h = 'xoa:' + crypto.createHash('sha256').update(uid).digest('hex').slice(0, 20);
+      const bh = await db('UPDATE oms_zalo_bh SET zalo_id=? WHERE zalo_id=?', [h, uid]);
+      kq = `xoá khách ${a?.affectedRows ?? 0}, bỏ liên kết đơn ${d?.affectedRows ?? 0}, bảo hành ${bh?.affectedRows ?? 0}${k?.id_by_oa ? ' (có ID OA)' : ''}`;
+      console.log('[zalo] webhook rút lại đồng ý:', kq);
+    }
+    await setCfg('zalo_webhook_last', JSON.stringify({ at: utcStr(), chu_ky: ky, body: b, kq }).slice(0, 4000)).catch(() => {});
+    res.json({ ok: true });
+  }));
 
   // ---------------- API công khai cho mini app ----------------
   app.use('/oms/zalo', (req, res, next) => {
@@ -736,6 +775,8 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     out.token_oa_at = Number(c.zalo_oa_token_at) || 0;
     out.api_base = `${req.protocol}://${req.get('host')}`;
     out.cs_mau = CS_MAU;
+    const [w] = await db("SELECT config_value FROM oms_config WHERE config_key='zalo_webhook_last'");
+    out.webhook_last = w?.config_value || '';
     res.json(out);
   }));
   app.post('/oms/api/zalo/config', admin, jsonParser, wrap(async (req, res) => {

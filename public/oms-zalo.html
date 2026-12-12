@@ -157,6 +157,8 @@
       <label class="f">OA ID (nút "Quan tâm OA" trong mini app)<input id="c_zalo_oa_id"></label>
       <label class="f">OA Access Token (gửi tin; lấy ở API Explorer của Zalo)<input id="c_zalo_oa_access_token" type="password" placeholder="để trống = giữ nguyên"></label>
       <label class="f">OA Refresh Token (máy chủ tự làm mới access token mỗi ~20 giờ)<input id="c_zalo_oa_refresh_token" type="password" placeholder="để trống = giữ nguyên"></label>
+      <label class="f">API key của Mini App (kiểm tra chữ ký webhook; trang quản lý Mini App → Open APIs)<input id="c_zalo_mini_api_key" type="password" placeholder="để trống = giữ nguyên"></label>
+      <p class="muted">Webhook URL (dán vào bước "Thiết lập chung" khi gửi duyệt / Open APIs): <b id="webhookUrl"></b> — khách rút lại sự đồng ý thì máy chủ xoá dữ liệu khách. <span id="webhookLast"></span></p>
       <div class="flex gap-2 pt-2"><button class="btn bg-blue-600 text-white" onclick="cfgSave()">Lưu</button><button class="btn bg-gray-200" onclick="oaTest()">Kiểm tra OA</button></div>
       <pre id="cfgMsg" class="text-xs whitespace-pre-wrap"></pre>
       <p class="muted pt-2">Địa chỉ API cho mini app (biến <code>VITE_API_BASE</code> trong <code>zalo-mini-app/.env</code>, và thêm tên miền này vào danh sách tên miền được phép của mini app trên trang quản lý Zalo Mini App): <b id="apiBase"></b></p>
@@ -463,13 +465,16 @@ function qrMake() {
 
 // ---------------- Cấu hình ----------------
 const CFG_IDS = ['zalo_ten_shop', 'zalo_hotline', 'zalo_gioi_thieu', 'zalo_mini_app_id', 'zalo_app_id', 'zalo_app_secret', 'zalo_oa_id', 'zalo_oa_access_token', 'zalo_oa_refresh_token',
-  'zalo_ma_bh_loai', 'zalo_ma_bh_gia_tri', 'zalo_ma_bh_ngay', 'zalo_ma_bh_toi_thieu', 'zalo_cs_bao_hanh', 'zalo_cs_doi_tra', 'zalo_cs_bao_mat'];
+  'zalo_ma_bh_loai', 'zalo_ma_bh_gia_tri', 'zalo_ma_bh_ngay', 'zalo_ma_bh_toi_thieu', 'zalo_cs_bao_hanh', 'zalo_cs_doi_tra', 'zalo_cs_bao_mat', 'zalo_mini_api_key'];
 async function loadCfg() {
   CFG = await api('/oms/api/zalo/config');
   for (const k of CFG_IDS) $('c_' + k).value = CFG[k] || '';
   if (!$('c_zalo_ma_bh_loai').value) $('c_zalo_ma_bh_loai').value = 'pt';
   for (const k of ['bao_hanh', 'doi_tra', 'bao_mat']) $('c_zalo_cs_' + k).placeholder = (CFG.cs_mau || {})[k] || '';
   $('apiBase').textContent = CFG.api_base;
+  $('webhookUrl').textContent = CFG.api_base + '/oms/zalo/webhook';
+  let wl = ''; try { const w = JSON.parse(CFG.webhook_last || 'null'); if (w) wl = `Bản tin gần nhất ${w.at} UTC: ${w.body?.event || '?'}${w.loi ? ' — ' + w.loi : ''}${w.kq ? ' — ' + w.kq : ''}`; } catch {}
+  $('webhookLast').textContent = wl;
   $('cfgMsg').textContent = CFG.co_token_oa ? `Token OA cập nhật lúc ${new Date(CFG.token_oa_at).toLocaleString('vi-VN')}` : 'Chưa có token OA';
 }
 async function cfgSave() {
