@@ -1,6 +1,6 @@
 // Gọi máy chủ OMS + Zalo SDK. Ngoài Zalo (trình duyệt máy tính khi `npm start`) các hàm SDK báo lỗi → bỏ qua.
 import {
-  getAccessToken, getUserInfo, getPhoneNumber, followOA, openChat, openPhone, getRouteParams, setNavigationBarTitle,
+  getAccessToken, getUserInfo, getPhoneNumber, followOA, openChat, openProfile, openPhone, getRouteParams, setNavigationBarTitle,
 } from 'zmp-sdk/apis';
 
 export const API = (import.meta.env.VITE_API_BASE || 'https://ads.tdmjsc.com').replace(/\/$/, '');
@@ -39,6 +39,7 @@ export const accessTokenR = async () => {
 };
 export const theoDoiOA = id => safe(async () => { await followOA({ id }); return true; }, false);
 export const chatOA = (id, message) => safe(() => openChat({ type: 'oa', id, message }));
+export const moOA = id => safe(() => openProfile({ type: 'oa', id }));
 export const goiDien = phoneNumber => safe(() => openPhone({ phoneNumber }));
 export const datTieuDe = title => safe(() => setNavigationBarTitle({ title }));
 

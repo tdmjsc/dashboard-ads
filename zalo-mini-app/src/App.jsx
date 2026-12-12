@@ -10,7 +10,7 @@ const anhCua = p => (p.anh_ds && p.anh_ds.length ? p.anh_ds : p.anh ? [p.anh] : 
 export default function App() {
   const [shop, setShop] = useState(null);
   const [loi, setLoi] = useState('');
-  const [view, setView] = useState({ name: 'home' }); // home | sp | dat | xong | don
+  const [view, setView] = useState({ name: 'home' }); // home (bảo hành) | shop | sp | dat | xong | don
   const [user, setUser] = useState(null);
   const [token, setToken] = useState('');
   const [dm, setDm] = useState('');
@@ -48,7 +48,8 @@ export default function App() {
   if (!shop) return <div className="page center"><div className="spin" /></div>;
 
   const home = () => go('home');
-  if (view.name === 'sp') return <ChiTiet sp={view.sp} onBack={home} onDat={() => go('dat', { sp: view.sp })} shop={shop} />;
+  if (view.name === 'home') return <BaoHanh shop={shop} user={user} onQuanTam={quanTam} onShop={() => go('shop')} onDon={() => go('don')} />;
+  if (view.name === 'sp') return <ChiTiet sp={view.sp} onBack={() => go('shop')} onDat={() => go('dat', { sp: view.sp })} shop={shop} />;
   if (view.name === 'dat') return <DatHang sp={view.sp} onBack={() => go('sp', { sp: view.sp })} token={token} nguon={nguon} onXong={id => go('xong', { id, sp: view.sp })} />;
   if (view.name === 'xong') return (
     <div className="page center xong">
@@ -57,7 +58,7 @@ export default function App() {
       <p className="muted">Mã đơn <b>#{view.id}</b>. Shop sẽ gọi điện xác nhận đơn trong thời gian sớm nhất.</p>
       {shop.oa_id && !user?.followedOA && <button className="btn full" onClick={quanTam}>Quan tâm OA để nhận khuyến mại</button>}
       <button className="btn ghost full" onClick={() => go('don')}>Xem đơn của tôi</button>
-      <button className="btn line full" onClick={home}>Tiếp tục mua sắm</button>
+      <button className="btn line full" onClick={() => go('shop')}>Tiếp tục mua sắm</button>
     </div>
   );
   if (view.name === 'don') return <DonCuaToi onBack={home} token={token} />;
@@ -71,7 +72,8 @@ export default function App() {
       <header className="hd">
         <div className="hd-row">
           <div>
-            <div className="hd-hi">Xin chào 👋</div>
+            <button className="hd-back" onClick={home}>‹ Bảo hành</button>
+            <div className="hd-hi">Sản phẩm</div>
             <div className="hd-sub">{shop.gioi_thieu || 'Sản phẩm chính hãng, giao tận nơi'}</div>
           </div>
           <button className="hd-btn" onClick={() => go('don')}><span>🧾</span>Đơn của tôi</button>
@@ -91,7 +93,7 @@ export default function App() {
         </div>
 
         {shop.oa_id && user && !user.followedOA && (
-          <div className="follow" onClick={quanTam}><span>🎁</span><div><b>Quan tâm OA</b><br />Nhận ưu đãi và mã giảm giá mới nhất</div><i>›</i></div>
+          <div className="follow" onClick={quanTam}><span>🛡️</span><div><b>Quan tâm Zalo OA</b><br />Kích hoạt bảo hành và nhận ưu đãi mới nhất</div><i>›</i></div>
         )}
 
         {shop.khuyen_mai.length > 0 && (
@@ -142,6 +144,70 @@ export default function App() {
         {shop.hotline && (
           <div className="hotline" onClick={() => Z.goiDien(shop.hotline)}>
             <span>📞</span><div>Cần tư vấn? Gọi ngay<br /><b>{shop.hotline}</b></div><i>›</i>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Trang chủ: quan tâm Zalo OA để kích hoạt bảo hành (khách quét QR trên hộp hàng / phiếu bảo hành).
+// Đã quan tâm = đã kích hoạt: máy chủ ghi quan_tam vào oms_zalo_khach qua ghiKhach.
+function BaoHanh({ shop, user, onQuanTam, onShop, onDon }) {
+  const [dang, setDang] = useState(false);
+  const daQT = !!user?.followedOA;
+  const ten = shop.ten_shop || 'Zalo OA';
+  async function bam() { setDang(true); try { await onQuanTam(); } finally { setDang(false); } }
+  return (
+    <div className="bh">
+      <div className="bh-hero">
+        <div className="bh-shield">{daQT ? '✓' : '🛡️'}</div>
+        <h1>{daQT ? 'Bảo hành đã được kích hoạt' : 'Kích hoạt bảo hành'}</h1>
+        <p>{daQT
+          ? `Cảm ơn bạn đã quan tâm ${ten}. Khi cần bảo hành, chỉ cần nhắn tin cho shop qua Zalo OA.`
+          : `Quan tâm Zalo OA ${ten} để kích hoạt bảo hành cho sản phẩm bạn đã mua.`}</p>
+      </div>
+
+      <div className="bh-body">
+        <div className="box bh-oa">
+          <div className="bh-oa-row">
+            <div className="bh-logo">Zalo</div>
+            <div className="bh-oa-ten"><b>{ten}</b><span>Official Account</span></div>
+            {daQT && <span className="bh-ok">Đã quan tâm</span>}
+          </div>
+          {!shop.oa_id ? <p className="muted small">Shop chưa cài Zalo OA.</p>
+            : daQT ? (
+              <>
+                <button className="btn zalo full" onClick={() => Z.moOA(shop.oa_id)}>Mở Zalo OA</button>
+                <button className="btn ghost full" onClick={() => Z.chatOA(shop.oa_id, 'Tôi cần hỗ trợ bảo hành sản phẩm')}>💬 Nhắn tin yêu cầu bảo hành</button>
+              </>
+            ) : (
+              <button className="btn zalo full big" disabled={dang} onClick={bam}>{dang ? 'Đang mở…' : 'Quan tâm Zalo OA'}</button>
+            )}
+        </div>
+
+        {!daQT && (
+          <div className="box bh-steps">
+            <h3 className="box-title">Cách kích hoạt</h3>
+            <div><i>1</i><span>Bấm <b>Quan tâm Zalo OA</b> ở trên</span></div>
+            <div><i>2</i><span>Bảo hành được kích hoạt ngay, không cần giữ phiếu giấy</span></div>
+            <div><i>3</i><span>Khi cần bảo hành: nhắn tin cho shop qua Zalo OA</span></div>
+          </div>
+        )}
+
+        <div className="box bh-perks">
+          <div><span>🛡️</span>Bảo hành chính hãng</div>
+          <div><span>💬</span>Hỗ trợ nhanh qua Zalo</div>
+          <div><span>🎁</span>Nhận ưu đãi dành riêng</div>
+        </div>
+
+        <div className="bh-links">
+          <button className="btn line grow" onClick={onShop}>🛍️ Xem sản phẩm</button>
+          <button className="btn line grow" onClick={onDon}>🧾 Đơn của tôi</button>
+        </div>
+        {shop.hotline && (
+          <div className="hotline" onClick={() => Z.goiDien(shop.hotline)}>
+            <span>📞</span><div>Hotline bảo hành<br /><b>{shop.hotline}</b></div><i>›</i>
           </div>
         )}
       </div>
