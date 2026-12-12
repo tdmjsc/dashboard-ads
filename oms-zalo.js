@@ -61,6 +61,9 @@ export function promotionBody(km, userId, link) {
 
 // Hạn bảo hành: ngày kích hoạt (YYYY-MM-DD, giờ VN) + số tháng, cùng ngày trong tháng (31/1 + 1 tháng → 28/2 hoặc 29/2).
 // thang <= 0 → '' (không ghi hạn).
+// Bảo hành tối đa 6 tháng (người dùng 12/12/2026): mọi số tháng lớn hơn đều bị hạ xuống 6.
+export const BH_MAX = 6;
+
 export function hetHanBh(ngay, thang) {
   thang = Math.round(Number(thang) || 0);
   const m = String(ngay || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -324,7 +327,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       WHERE (z.bh_thang>0 OR IFNULL(z.hdsd,'')<>'' OR IFNULL(z.hdsd_video,'')<>'') AND p.active=1${onlyId ? ' AND p.id=?' : ''}
       ORDER BY z.thu_tu, p.ten_sp`, onlyId ? [onlyId] : []);
   }
-  const spQrOut = p => ({ id: p.id, ten: p.ten_hien || p.ten_sp, anh: p.anh || p.hinh_anh || '', bh_thang: Number(p.bh_thang) || 0,
+  const spQrOut = p => ({ id: p.id, ten: p.ten_hien || p.ten_sp, anh: p.anh || p.hinh_anh || '', bh_thang: Math.min(BH_MAX, Number(p.bh_thang) || 0),
     hdsd: p.hdsd || '', video: parseVideos(p.hdsd_video) });
 
   // Đơn OMS của khách: đơn đặt qua mini app cùng SP, không có thì đơn cùng SĐT đã gửi đi (Đang ship / Ship thành công)
@@ -384,7 +387,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     // QR chung: lấy SP theo tên trong đơn (để có số tháng bảo hành)
     if (!sp && don) sp = (await spQr()).find(p => khopTenSp(don.san_pham, p.ten_sp, p.ten_hien)) || null;
     const spId = sp ? sp.id : 0, tenSp = sp ? (sp.ten_hien || sp.ten_sp) : (don?.san_pham || '');
-    const thang = sp ? Number(sp.bh_thang) || 0 : 0;
+    const thang = sp ? Math.min(BH_MAX, Number(sp.bh_thang) || 0) : 0;
 
     let [row] = await db(`SELECT * FROM oms_zalo_bh WHERE zalo_id=? AND product_id=? AND (het_han='' OR het_han>=?)
       ORDER BY id DESC LIMIT 1`, [me.id, spId, ngay]);
@@ -577,7 +580,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       ? JSON.stringify(b.anh_them.map(u => String(u || '').trim()).filter(u => /^https?:\/\//.test(u) && u.length <= 500).slice(0, ANH_MAX - 1))
       : null;
     // bh_thang không gửi → giữ nguyên
-    const bh = b.bh_thang === undefined ? null : Math.max(0, Math.min(120, Math.round(Number(b.bh_thang) || 0)));
+    const bh = b.bh_thang === undefined ? null : Math.max(0, Math.min(BH_MAX, Math.round(Number(b.bh_thang) || 0)));
     // hdsd / hdsd_video không gửi → giữ nguyên
     const hdsd = b.hdsd === undefined ? null : String(b.hdsd).slice(0, 50000);
     const vid = b.hdsd_video === undefined ? null : String(b.hdsd_video).slice(0, 3000);

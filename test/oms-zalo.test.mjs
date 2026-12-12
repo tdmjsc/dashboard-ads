@@ -173,7 +173,8 @@ test('kích hoạt bảo hành: SĐT từ Zalo, ghép đơn theo SĐT + tên SP,
     const j = await r.json();
     assert.deepEqual(j.don, { id: 901, san_pham: 'Máy đo huyết áp Omron', ngay: '2026-12-05' }); // giờ VN
     assert.equal(j.xac_thuc, true); assert.equal(j.tin_oa, 'ok');
-    assert.equal(bh.sdt, '0912345678'); assert.equal(bh.order_id, 901); assert.equal(bh.sdt_xac_thuc, 1); assert.equal(bh.bh_thang, 12);
+    assert.equal(bh.sdt, '0912345678'); assert.equal(bh.order_id, 901); assert.equal(bh.sdt_xac_thuc, 1); assert.equal(bh.bh_thang, 6); // SP cài 12 tháng → kẹp về tối đa 6
+    assert.match(oa[0]?.body?.message?.text || '', /6 tháng/);
     assert.equal(oa.length, 1);
     assert.equal(oa[0].u, 'https://openapi.zalo.me/v3.0/oa/message/cs');
     assert.equal(oa[0].body.recipient.user_id, 'OA1');

@@ -189,7 +189,7 @@ function renderSp() {
       <td><b>${esc(p.ten_hien || p.ten_sp)}</b>${p.ten_hien ? `<div class="muted">${esc(p.ten_sp)}</div>` : ''}${p.nhan ? ` <span class="text-xs bg-red-100 text-red-700 rounded px-1">${esc(p.nhan)}</span>` : ''}
         ${p.active ? '' : '<div class="text-xs text-red-600">SP đang tắt trong OMS</div>'}</td>
       <td class="num">${money(p.gia_ban)}</td><td class="num">${p.gia_km ? money(p.gia_km) : ''}</td>
-      <td>${p.bh_thang ? p.bh_thang + ' tháng' : ''}${p.hdsd || p.hdsd_video ? '<div class="muted">📖 có HDSD</div>' : ''}</td>
+      <td>${p.bh_thang ? Math.min(6, p.bh_thang) + ' tháng' : ''}${p.hdsd || p.hdsd_video ? '<div class="muted">📖 có HDSD</div>' : ''}</td>
       <td>${esc(brName(p.chi_nhanh_id))}</td>
       <td><input type="checkbox" ${p.hien ? 'checked' : ''} onchange="spToggle(${p.id}, this.checked)"></td>
       <td><button class="btn bg-gray-100" onclick="spEdit(${p.id})">✏️</button></td></tr>`;
@@ -211,7 +211,7 @@ function spEdit(id) {
     <div class="flex gap-2"><label class="f flex-1">Giá KM (trống = giá ${money(p.gia_ban)}đ)<input id="e_km" type="number" value="${p.gia_km || ''}"></label>
       <label class="f flex-1">Nhãn (vd Bán chạy, -20%)<input id="e_nhan" value="${esc(p.nhan)}" maxlength="40"></label>
       <label class="f w-24">Thứ tự<input id="e_tt" type="number" value="${p.thu_tu || 0}"></label></div>
-    <label class="f">Bảo hành (tháng; 0 = không bảo hành, không hiện ở trang Kích hoạt bảo hành)<input id="e_bh" type="number" min="0" max="120" value="${p.bh_thang || 0}"></label>
+    <label class="f">Bảo hành (tối đa 6 tháng)<select id="e_bh">${[0,1,2,3,4,5,6].map(n => `<option value="${n}"${Math.min(6, Number(p.bh_thang) || 0) === n ? ' selected' : ''}>${n ? n + ' tháng' : 'Không bảo hành (chỉ hiện HDSD)'}</option>`).join('')}</select></label>
     <div class="f">Ảnh (tối đa ${ANH_MAX}; ảnh đầu tiên là ảnh đại diện${p.hinh_anh ? ', không có ảnh nào thì dùng ảnh bảng Sản phẩm' : ''})</div>
     <div id="e_imgs" class="flex flex-wrap gap-2 mt-1"></div>
     <div class="flex items-center gap-2 mt-2 flex-wrap"><input type="file" id="e_file" accept="image/*" multiple style="border:0;padding:0;width:auto">
@@ -257,7 +257,7 @@ function spEdit(id) {
   };
   $('e_save').onclick = async () => {
     Object.assign(p, { hien: $('e_hien').checked ? 1 : 0, chi_nhanh_id: Number($('e_cn').value), ten_hien: $('e_ten').value.trim(), gia_km: Number($('e_km').value) || 0,
-      nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, bh_thang: Math.max(0, Number($('e_bh').value) || 0), hdsd: $('e_hdsd').value, hdsd_video: $('e_vid').value, anh: imgs[0] || '', anh_them: JSON.stringify(imgs.slice(1)), z_mo_ta: $('e_mota').value });
+      nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, bh_thang: Math.min(6, Math.max(0, Number($('e_bh').value) || 0)), hdsd: $('e_hdsd').value, hdsd_video: $('e_vid').value, anh: imgs[0] || '', anh_them: JSON.stringify(imgs.slice(1)), z_mo_ta: $('e_mota').value });
     try { await api('/oms/api/zalo/sp', { body: spBody(p) }); closeModal(); renderSp(); } catch (e) { alert(e.message); }
   };
 }
