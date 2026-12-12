@@ -10,6 +10,16 @@ const run = (cmd, args) => {
   return r.status ?? 1;
 };
 
+// Lần deploy trước bị dừng giữa chừng (đóng Terminal…) có thể để lại app-config.src.json mà thiếu file gốc
+// → vite build báo "ENOENT ./app-config.json" (gặp thật 12/12/2026). Trả lại tên trước khi build.
+if (!existsSync('app-config.json') && existsSync('app-config.src.json')) {
+  renameSync('app-config.src.json', 'app-config.json');
+  console.log('Đã trả lại app-config.json từ app-config.src.json (lần deploy trước bị dừng giữa chừng).');
+}
+if (!existsSync('app-config.json')) {
+  console.error('Thiếu app-config.json. Chạy: git checkout -- app-config.json   rồi npm run deploy lại.');
+  process.exit(1);
+}
 if (run('npx', ['vite', 'build']) !== 0) process.exit(1);
 if (!existsSync('www/app-config.json')) { console.error('Thiếu www/app-config.json sau khi build'); process.exit(1); }
 
