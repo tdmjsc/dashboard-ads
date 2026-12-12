@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { giaOf, checkDatHang, promotionBody, miniLink, mountZalo } from '../oms-zalo.js';
+import { giaOf, checkDatHang, promotionBody, miniLink, mountZalo, hetHanBh, khopTenSp } from '../oms-zalo.js';
 import { normPhone } from '../oms.js';
 
 test('giaOf: giá KM chỉ khi > 0 và thấp hơn giá gốc', () => {
@@ -97,4 +97,73 @@ test('đặt hàng: tạo đơn Mới, giá KM, chi nhánh theo SP, chia sale ch
     // đơn của tôi: không có token → 401
     assert.equal((await fetch(s.url + '/oms/zalo/api/don-cua-toi')).status, 401);
   } finally { s.close(); }
+});
+
+test('hetHanBh: cộng tháng, kẹp cuối tháng, 0 = không hạn', () => {
+  assert.equal(hetHanBh('2026-12-12', 12), '2027-12-12');
+  assert.equal(hetHanBh('2026-01-31', 1), '2026-02-28');
+  assert.equal(hetHanBh('2027-11-30', 3), '2028-02-29');
+  assert.equal(hetHanBh('2026-05-10', 18), '2027-11-10');
+  assert.equal(hetHanBh('2026-05-10', 0), '');
+  assert.equal(hetHanBh('', 12), '');
+});
+
+test('khopTenSp: không dấu, chứa nhau, tên quá ngắn không khớp', () => {
+  assert.ok(khopTenSp('Máy đo huyết áp x2', 'May do huyet ap'));
+  assert.ok(khopTenSp('Máy đo', 'Máy đo huyết áp'));
+  assert.ok(!khopTenSp('Gel bôi', 'Máy đo'));
+  assert.ok(!khopTenSp('Máy đo', 'Mx'));
+  assert.ok(!khopTenSp('', 'Máy đo'));
+});
+
+test('kích hoạt bảo hành: xác thực Zalo, ghép đơn theo SĐT + tên SP, hạn theo số tháng, trả dòng cũ khi còn hạn', async () => {
+  const calls = [];
+  let bh = null; // dòng oms_zalo_bh đã ghi
+  const db = async (sql, params = []) => {
+    calls.push({ sql, params });
+    if (/FROM oms_products p JOIN oms_zalo_sp z ON z.product_id=p.id\s+WHERE z.bh_thang>0/.test(sql))
+      return [{ id: 7, ten_sp: 'Máy đo huyết áp', hinh_anh: '', ten_hien: '', anh: '', bh_thang: 12 }, { id: 8, ten_sp: 'Nhiệt kế', hinh_anh: '', ten_hien: '', anh: '', bh_thang: 6 }];
+    if (/FROM oms_config/.test(sql)) return [];
+    if (/SELECT sdt FROM oms_zalo_khach/.test(sql)) return [{ sdt: '' }];
+    if (/FROM oms_zalo_don z JOIN oms_orders o/.test(sql)) return [];
+    if (/SELECT id, san_pham FROM oms_orders WHERE sdt_norm=/.test(sql)) return [{ id: 900, san_pham: 'Nhiệt kế' }, { id: 901, san_pham: 'Máy đo huyết áp Omron' }];
+    if (/SELECT \* FROM oms_zalo_bh WHERE zalo_id=\? AND product_id=\? AND \(het_han/.test(sql)) return bh ? [bh] : [];
+    if (/^\s*INSERT IGNORE INTO oms_zalo_bh/.test(sql)) {
+      const [zalo_id, product_id, ten_sp, sdt, order_id, nguon, bh_thang, ngay, het_han, kich_hoat_at] = params;
+      bh = { id: 1, zalo_id, product_id, ten_sp, sdt, order_id, nguon, bh_thang, ngay, het_han, kich_hoat_at };
+      return { affectedRows: 1 };
+    }
+    if (/SELECT \* FROM oms_zalo_bh WHERE zalo_id=\? AND product_id=\? AND ngay=\?/.test(sql)) return bh ? [bh] : [];
+    if (/FROM oms_zalo_bh b\s+LEFT JOIN oms_zalo_sp/.test(sql)) return bh ? [bh] : [];
+    return [];
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opt) => String(url).startsWith('https://graph.zalo.me/v2.0/me?')
+    ? new Response(JSON.stringify(opt.headers.access_token === 'tk-ok' ? { id: 'Z1', name: 'Bình' } : { error: -501 }), { status: 200 })
+    : realFetch(url, opt);
+  const s = await server(db);
+  const post = body => realFetch(s.url + '/oms/zalo/api/bao-hanh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await post({ access_token: 'sai', product_id: 7 })).status, 401);
+    assert.equal((await post({ access_token: 'tk-ok' })).status, 400); // có SP bảo hành mà không chọn
+    assert.equal((await post({ access_token: 'tk-ok', product_id: 99 })).status, 404);
+    assert.equal((await post({ access_token: 'tk-ok', product_id: 7, sdt: '123' })).status, 400);
+    const r = await post({ access_token: 'tk-ok', product_id: 7, sdt: '+84 912 345 678', nguon: 'bao-hanh' });
+    assert.equal(r.status, 201);
+    const j = await r.json();
+    assert.equal(j.bao_hanh.order_id, 901); // đơn cùng SĐT có tên SP khớp, bỏ đơn Nhiệt kế
+    assert.equal(j.bao_hanh.bh_thang, 12);
+    assert.equal(j.bao_hanh.het_han, hetHanBh(j.bao_hanh.ngay, 12));
+    assert.equal(bh.sdt, '0912345678'); assert.equal(bh.nguon, 'bao-hanh');
+    assert.ok(calls.some(c => /INSERT INTO oms_zalo_khach/.test(c.sql) && c.params[0] === 'Z1'));
+    assert.equal(s.logs.at(-1)[2], 'Kích hoạt bảo hành');
+    // lần 2 còn hạn → trả dòng cũ, không ghi thêm
+    const n = calls.filter(c => /INSERT IGNORE INTO oms_zalo_bh/.test(c.sql)).length;
+    const r2 = await (await post({ access_token: 'tk-ok', product_id: 7 })).json();
+    assert.equal(r2.da_co, true); assert.equal(r2.bao_hanh.id, 1);
+    assert.equal(calls.filter(c => /INSERT IGNORE INTO oms_zalo_bh/.test(c.sql)).length, n);
+    // shop trả danh sách SP có bảo hành
+    const shop = await (await realFetch(s.url + '/oms/zalo/api/shop')).json();
+    assert.deepEqual(shop.sp_bh.map(p => [p.id, p.bh_thang]), [[7, 12], [8, 6]]);
+  } finally { s.close(); globalThis.fetch = realFetch; }
 });

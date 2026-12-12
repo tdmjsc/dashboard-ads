@@ -20,6 +20,8 @@ export const loadShop = () => call('/oms/zalo/api/shop');
 export const datHang = body => call('/oms/zalo/api/dat-hang', { body });
 export const donCuaToi = token => call('/oms/zalo/api/don-cua-toi', { token });
 export const ghiKhach = body => call('/oms/zalo/api/khach', { body });
+export const kichHoatBh = body => call('/oms/zalo/api/bao-hanh', { body });
+export const bhCuaToi = token => call('/oms/zalo/api/bao-hanh-cua-toi', { token });
 
 const safe = async (fn, def = null) => { try { return await fn(); } catch { return def; } };
 
@@ -43,12 +45,12 @@ export const moOA = id => safe(() => openProfile({ type: 'oa', id }));
 export const goiDien = phoneNumber => safe(() => openPhone({ phoneNumber }));
 export const datTieuDe = title => safe(() => setNavigationBarTitle({ title }));
 
-// Tham số trong link mở app (QR): ?nguon=hop-hang&sp=12&km=3. Dùng cả location.search khi chạy ngoài Zalo.
+// Tham số trong link mở app (QR): ?nguon=hop-hang&sp=12&km=3, QR bảo hành ?bh=12 (chọn sẵn SP ở trang Kích hoạt bảo hành). Dùng cả location.search khi chạy ngoài Zalo.
 export function thamSo() {
   let p = {};
   try { p = getRouteParams() || {}; } catch {}
   const q = new URLSearchParams(location.search);
-  for (const k of ['nguon', 'sp', 'km']) if (!p[k] && q.get(k)) p[k] = q.get(k);
+  for (const k of ['nguon', 'sp', 'km', 'bh']) if (!p[k] && q.get(k)) p[k] = q.get(k);
   return p;
 }
 

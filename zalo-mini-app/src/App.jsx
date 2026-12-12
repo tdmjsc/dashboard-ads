@@ -36,19 +36,22 @@ export default function App() {
 
   const go = (name, extra = {}) => { setView({ name, ...extra }); window.scrollTo(0, 0); };
 
+  // Trả về thông tin khách sau khi quan tâm OA (null = khách huỷ / lỗi)
   async function quanTam() {
-    if (!shop?.oa_id) return;
-    if (!(await Z.theoDoiOA(shop.oa_id))) return;
+    if (!shop?.oa_id) return null;
+    if (!(await Z.theoDoiOA(shop.oa_id))) return null;
     const u = await Z.userInfo();
-    setUser(u ? { ...u, followedOA: true } : { followedOA: true });
+    const nu = u ? { ...u, followedOA: true } : { followedOA: true };
+    setUser(nu);
     if (token) Z.ghiKhach({ access_token: token, id_by_oa: u?.idByOA || '', quan_tam: true, nguon }).catch(() => {});
+    return nu;
   }
 
   if (loi) return <div className="page center"><p>{loi}</p><button className="btn" onClick={() => location.reload()}>Thử lại</button></div>;
   if (!shop) return <div className="page center"><div className="spin" /></div>;
 
   const home = () => go('home');
-  if (view.name === 'home') return <BaoHanh shop={shop} user={user} onQuanTam={quanTam} onShop={() => go('shop')} onDon={() => go('don')} />;
+  if (view.name === 'home') return <BaoHanh shop={shop} user={user} token={token} nguon={nguon} bhSp={params.bh} onQuanTam={quanTam} onShop={() => go('shop')} onDon={() => go('don')} />;
   if (view.name === 'sp') return <ChiTiet sp={view.sp} onBack={() => go('shop')} onDat={() => go('dat', { sp: view.sp })} shop={shop} />;
   if (view.name === 'dat') return <DatHang sp={view.sp} onBack={() => go('sp', { sp: view.sp })} token={token} nguon={nguon} onXong={id => go('xong', { id, sp: view.sp })} />;
   if (view.name === 'xong') return (
@@ -152,19 +155,54 @@ export default function App() {
 }
 
 // Trang chủ: quan tâm Zalo OA để kích hoạt bảo hành (khách quét QR trên hộp hàng / phiếu bảo hành).
-// Đã quan tâm = đã kích hoạt: máy chủ ghi quan_tam vào oms_zalo_khach qua ghiKhach.
-function BaoHanh({ shop, user, onQuanTam, onShop, onDon }) {
+// Quan tâm OA xong → POST /oms/zalo/api/bao-hanh ghi khách + SP + ngày kích hoạt + hạn (oms_zalo_bh).
+// QR bảo hành ?bh=<id SP> chọn sẵn SP; không có thì khách chọn trong danh sách SP có bảo hành (shop.sp_bh).
+const homNay = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+const ngayVN = d => (d ? d.split('-').reverse().join('/') : '');
+const conHan = b => !b.het_han || b.het_han >= homNay();
+
+function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon }) {
+  const ds = shop.sp_bh || [];
+  const [chon, setChon] = useState(() => (ds.find(p => String(p.id) === String(bhSp)) || (ds.length === 1 ? ds[0] : null))?.id || 0);
+  const [doi, setDoi] = useState(false); // đang chọn lại SP (khi QR đã chọn sẵn)
+  const [sdt, setSdt] = useState(() => { try { return JSON.parse(localStorage.getItem(KHACH_KEY) || '{}').sdt || ''; } catch { return ''; } });
+  const [cua, setCua] = useState(null); // bảo hành của tôi
   const [dang, setDang] = useState(false);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { if (token) Z.bhCuaToi(token).then(setCua).catch(() => setCua([])); }, [token]);
+
   const daQT = !!user?.followedOA;
   const ten = shop.ten_shop || 'Zalo OA';
-  async function bam() { setDang(true); try { await onQuanTam(); } finally { setDang(false); } }
+  const sp = ds.find(p => p.id === chon);
+  const daKH = (cua || []).find(b => b.product_id === (sp ? sp.id : 0) && conHan(b));
+  const xong = daKH && (sp || !ds.length);
+
+  async function bam() {
+    setMsg('');
+    if (ds.length && !sp) return setMsg('Vui lòng chọn sản phẩm cần kích hoạt bảo hành');
+    setDang(true);
+    try {
+      const u = daQT ? user : await onQuanTam();
+      if (!u) return setMsg('Bạn cần quan tâm Zalo OA để kích hoạt bảo hành');
+      const tk = token || (await Z.accessToken());
+      if (!tk) return setMsg('Không lấy được tài khoản Zalo, vui lòng mở lại mini app trong Zalo');
+      const r = await Z.kichHoatBh({ access_token: tk, product_id: sp ? sp.id : 0, sdt: sdt.trim(), nguon, id_by_oa: u?.idByOA || '' });
+      if (sdt.trim()) {
+        try { localStorage.setItem(KHACH_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KHACH_KEY) || '{}'), sdt: sdt.trim() })); } catch {}
+      }
+      setCua(r.ds || []);
+      setDoi(false);
+    } catch (e) { setMsg(e.message); } finally { setDang(false); }
+  }
+
+  const chonSp = ds.length > 0 && !xong && (!sp || doi || (!bhSp && ds.length > 1));
   return (
     <div className="bh">
       <div className="bh-hero">
-        <div className="bh-shield">{daQT ? '✓' : '🛡️'}</div>
-        <h1>{daQT ? 'Bảo hành đã được kích hoạt' : 'Kích hoạt bảo hành'}</h1>
-        <p>{daQT
-          ? `Cảm ơn bạn đã quan tâm ${ten}. Khi cần bảo hành, chỉ cần nhắn tin cho shop qua Zalo OA.`
+        <div className="bh-shield">{xong ? '✓' : '🛡️'}</div>
+        <h1>{xong ? 'Bảo hành đã được kích hoạt' : 'Kích hoạt bảo hành'}</h1>
+        <p>{xong
+          ? <>{daKH.ten_sp ? <><b>{daKH.ten_sp}</b><br /></> : null}{daKH.het_han ? `Bảo hành đến ${ngayVN(daKH.het_han)}. ` : ''}Khi cần bảo hành, chỉ cần nhắn tin cho shop qua Zalo OA.</>
           : `Quan tâm Zalo OA ${ten} để kích hoạt bảo hành cho sản phẩm bạn đã mua.`}</p>
       </div>
 
@@ -175,23 +213,70 @@ function BaoHanh({ shop, user, onQuanTam, onShop, onDon }) {
             <div className="bh-oa-ten"><b>{ten}</b><span>Official Account</span></div>
             {daQT && <span className="bh-ok">Đã quan tâm</span>}
           </div>
+
+          {!xong && ds.length > 0 && (
+            <div className="bh-sp">
+              <div className="bh-lbl">Sản phẩm cần kích hoạt</div>
+              {chonSp ? (
+                <div className="bh-sp-list">
+                  {ds.map(p => (
+                    <button key={p.id} className={'bh-sp-it' + (p.id === chon ? ' on' : '')} onClick={() => { setChon(p.id); setMsg(''); }}>
+                      {p.anh ? <img src={p.anh} alt="" /> : <span className="bh-sp-ph">📦</span>}
+                      <span className="bh-sp-ten">{p.ten}<small>Bảo hành {p.bh_thang} tháng</small></span>
+                      <i>{p.id === chon ? '●' : '○'}</i>
+                    </button>
+                  ))}
+                </div>
+              ) : sp && (
+                <div className="bh-sp-it on static">
+                  {sp.anh ? <img src={sp.anh} alt="" /> : <span className="bh-sp-ph">📦</span>}
+                  <span className="bh-sp-ten">{sp.ten}<small>Bảo hành {sp.bh_thang} tháng</small></span>
+                  {ds.length > 1 && <button className="link" onClick={() => setDoi(true)}>Đổi</button>}
+                </div>
+              )}
+              <label className="bh-sdt">Số điện thoại mua hàng <span className="muted">(không bắt buộc, để tra đơn khi bảo hành)</span>
+                <input value={sdt} onChange={e => setSdt(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="09xx xxx xxx" />
+              </label>
+            </div>
+          )}
+
+          {msg && <p className="err">{msg}</p>}
           {!shop.oa_id ? <p className="muted small">Shop chưa cài Zalo OA.</p>
-            : daQT ? (
+            : xong ? (
               <>
                 <button className="btn zalo full" onClick={() => Z.moOA(shop.oa_id)}>Mở Zalo OA</button>
-                <button className="btn ghost full" onClick={() => Z.chatOA(shop.oa_id, 'Tôi cần hỗ trợ bảo hành sản phẩm')}>💬 Nhắn tin yêu cầu bảo hành</button>
+                <button className="btn ghost full" onClick={() => Z.chatOA(shop.oa_id, `Tôi cần hỗ trợ bảo hành sản phẩm${daKH?.ten_sp ? ': ' + daKH.ten_sp : ''}`)}>💬 Nhắn tin yêu cầu bảo hành</button>
               </>
             ) : (
-              <button className="btn zalo full big" disabled={dang} onClick={bam}>{dang ? 'Đang mở…' : 'Quan tâm Zalo OA'}</button>
+              <button className="btn zalo full big" disabled={dang} onClick={bam}>
+                {dang ? 'Đang kích hoạt…' : daQT ? 'Kích hoạt bảo hành' : 'Quan tâm Zalo OA'}
+              </button>
             )}
         </div>
 
-        {!daQT && (
+        {cua && cua.length > 0 && (
+          <div className="box bh-cua">
+            <h3 className="box-title">Bảo hành của tôi</h3>
+            {cua.map(b => (
+              <div key={b.id} className="bh-cua-it">
+                {b.anh ? <img src={b.anh} alt="" /> : <span className="bh-sp-ph">🛡️</span>}
+                <div>
+                  <b>{b.ten_sp || 'Bảo hành sản phẩm'}</b>
+                  <span>Kích hoạt {ngayVN(b.ngay)}{b.het_han ? ` · đến ${ngayVN(b.het_han)}` : ''}{b.order_id ? ` · Đơn #${b.order_id}` : ''}</span>
+                </div>
+                <i className={conHan(b) ? 'ok' : 'het'}>{conHan(b) ? 'Còn hạn' : 'Hết hạn'}</i>
+              </div>
+            ))}
+            {xong && ds.length > 1 && <button className="link" onClick={() => { setChon(0); setDoi(true); }}>+ Kích hoạt sản phẩm khác</button>}
+          </div>
+        )}
+
+        {!xong && (
           <div className="box bh-steps">
             <h3 className="box-title">Cách kích hoạt</h3>
-            <div><i>1</i><span>Bấm <b>Quan tâm Zalo OA</b> ở trên</span></div>
-            <div><i>2</i><span>Bảo hành được kích hoạt ngay, không cần giữ phiếu giấy</span></div>
-            <div><i>3</i><span>Khi cần bảo hành: nhắn tin cho shop qua Zalo OA</span></div>
+            {ds.length > 0 && <div><i>1</i><span>Chọn sản phẩm bạn đã mua</span></div>}
+            <div><i>{ds.length ? 2 : 1}</i><span>Bấm <b>{daQT ? 'Kích hoạt bảo hành' : 'Quan tâm Zalo OA'}</b> ở trên</span></div>
+            <div><i>{ds.length ? 3 : 2}</i><span>Bảo hành được kích hoạt ngay, không cần giữ phiếu giấy. Khi cần bảo hành: nhắn tin cho shop qua Zalo OA</span></div>
           </div>
         )}
 

@@ -35,6 +35,7 @@
   <nav class="max-w-6xl mx-auto flex overflow-x-auto px-2">
     <button class="tab on" data-tab="sp">🛍️ Sản phẩm</button>
     <button class="tab" data-tab="km">🎁 Khuyến mại</button>
+    <button class="tab" data-tab="bh">🛡️ Bảo hành</button>
     <button class="tab" data-tab="khach">👥 Khách</button>
     <button class="tab" data-tab="qr">🔳 Mã QR</button>
     <button class="tab" data-tab="cfg">⚙️ Cấu hình</button>
@@ -59,7 +60,7 @@
       <p class="muted mt-2">Sản phẩm lấy từ bảng Sản phẩm OMS. Bật "Hiện" để đưa lên mini app; mỗi SP chọn chi nhánh nhận đơn. Tên / mô tả / ảnh để trống thì dùng của bảng Sản phẩm.</p>
     </div>
     <div class="card overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-500">
-      <th>Ảnh</th><th>Sản phẩm</th><th class="num">Giá</th><th class="num">Giá KM</th><th>Chi nhánh</th><th>Hiện</th><th></th>
+      <th>Ảnh</th><th>Sản phẩm</th><th class="num">Giá</th><th class="num">Giá KM</th><th>Bảo hành</th><th>Chi nhánh</th><th>Hiện</th><th></th>
     </tr></thead><tbody id="spBody"></tbody></table></div>
   </section>
 
@@ -74,6 +75,22 @@
       <tbody id="guiBody"></tbody></table></div></div>
   </section>
 
+  <section id="tab-bh" class="space-y-3 hidden">
+    <div class="card space-y-2">
+      <div class="flex flex-wrap gap-2 items-end">
+        <label class="f">Từ ngày<input id="bhTu" type="date"></label>
+        <label class="f">Đến ngày<input id="bhDen" type="date"></label>
+        <label class="f flex-1 min-w-[200px]">Tìm (tên khách / SĐT / SP / số đơn / nguồn QR)<input id="bhQ"></label>
+        <button class="btn bg-gray-100" onclick="bhCsv()">⬇️ CSV</button>
+      </div>
+      <p class="muted">Khách quét QR → quan tâm Zalo OA trên trang chủ mini app → bảo hành được kích hoạt cho sản phẩm khách chọn (QR bảo hành tạo ở tab Mã QR thì chọn sẵn SP). Hạn = ngày kích hoạt + số tháng bảo hành của SP (sửa ở tab Sản phẩm, ✏️). Đơn OMS ghép tự động: đơn khách đặt qua mini app, hoặc đơn cùng SĐT có tên SP khớp (đã chốt trở đi, trong 1 năm).</p>
+      <div id="bhTong" class="flex flex-wrap gap-2 text-sm"></div>
+    </div>
+    <div class="card overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-500">
+      <th>Kích hoạt</th><th>Khách</th><th>SĐT</th><th>Sản phẩm</th><th>Hết hạn</th><th>Đơn OMS</th><th>Nguồn QR</th><th>Ghi chú</th><th></th>
+    </tr></thead><tbody id="bhBody"></tbody></table></div>
+  </section>
+
   <section id="tab-khach" class="space-y-3 hidden">
     <div class="card"><div id="khTong" class="flex flex-wrap gap-4 text-sm"></div>
       <input id="khQ" placeholder="Tìm tên / SĐT / nguồn QR…" class="w-full mt-2"></div>
@@ -86,8 +103,9 @@
 
   <section id="tab-qr" class="space-y-3 hidden">
     <div class="card space-y-2">
-      <p class="muted">Mỗi chỗ đặt QR (tờ rơi, hộp hàng, quầy, bài Facebook…) nên dùng 1 "nguồn" riêng để biết khách đến từ đâu (tab Khách). Có thể mở thẳng 1 sản phẩm.</p>
+      <p class="muted"><b>QR bảo hành</b> (dán lên hộp hàng / phiếu bảo hành): mở trang chủ mini app "Kích hoạt bảo hành" với SP chọn sẵn (chỉ SP có số tháng bảo hành). <b>QR mua hàng</b>: mở cửa hàng / trang SP để đặt hàng. Mỗi chỗ đặt QR (tờ rơi, hộp hàng, quầy, bài Facebook…) nên dùng 1 "nguồn" riêng để biết khách đến từ đâu (tab Khách). Có thể mở thẳng 1 sản phẩm.</p>
       <div class="flex flex-wrap gap-2">
+        <label class="f w-44">Loại QR<select id="qrLoai" onchange="qrInit()"><option value="bh">🛡️ Kích hoạt bảo hành</option><option value="mua">🛍️ Mua hàng</option></select></label>
         <label class="f flex-1 min-w-[160px]">Nguồn (không dấu, vd <code>hop-hang</code>)<input id="qrNguon" value="hop-hang"></label>
         <label class="f flex-1 min-w-[200px]">Mở sản phẩm (tuỳ chọn)<select id="qrSp"><option value="">— Trang chủ —</option></select></label>
         <label class="f w-28">Cỡ (cm)<input id="qrCm" type="number" value="5" min="2" max="20"></label>
@@ -152,7 +170,7 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.datas
 function showTab(t) {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + t));
-  ({ sp: loadSp, km: loadKm, khach: loadKhach, qr: qrInit, cfg: loadCfg })[t]?.();
+  ({ sp: loadSp, km: loadKm, bh: loadBh, khach: loadKhach, qr: qrInit, cfg: loadCfg })[t]?.();
 }
 
 // ---------------- Sản phẩm ----------------
@@ -171,14 +189,15 @@ function renderSp() {
       <td><b>${esc(p.ten_hien || p.ten_sp)}</b>${p.ten_hien ? `<div class="muted">${esc(p.ten_sp)}</div>` : ''}${p.nhan ? ` <span class="text-xs bg-red-100 text-red-700 rounded px-1">${esc(p.nhan)}</span>` : ''}
         ${p.active ? '' : '<div class="text-xs text-red-600">SP đang tắt trong OMS</div>'}</td>
       <td class="num">${money(p.gia_ban)}</td><td class="num">${p.gia_km ? money(p.gia_km) : ''}</td>
+      <td>${p.bh_thang ? p.bh_thang + ' tháng' : ''}</td>
       <td>${esc(brName(p.chi_nhanh_id))}</td>
       <td><input type="checkbox" ${p.hien ? 'checked' : ''} onchange="spToggle(${p.id}, this.checked)"></td>
       <td><button class="btn bg-gray-100" onclick="spEdit(${p.id})">✏️</button></td></tr>`;
-  }).join('') || '<tr><td colspan="7" class="muted">Không có sản phẩm</td></tr>';
+  }).join('') || '<tr><td colspan="8" class="muted">Không có sản phẩm</td></tr>';
 }
 const ANH_MAX = 8;
 const anhThemOf = p => { try { const a = JSON.parse(p.anh_them || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
-const spBody = p => ({ product_id: p.id, hien: p.hien, chi_nhanh_id: p.chi_nhanh_id, thu_tu: p.thu_tu, gia_km: p.gia_km, nhan: p.nhan, ten_hien: p.ten_hien, mo_ta: p.z_mo_ta, anh: p.anh, anh_them: anhThemOf(p) });
+const spBody = p => ({ product_id: p.id, hien: p.hien, chi_nhanh_id: p.chi_nhanh_id, thu_tu: p.thu_tu, gia_km: p.gia_km, nhan: p.nhan, ten_hien: p.ten_hien, mo_ta: p.z_mo_ta, anh: p.anh, anh_them: anhThemOf(p), bh_thang: p.bh_thang || 0 });
 async function spToggle(id, on) {
   const p = SP.find(x => x.id === id); p.hien = on ? 1 : 0;
   try { await api('/oms/api/zalo/sp', { body: spBody(p) }); renderSp(); } catch (e) { alert(e.message); loadSp(); }
@@ -192,6 +211,7 @@ function spEdit(id) {
     <div class="flex gap-2"><label class="f flex-1">Giá KM (trống = giá ${money(p.gia_ban)}đ)<input id="e_km" type="number" value="${p.gia_km || ''}"></label>
       <label class="f flex-1">Nhãn (vd Bán chạy, -20%)<input id="e_nhan" value="${esc(p.nhan)}" maxlength="40"></label>
       <label class="f w-24">Thứ tự<input id="e_tt" type="number" value="${p.thu_tu || 0}"></label></div>
+    <label class="f">Bảo hành (tháng; 0 = không bảo hành, không hiện ở trang Kích hoạt bảo hành)<input id="e_bh" type="number" min="0" max="120" value="${p.bh_thang || 0}"></label>
     <div class="f">Ảnh (tối đa ${ANH_MAX}; ảnh đầu tiên là ảnh đại diện${p.hinh_anh ? ', không có ảnh nào thì dùng ảnh bảng Sản phẩm' : ''})</div>
     <div id="e_imgs" class="flex flex-wrap gap-2 mt-1"></div>
     <div class="flex items-center gap-2 mt-2 flex-wrap"><input type="file" id="e_file" accept="image/*" multiple style="border:0;padding:0;width:auto">
@@ -234,7 +254,7 @@ function spEdit(id) {
   };
   $('e_save').onclick = async () => {
     Object.assign(p, { hien: $('e_hien').checked ? 1 : 0, chi_nhanh_id: Number($('e_cn').value), ten_hien: $('e_ten').value.trim(), gia_km: Number($('e_km').value) || 0,
-      nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, anh: imgs[0] || '', anh_them: JSON.stringify(imgs.slice(1)), z_mo_ta: $('e_mota').value });
+      nhan: $('e_nhan').value.trim(), thu_tu: Number($('e_tt').value) || 0, bh_thang: Math.max(0, Number($('e_bh').value) || 0), anh: imgs[0] || '', anh_them: JSON.stringify(imgs.slice(1)), z_mo_ta: $('e_mota').value });
     try { await api('/oms/api/zalo/sp', { body: spBody(p) }); closeModal(); renderSp(); } catch (e) { alert(e.message); }
   };
 }
@@ -318,6 +338,52 @@ async function guiXem(id) {
   modal(`<h3 class="font-bold">Lỗi lượt gửi #${id}</h3><pre class="text-xs whitespace-pre-wrap mt-2">${esc(t)}</pre><div class="text-right mt-3"><button class="btn bg-gray-200" onclick="closeModal()">Đóng</button></div>`);
 }
 
+// ---------------- Bảo hành ----------------
+let BH = { rows: [] }, bhT = null;
+['bhTu', 'bhDen'].forEach(id => $(id).onchange = loadBh);
+$('bhQ').oninput = () => { clearTimeout(bhT); bhT = setTimeout(loadBh, 300); };
+const fmtD = d => d ? d.split('-').reverse().join('/') : '';
+async function loadBh() {
+  const q = new URLSearchParams({ since: $('bhTu').value, until: $('bhDen').value, q: $('bhQ').value.trim() });
+  BH = await api('/oms/api/zalo/bh?' + q);
+  const tong = BH.rows.length, conHan = BH.rows.filter(r => !r.het_han || r.het_han >= BH.today).length;
+  $('bhTong').innerHTML = `<span class="bg-blue-50 rounded px-2 py-1">Kích hoạt: <b>${tong}</b></span><span class="bg-green-50 rounded px-2 py-1">Còn hạn: <b>${conHan}</b></span>
+    <span class="bg-gray-50 rounded px-2 py-1">Ghép được đơn: <b>${BH.rows.filter(r => r.order_id).length}</b></span>`
+    + BH.theo_sp.map(t => `<span class="bg-gray-50 rounded px-2 py-1">${esc(t.ten_sp)}: <b>${t.so}</b></span>`).join('');
+  $('bhBody').innerHTML = BH.rows.map(r => {
+    const het = r.het_han && r.het_han < BH.today;
+    return `<tr><td>${fmtT(r.kich_hoat_at)}</td>
+    <td><div class="flex items-center gap-2">${r.avatar ? `<img src="${esc(r.avatar)}" class="w-7 h-7 rounded-full">` : ''}<span>${esc(r.ten || r.ten_kh || '(chưa cho xem tên)')}</span></div></td>
+    <td>${esc(r.sdt)}</td><td>${esc(r.ten_sp || '(không chọn SP)')}${r.bh_thang ? `<div class="muted">${r.bh_thang} tháng</div>` : ''}</td>
+    <td class="${het ? 'text-red-600' : ''}">${r.het_han ? fmtD(r.het_han) + (het ? ' (hết hạn)' : '') : '—'}</td>
+    <td>${r.order_id ? `<b>#${r.order_id}</b><div class="muted">${esc(r.trang_thai || '')}${r.don_ngay ? ' · ' + fmtT(r.don_ngay) : ''}</div>` : '<span class="muted">chưa ghép</span>'}
+      <button class="text-xs text-blue-600" onclick="bhDon(${r.id}, ${r.order_id || 0})">sửa</button></td>
+    <td>${esc(r.nguon)}</td>
+    <td class="text-xs">${esc(r.ghi_chu)} <button class="text-xs text-blue-600" onclick="bhGhiChu(${r.id})">✏️</button></td>
+    <td><button class="text-xs text-red-600" onclick="bhXoa(${r.id})">Xoá</button></td></tr>`;
+  }).join('') || '<tr><td colspan="9" class="muted">Chưa có khách kích hoạt bảo hành</td></tr>';
+}
+async function bhDon(id, cu) {
+  const v = prompt('Số đơn OMS của lần mua này (để trống = bỏ ghép):', cu || '');
+  if (v === null) return;
+  try { await api('/oms/api/zalo/bh/sua', { body: { id, order_id: v.trim() || 0 } }); loadBh(); } catch (e) { alert(e.message); }
+}
+async function bhGhiChu(id) {
+  const r = BH.rows.find(x => x.id === id), v = prompt('Ghi chú (vd lần bảo hành, lỗi…):', r?.ghi_chu || '');
+  if (v === null) return;
+  try { await api('/oms/api/zalo/bh/sua', { body: { id, ghi_chu: v } }); loadBh(); } catch (e) { alert(e.message); }
+}
+async function bhXoa(id) {
+  if (!confirm('Xoá dòng kích hoạt bảo hành này? Khách sẽ phải kích hoạt lại.')) return;
+  try { await api('/oms/api/zalo/bh/xoa', { body: { id } }); loadBh(); } catch (e) { alert(e.message); }
+}
+function bhCsv() {
+  const head = ['Kích hoạt', 'Khách', 'SĐT', 'Sản phẩm', 'Số tháng', 'Hết hạn', 'Đơn OMS', 'Nguồn QR', 'Ghi chú'];
+  const rows = BH.rows.map(r => [fmtT(r.kich_hoat_at), r.ten || r.ten_kh || '', r.sdt, r.ten_sp, r.bh_thang || '', fmtD(r.het_han), r.order_id || '', r.nguon, r.ghi_chu]);
+  const csv = '\ufeff' + [head, ...rows].map(a => a.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'bao-hanh-zalo.csv'; a.click();
+}
+
 // ---------------- Khách ----------------
 let khT = null;
 $('khQ').oninput = () => { clearTimeout(khT); khT = setTimeout(loadKhach, 300); };
@@ -338,20 +404,25 @@ async function khNgung(id, ngung) { await api('/oms/api/zalo/khach/ngung', { bod
 async function qrInit() {
   if (!SP.length) SP = await api('/oms/api/zalo/sp');
   if (!CFG.zalo_mini_app_id) CFG = await api('/oms/api/zalo/config');
-  $('qrSp').innerHTML = '<option value="">— Trang chủ —</option>' + SP.filter(p => p.hien).map(p => `<option value="${p.id}">${esc(p.ten_hien || p.ten_sp)}</option>`).join('');
+  const bh = $('qrLoai').value === 'bh';
+  $('qrSp').innerHTML = (bh ? '<option value="">— Khách tự chọn SP —</option>' : '<option value="">— Trang chủ —</option>')
+    + SP.filter(p => bh ? p.bh_thang > 0 && p.active : p.hien).map(p => `<option value="${p.id}">${esc(p.ten_hien || p.ten_sp)}${bh ? ` (${p.bh_thang} tháng)` : ''}</option>`).join('');
+  if (bh && $('qrNguon').value === 'hop-hang') $('qrNguon').value = 'bao-hanh';
+  if (!bh && $('qrNguon').value === 'bao-hanh') $('qrNguon').value = 'hop-hang';
 }
 function qrMake() {
   $('qrMsg').textContent = ''; $('qrOut').innerHTML = '';
   if (!CFG.zalo_mini_app_id) return $('qrMsg').textContent = 'Chưa nhập Mini App ID (tab Cấu hình)';
   const nguon = $('qrNguon').value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9_-]+/g, '-').slice(0, 60);
-  const q = new URLSearchParams(); if (nguon) q.set('nguon', nguon); if ($('qrSp').value) q.set('sp', $('qrSp').value);
+  const q = new URLSearchParams(); if (nguon) q.set('nguon', nguon); const bh = $('qrLoai').value === 'bh';
+  if ($('qrSp').value) q.set(bh ? 'bh' : 'sp', $('qrSp').value);
   const link = `https://zalo.me/s/${encodeURIComponent(CFG.zalo_mini_app_id)}/${q.toString() ? '?' + q : ''}`;
   const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
   const cm = Math.max(2, Math.min(20, Number($('qrCm').value) || 5));
   const svg = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
   const sp = SP.find(p => String(p.id) === $('qrSp').value);
   const html = `<div style="width:${cm}cm;text-align:center;font-family:Arial">${svg.replace('<svg ', `<svg style="width:${cm}cm;height:${cm}cm" `)}
-    <div style="font-size:${Math.max(8, cm * 2.2)}px;font-weight:bold">Quét bằng Zalo</div>${sp ? `<div style="font-size:${Math.max(7, cm * 1.8)}px">${esc(sp.ten_hien || sp.ten_sp)}</div>` : ''}</div>`;
+    <div style="font-size:${Math.max(8, cm * 2.2)}px;font-weight:bold">${bh ? 'Quét Zalo kích hoạt bảo hành' : 'Quét bằng Zalo'}</div>${sp ? `<div style="font-size:${Math.max(7, cm * 1.8)}px">${esc(sp.ten_hien || sp.ten_sp)}</div>` : ''}</div>`;
   $('qrOut').innerHTML = html + `<div class="text-xs break-all text-center"><a href="${esc(link)}" target="_blank" class="text-blue-600">${esc(link)}</a></div>`;
   $('printArea').innerHTML = html;
 }
