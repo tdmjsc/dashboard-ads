@@ -188,3 +188,23 @@ label input:focus, label textarea:focus { outline: 0; border-color: var(--blue);
 .vid-ten { font-size: 14px; font-weight: 600; }
 .bh-cua-it { cursor: pointer; }
 .bh-cua-it small.bh-cua-hd { font-size: 12px; color: var(--pri, #0068ff); font-weight: 600; white-space: nowrap; }
+
+/* Quà kích hoạt bảo hành: mã giảm giá */
+.bh-qua { background: #fff7ed; border: 1px dashed #fb923c; color: #9a3412; border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.4; }
+.ma-card { border: 2px dashed #f97316; background: linear-gradient(135deg, #fff7ed, #ffedd5); border-radius: 14px; padding: 14px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
+.ma-top { font-weight: 700; color: #9a3412; }
+.ma-code { font-size: 26px; font-weight: 800; letter-spacing: 3px; color: #c2410c; font-family: ui-monospace, monospace; }
+.ma-mota { font-size: 13.5px; color: #7c2d12; }
+.ma-btns { display: flex; gap: 8px; margin-top: 4px; }
+.ma-it { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.ma-it b { font-family: ui-monospace, monospace; letter-spacing: 1px; }
+.ma-it span { flex: 1; color: var(--mute); font-size: 12.5px; }
+.ma-it i { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.ma-it i.ok { background: #ecfdf5; color: #15803d; } .ma-it i.het { background: #f3f4f6; color: #6b7280; }
+.ma-row { display: flex; gap: 8px; margin-bottom: 8px; }
+.ma-row input { flex: 1; min-width: 0; text-transform: uppercase; border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font-size: 16px; font-family: inherit; background: #fafbfc; color: var(--ink); }
+.ma-row input:focus { outline: 0; border-color: var(--blue); background: #fff; }
+.ok-txt { color: #15803d; font-weight: 600; margin: 0 0 6px; }
+.cs-link { display: block; margin: 14px auto 4px; font-size: 13px; font-weight: 500; }
+.cs .chips { margin-bottom: 10px; }
+.cs .box { margin-bottom: 12px; }

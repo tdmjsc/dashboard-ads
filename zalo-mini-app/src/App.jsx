@@ -3,6 +3,18 @@ import * as Z from './zalo.js';
 
 const NGUON_KEY = 'tdm_nguon';
 const KHACH_KEY = 'tdm_khach'; // tên / SĐT / địa chỉ lần trước (chỉ trên máy khách)
+const MA_KEY = 'tdm_ma'; // mã giảm giá khách nhận khi kích hoạt bảo hành (điền sẵn ở trang đặt hàng)
+const luuMa = ma => { try { if (ma) localStorage.setItem(MA_KEY, ma); else localStorage.removeItem(MA_KEY); } catch {} };
+const maDaLuu = () => { try { return localStorage.getItem(MA_KEY) || ''; } catch { return ''; } };
+// "giảm 10%" / "giảm 50.000đ" + " cho đơn từ 300.000đ" (quà cài ở trang quản lý: shop.qua_bh, hoặc 1 mã đã tặng)
+const moTaQua = q => (q.loai === 'tien' ? 'giảm ' + Z.money(q.gia_tri) : `giảm ${q.gia_tri}%`) + (Number(q.toi_thieu) > 0 ? ' cho đơn từ ' + Z.money(q.toi_thieu) : '');
+async function chepMa(ma) {
+  try { await navigator.clipboard.writeText(ma); return true; } catch {}
+  try {
+    const t = document.createElement('textarea'); t.value = ma; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok;
+  } catch { return false; }
+}
 
 const giam = p => (p.gia_goc > p.gia && p.gia > 0 ? Math.round((1 - p.gia / p.gia_goc) * 100) : 0);
 const anhCua = p => (p.anh_ds && p.anh_ds.length ? p.anh_ds : p.anh ? [p.anh] : []);
@@ -52,15 +64,18 @@ export default function App() {
 
   const home = () => go('home');
   if (view.name === 'home') return <BaoHanh shop={shop} user={user} token={token} nguon={nguon} bhSp={params.bh} onQuanTam={quanTam}
-    onShop={() => go('shop')} onDon={() => go('don')} onHdsd={sp => go('hdsd', { sp })} />;
+    onShop={() => go('shop')} onDon={() => go('don')} onHdsd={sp => go('hdsd', { sp })} onCs={tab => go('cs', { tab, back: 'home' })} />;
+  if (view.name === 'cs') return <ChinhSach shop={shop} tab={view.tab} onBack={() => (view.back === 'dat' ? go('dat', { sp: view.sp }) : go(view.back || 'home'))} />;
   if (view.name === 'hdsd') return <HuongDan sp={view.sp} shop={shop} onBack={home} />;
   if (view.name === 'sp') return <ChiTiet sp={view.sp} onBack={() => go('shop')} onDat={() => go('dat', { sp: view.sp })} shop={shop} />;
-  if (view.name === 'dat') return <DatHang sp={view.sp} onBack={() => go('sp', { sp: view.sp })} token={token} nguon={nguon} onXong={id => go('xong', { id, sp: view.sp })} />;
+  if (view.name === 'dat') return <DatHang sp={view.sp} onBack={() => go('sp', { sp: view.sp })} token={token} nguon={nguon}
+    onCs={tab => go('cs', { tab, back: 'dat', sp: view.sp })} onXong={r => go('xong', { id: r.id, giam: r.giam, sp: view.sp })} />;
   if (view.name === 'xong') return (
     <div className="page center xong">
       <div className="ok">✓</div>
       <h2>Đặt hàng thành công</h2>
       <p className="muted">Mã đơn <b>#{view.id}</b>. Shop sẽ gọi điện xác nhận đơn trong thời gian sớm nhất.</p>
+      {view.giam > 0 && <p className="muted">🎁 Đã áp dụng mã giảm giá: <b>-{Z.money(view.giam)}</b></p>}
       {shop.oa_id && !user?.followedOA && <button className="btn full" onClick={quanTam}>Quan tâm OA để nhận khuyến mại</button>}
       <button className="btn ghost full" onClick={() => go('don')}>Xem đơn của tôi</button>
       <button className="btn line full" onClick={() => go('shop')}>Tiếp tục mua sắm</button>
@@ -151,6 +166,7 @@ export default function App() {
             <span>📞</span><div>Cần tư vấn? Gọi ngay<br /><b>{shop.hotline}</b></div><i>›</i>
           </div>
         )}
+        <button className="link cs-link" onClick={() => go('cs', { back: 'shop' })}>📄 Chính sách bảo hành, đổi trả & bảo mật</button>
       </div>
     </div>
   );
@@ -163,14 +179,24 @@ const homNay = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 1
 const ngayVN = d => (d ? d.split('-').reverse().join('/') : '');
 const conHan = b => !b.het_han || b.het_han >= homNay();
 
-function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onHdsd }) {
+function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onHdsd, onCs }) {
   const sp = (shop.sp_qr || []).find(p => String(p.id) === String(bhSp)) || null;
   const [cua, setCua] = useState(null); // bảo hành của tôi
   const [kq, setKq] = useState(null);   // kết quả lần kích hoạt vừa rồi
   const [sdt, setSdt] = useState(() => { try { return JSON.parse(localStorage.getItem(KHACH_KEY) || '{}').sdt || ''; } catch { return ''; } });
   const [dang, setDang] = useState(false);
   const [msg, setMsg] = useState('');
-  useEffect(() => { if (token || user?.id || user?.idByOA) Z.bhCuaToi(token).then(x => setCua(Array.isArray(x) ? x : [])).catch(() => setCua([])); }, [token, user?.id, user?.idByOA]);
+  const [mas, setMas] = useState([]); // mã giảm giá của tôi
+  const [chep, setChep] = useState('');
+  useEffect(() => {
+    if (!(token || user?.id || user?.idByOA)) return;
+    Z.bhCuaToi(token).then(x => setCua(Array.isArray(x) ? x : [])).catch(() => setCua([]));
+    Z.maCuaToi(token).then(x => setMas(Array.isArray(x) ? x : [])).catch(() => {});
+  }, [token, user?.id, user?.idByOA]);
+  // Mã còn dùng được: mã vừa tặng, không thì mã chưa dùng / còn hạn mới nhất
+  const maCon = m => m && !m.da_dung && (!m.het_han || m.het_han >= homNay());
+  const ma = maCon(kq?.ma) ? kq.ma : mas.find(maCon) || null;
+  async function chepMaBtn() { setChep((await chepMa(ma.ma)) ? 'Đã chép mã' : 'Chép không được, hãy ghi lại mã'); }
 
   const daQT = !!user?.followedOA;
   const ten = shop.ten_shop || 'Zalo OA';
@@ -196,6 +222,7 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
       const tk = token || (await Z.accessToken());
       const r = await Z.kichHoatBh({ access_token: tk || '', product_id: sp ? sp.id : 0, nguon, id_by_oa: u?.idByOA || '', zalo_uid: u?.id || '', sdt: sdt.trim() });
       setKq(r); setCua(r.ds || []);
+      if (r.ma?.ma) { luuMa(r.ma.ma); setMas(x => [r.ma, ...x.filter(m => m.ma !== r.ma.ma)]); }
     } catch (e) { setMsg(e.message); }
     finally { setDang(false); }
   }
@@ -211,6 +238,9 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
 
       <div className="bh-body">
         <div className="box bh-oa">
+          {!daKH && coBh && shop.qua_bh && shop.oa_id && (
+            <div className="bh-qua">🎁 Kích hoạt bảo hành nhận ngay <b>mã {moTaQua(shop.qua_bh)}</b> khi mua hàng trên mini app</div>
+          )}
           {sp && (
             <div className="bh-sp-it on static">
               {sp.anh ? <img src={sp.anh} alt="" /> : <span className="bh-sp-ph">📦</span>}
@@ -234,6 +264,19 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
             </label>
           )}
           {msg && <p className="err">{msg}</p>}
+
+          {daKH && ma && (
+            <div className="ma-card">
+              <div className="ma-top">🎁 Quà tặng của bạn</div>
+              <div className="ma-code">{ma.ma}</div>
+              <div className="ma-mota">Mã {ma.mo_ta || moTaQua(ma)} khi đặt hàng trên mini app{ma.het_han ? `, dùng đến ${ngayVN(ma.het_han)}` : ''}</div>
+              <div className="ma-btns">
+                <button className="btn line grow" onClick={chepMaBtn}>📋 Chép mã</button>
+                <button className="btn grow" onClick={() => { luuMa(ma.ma); onShop(); }}>🛍️ Mua ngay</button>
+              </div>
+              {chep && <div className="muted small">{chep}</div>}
+            </div>
+          )}
 
           {!shop.oa_id ? <p className="muted small">Shop chưa cài Zalo OA.</p>
             : daKH ? (
@@ -274,10 +317,23 @@ function BaoHanh({ shop, user, token, nguon, bhSp, onQuanTam, onShop, onDon, onH
           </div>
         )}
 
+        {mas.filter(m => m.ma !== ma?.ma).length > 0 && (
+          <div className="box bh-cua">
+            <h3 className="box-title">Mã giảm giá của tôi</h3>
+            {mas.filter(m => m.ma !== ma?.ma).map(m => (
+              <div key={m.ma} className="ma-it">
+                <b>{m.ma}</b><span>{m.mo_ta || moTaQua(m)}{m.het_han ? ` · đến ${ngayVN(m.het_han)}` : ''}</span>
+                <i className={maCon(m) ? 'ok' : 'het'}>{m.da_dung ? 'Đã dùng' : maCon(m) ? 'Dùng được' : 'Hết hạn'}</i>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="bh-links">
           <button className="btn line grow" onClick={onShop}>🛍️ Xem sản phẩm</button>
           <button className="btn line grow" onClick={onDon}>🧾 Đơn của tôi</button>
         </div>
+        <button className="link cs-link" onClick={() => onCs('bao_hanh')}>📄 Chính sách bảo hành, đổi trả & bảo mật</button>
         {shop.hotline && (
           <div className="hotline" onClick={() => Z.goiDien(shop.hotline)}>
             <span>📞</span><div>Hotline bảo hành<br /><b>{shop.hotline}</b></div><i>›</i>
@@ -419,42 +475,43 @@ function ChiTiet({ sp, onBack, onDat, shop }) {
   );
 }
 
-function DatHang({ sp, onBack, token, nguon, onXong }) {
+function DatHang({ sp, onBack, token, nguon, onXong, onCs }) {
   const cu = (() => { try { return JSON.parse(localStorage.getItem(KHACH_KEY) || '{}'); } catch { return {}; } })();
   const [f, setF] = useState({ ten: cu.ten || '', sdt: cu.sdt || '', dia_chi: cu.dia_chi || '', so_luong: 1, ghi_chu: '' });
   const [dang, setDang] = useState(false);
   const [msg, setMsg] = useState('');
+  const [maGo, setMaGo] = useState(maDaLuu);    // ô mã giảm giá (điền sẵn mã nhận khi kích hoạt bảo hành)
+  const [maKq, setMaKq] = useState(null);       // { ma, giam, sl } đã áp dụng
+  const [maMsg, setMaMsg] = useState('');
   const set = k => e => setF({ ...f, [k]: e.target.value });
+  const sl = Math.max(1, Number(f.so_luong) || 1);
 
-  async function layZalo() {
-    setMsg('');
-    const u = await Z.userInfo(true);
-    const p = await Z.phoneTokenR();
-    // Token mở app có thể trống / hết hạn → lấy mới.
-    const tk = token || (await Z.accessTokenR());
-    const at = typeof tk === 'string' ? tk : tk.token;
-    let sdt = '', loi = p.loi || (!at ? (tk.loi || 'không có access token') : '');
-    if (!loi) {
-      try {
-        const r = await Z.ghiKhach({ access_token: at, phone_token: p.token, ten: u?.name, avatar: u?.avatar });
-        sdt = r?.sdt || '';
-        if (!sdt) loi = r?.loi_sdt || 'máy chủ không trả SĐT';
-      } catch (e) { loi = 'máy chủ: ' + e.message; }
-    }
-    setF(x => ({ ...x, ten: x.ten || u?.name || '', sdt: sdt || x.sdt }));
-    if (!sdt) { console.warn('Không lấy được SĐT Zalo:', loi); setMsg('Chưa lấy được số điện thoại, bạn vui lòng nhập tay.'); }
+  async function apMa(soLuong = sl, im = false) {
+    const ma = maGo.trim().toUpperCase();
+    if (!ma) { setMaKq(null); setMaMsg(''); return; }
+    try {
+      const r = await Z.maGiam({ product_id: sp.id, so_luong: soLuong, ma }, token);
+      setMaKq({ ma, giam: r.giam, sl: soLuong }); setMaMsg('');
+    } catch (e) { setMaKq(null); if (!im) setMaMsg(e.message); }
   }
+  // Có mã đã lưu thì thử áp dụng ngay; đổi số lượng thì tính lại số giảm
+  useEffect(() => { if (maGo) apMa(sl, true); }, []);
+  useEffect(() => { if (maKq && maKq.sl !== sl) apMa(sl); }, [sl]);
+  const giamTien = maKq && maKq.sl === sl ? maKq.giam : 0;
 
   async function gui() {
     setMsg(''); setDang(true);
     try {
-      const r = await Z.datHang({ ...f, product_id: sp.id, access_token: token, nguon });
+      const r = await Z.datHang({ ...f, product_id: sp.id, access_token: token, nguon, ma_giam: giamTien ? maKq.ma : '' });
       localStorage.setItem(KHACH_KEY, JSON.stringify({ ten: f.ten, sdt: f.sdt, dia_chi: f.dia_chi }));
-      onXong(r.id);
-    } catch (e) { setMsg(e.message); } finally { setDang(false); }
+      if (r.giam > 0 && maDaLuu() === maKq?.ma) luuMa('');
+      onXong(r);
+    } catch (e) {
+      if (/mã/i.test(e.message)) { setMaKq(null); setMaMsg(e.message); }
+      setMsg(e.message);
+    } finally { setDang(false); }
   }
 
-  const sl = Math.max(1, Number(f.so_luong) || 1);
   return (
     <div className="page pb form">
       <button className="back" onClick={onBack}>‹ Quay lại</button>
@@ -474,7 +531,7 @@ function DatHang({ sp, onBack, token, nguon, onXong }) {
       </div>
 
       <div className="box">
-        <div className="box-head"><h3 className="box-title">Người nhận</h3><button className="link" onClick={layZalo}>Dùng thông tin Zalo</button></div>
+        <h3 className="box-title">Người nhận</h3>
         <label>Họ tên<input value={f.ten} onChange={set('ten')} autoComplete="name" placeholder="Nguyễn Văn A" /></label>
         <label>Số điện thoại<input value={f.sdt} onChange={set('sdt')} inputMode="tel" autoComplete="tel" placeholder="09xx xxx xxx" /></label>
         <label>Địa chỉ nhận hàng<textarea rows={3} value={f.dia_chi} onChange={set('dia_chi')} placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành" /></label>
@@ -483,16 +540,42 @@ function DatHang({ sp, onBack, token, nguon, onXong }) {
       </div>
 
       <div className="box sum-box">
+        <div className="ma-row">
+          <input value={maGo} onChange={e => { setMaGo(e.target.value.toUpperCase()); setMaKq(null); setMaMsg(''); }} placeholder="Mã giảm giá (nếu có)" autoCapitalize="characters" />
+          <button className="btn line" onClick={() => apMa()}>Áp dụng</button>
+        </div>
+        {maMsg && <p className="err small">{maMsg}</p>}
+        {giamTien > 0 && <p className="ok-txt small">✓ Mã {maKq.ma}: giảm {Z.money(giamTien)}</p>}
         <div className="row between"><span>Tạm tính ({sl} sản phẩm)</span><b>{Z.money(sp.gia * sl)}</b></div>
+        {giamTien > 0 && <div className="row between"><span>Giảm giá</span><b className="price">-{Z.money(giamTien)}</b></div>}
         <div className="row between muted small"><span>Phí vận chuyển</span><span>Báo khi xác nhận</span></div>
         <div className="row between muted small"><span>Thanh toán</span><span>Khi nhận hàng (COD)</span></div>
       </div>
 
+      <p className="muted small note">Bấm Đặt hàng là bạn đồng ý với <button className="link" onClick={() => onCs('doi_tra')}>chính sách đổi trả & bảo mật</button> của shop.</p>
       {msg && <p className="err">{msg}</p>}
       <div className="bar">
-        <div className="sum">Tổng tạm tính<b>{Z.money(sp.gia * sl)}</b></div>
+        <div className="sum">Tổng tạm tính<b>{Z.money(sp.gia * sl - giamTien)}</b></div>
         <button className="btn grow" disabled={dang} onClick={gui}>{dang ? 'Đang gửi…' : 'Đặt hàng'}</button>
       </div>
+    </div>
+  );
+}
+
+// Chính sách bảo hành / đổi trả / bảo mật: nội dung admin nhập ở trang quản lý (trống = bản mẫu của máy chủ)
+const CS_TABS = [['bao_hanh', 'Bảo hành'], ['doi_tra', 'Đổi trả'], ['bao_mat', 'Bảo mật']];
+function ChinhSach({ shop, tab, onBack }) {
+  const [t, setT] = useState(CS_TABS.some(x => x[0] === tab) ? tab : 'bao_hanh');
+  const cs = shop.chinh_sach || {};
+  return (
+    <div className="page cs">
+      <button className="back" onClick={onBack}>‹ Quay lại</button>
+      <h2 className="title">Chính sách</h2>
+      <div className="chips">
+        {CS_TABS.map(([k, ten]) => <button key={k} className={'chip' + (t === k ? ' on' : '')} onClick={() => setT(k)}>{ten}</button>)}
+      </div>
+      <div className="box">{cs[t] ? <MoTa text={cs[t]} /> : <p className="muted">Shop đang cập nhật nội dung.</p>}</div>
+      {shop.oa_id && <button className="btn ghost full" onClick={() => Z.chatOA(shop.oa_id, 'Tôi cần hỏi về chính sách của shop')}>💬 Hỏi shop qua Zalo OA</button>}
     </div>
   );
 }

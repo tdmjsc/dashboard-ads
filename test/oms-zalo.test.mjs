@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { giaOf, checkDatHang, promotionBody, miniLink, mountZalo, hetHanBh, khopTenSp, ytId, parseVideos, tinBh } from '../oms-zalo.js';
+import { giaOf, checkDatHang, promotionBody, miniLink, mountZalo, hetHanBh, khopTenSp, ytId, parseVideos, tinBh, tinhGiam, moTaGiam, taoMa, CS_MAU } from '../oms-zalo.js';
 import { normPhone } from '../oms.js';
 
 test('giaOf: giá KM chỉ khi > 0 và thấp hơn giá gốc', () => {
@@ -75,13 +75,13 @@ test('đặt hàng: tạo đơn Mới, giá KM, chi nhánh theo SP, chia sale ch
     const r = await fetch(s.url + '/oms/zalo/api/dat-hang', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ product_id: 7, ten: 'Bình', sdt: '0912345678', dia_chi: '1 Trần Phú, Hà Đông, Hà Nội', so_luong: 2, nguon: 'hop-hang' }) });
     assert.equal(r.status, 201);
-    assert.deepEqual(await r.json(), { ok: true, id: 501 });
+    assert.deepEqual(await r.json(), { ok: true, id: 501, giam: 0, tong_tien: 500000 });
     const ins = calls.find(c => /^\s*INSERT INTO oms_orders/.test(c.sql));
     const p = ins.params;
     assert.equal(p[2], 'Bình'); assert.equal(p[9], 'Máy đo'); assert.equal(p[10], 2);
-    assert.equal(p[11], 250000); assert.equal(p[12], 500000);
-    assert.equal(p[13], 'zalo_mini_app'); assert.equal(p[14], 'hop-hang');
-    assert.equal(p[17], 'Zalo Mini App'); assert.equal(p[18], 2); assert.equal(p[19], '0912345678');
+    assert.equal(p[11], 250000); assert.equal(p[12], 0); assert.equal(p[13], 500000);
+    assert.equal(p[14], 'zalo_mini_app'); assert.equal(p[15], 'hop-hang');
+    assert.equal(p[18], 'Zalo Mini App'); assert.equal(p[19], 2); assert.equal(p[20], '0912345678');
     assert.ok(calls.some(c => /INSERT INTO oms_zalo_don/.test(c.sql) && c.params[0] === 501 && c.params[3] === 'hop-hang'));
     assert.ok(calls.some(c => /SET sale_phu_trach=/.test(c.sql) && c.params[0] === 'Sale Thắng'));
     // SP không bán → 404, thiếu SĐT → 400
@@ -261,5 +261,85 @@ test('Zalo chặn /me (-501, IP ngoài VN): xác thực qua API OA user/detail, 
     // Đơn của tôi (có địa chỉ): ID tự khai không được xem, ID OA tra được thì xem
     assert.equal((await realFetch(s.url + '/oms/zalo/api/don-cua-toi', { headers: { 'X-Zalo-Uid': 'U9' } })).status, 401);
     assert.equal((await realFetch(s.url + '/oms/zalo/api/don-cua-toi', { headers: { 'X-Zalo-Oa': 'OA3' } })).status, 200);
+  } finally { s.close(); globalThis.fetch = realFetch; }
+});
+
+test('tinhGiam / moTaGiam / taoMa', () => {
+  assert.deepEqual(tinhGiam({ loai: 'pt', gia_tri: 10, toi_thieu: 0 }, 250000), { giam: 25000 });
+  assert.deepEqual(tinhGiam({ loai: 'pt', gia_tri: 150, toi_thieu: 0 }, 100000), { giam: 100000 });
+  assert.deepEqual(tinhGiam({ loai: 'tien', gia_tri: 50000, toi_thieu: 0 }, 30000), { giam: 30000 });
+  assert.match(tinhGiam({ loai: 'tien', gia_tri: 50000, toi_thieu: 300000 }, 250000).loi, /300\.000đ/);
+  assert.equal(moTaGiam({ loai: 'pt', gia_tri: 10, toi_thieu: 0 }), 'giảm 10%');
+  assert.equal(moTaGiam({ loai: 'tien', gia_tri: 50000, toi_thieu: 200000 }), 'giảm 50.000đ cho đơn từ 200.000đ');
+  assert.match(taoMa(), /^TD[A-Z2-9]{6}$/);
+  assert.doesNotMatch(taoMa(() => 0.999) + taoMa(() => 0), /[01OIL]/);
+});
+
+test('quà kích hoạt bảo hành: tặng mã 1 lần, dùng khi đặt hàng (giảm giá vào đơn), mã đã dùng bị từ chối; chính sách mặc định', async () => {
+  let bh = null; const ma = []; const oa = []; let orderId = 600;
+  const SP = { id: 7, ten_sp: 'Máy đo huyết áp', ten_hien: '', gia_ban: 300000, gia_km: 250000, chi_nhanh_id: 1, mo_ta: '', hinh_anh: '', anh: '', nhan: '', danh_muc: '', bh_thang: 6 };
+  const cfgRows = [{ config_key: 'zalo_oa_access_token', config_value: 'oa-tk' }, { config_key: 'zalo_oa_token_at', config_value: String(Date.now()) },
+    { config_key: 'zalo_ma_bh_loai', config_value: 'pt' }, { config_key: 'zalo_ma_bh_gia_tri', config_value: '10' }, { config_key: 'zalo_ma_bh_ngay', config_value: '30' }];
+  const orders = [];
+  const db = async (sql, params = []) => {
+    sql = sql.trim();
+    if (/WHERE \(z.bh_thang>0/.test(sql)) return [SP];
+    if (/FROM oms_zalo_sp z JOIN oms_products/.test(sql)) return params.length && params[0] !== 7 ? [] : [SP];
+    if (/FROM oms_config/.test(sql)) return cfgRows;
+    if (/FROM oms_orders o WHERE o.sdt_norm=/.test(sql)) return [];
+    if (/^INSERT IGNORE INTO oms_zalo_bh/.test(sql)) { bh = { id: 5, zalo_id: params[0], product_id: 7, order_id: params[4], het_han: params[8], ngay: params[7] }; return {}; }
+    if (/SELECT \* FROM oms_zalo_bh WHERE zalo_id=\? AND product_id=\? AND ngay=\?/.test(sql)) return bh ? [bh] : [];
+    if (/SELECT \* FROM oms_zalo_bh WHERE zalo_id=\? AND product_id=\? AND \(het_han/.test(sql)) return bh ? [bh] : [];
+    if (/FROM oms_zalo_bh b\s+LEFT JOIN/.test(sql)) return bh ? [bh] : [];
+    if (/^SELECT \* FROM oms_zalo_ma WHERE dung_at IS NULL/.test(sql)) return ma.filter(m => !m.dung_at && m.het_han >= params[0] && (m.zalo_id === params[1] || (m.sdt && m.sdt === params[2])));
+    if (/^INSERT INTO oms_zalo_ma/.test(sql)) {
+      const [code, zalo_id, sdt, loai, gia_tri, toi_thieu, het_han, bh_id] = params;
+      if (ma.some(m => m.ma === code)) throw new Error('Duplicate entry');
+      ma.push({ id: ma.length + 1, ma: code, zalo_id, sdt, loai, gia_tri, toi_thieu, het_han, bh_id, dung_at: null, order_id: null }); return { insertId: ma.length };
+    }
+    if (/^SELECT \* FROM oms_zalo_ma WHERE ma=\?/.test(sql)) return ma.filter(m => m.ma === params[0]);
+    if (/^SELECT \* FROM oms_zalo_ma WHERE zalo_id=\?/.test(sql)) return ma.filter(m => m.zalo_id === params[0]);
+    if (/^UPDATE oms_zalo_ma SET dung_at=\? WHERE id=\? AND dung_at IS NULL/.test(sql)) {
+      const m = ma.find(x => x.id === params[1] && !x.dung_at); if (m) m.dung_at = params[0]; return { affectedRows: m ? 1 : 0 };
+    }
+    if (/^UPDATE oms_zalo_ma SET order_id=\?/.test(sql)) { ma.find(x => x.id === params[1]).order_id = params[0]; return {}; }
+    if (/^INSERT INTO oms_orders/.test(sql)) { orders.push(params); return { insertId: ++orderId }; }
+    return [];
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opt) => {
+    const u = String(url);
+    if (u.startsWith('https://graph.zalo.me/v2.0/me?')) return new Response(JSON.stringify({ id: 'Z5' }));
+    if (u.startsWith('https://openapi.zalo.me/v3.0/oa/message/')) { oa.push(JSON.parse(opt.body)); return new Response(JSON.stringify({ error: 0 })); }
+    return realFetch(url, opt);
+  };
+  const s = await server(db);
+  const post = (path, body) => realFetch(s.url + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    const shop = await (await realFetch(s.url + '/oms/zalo/api/shop')).json();
+    assert.equal(shop.qua_bh.gia_tri, 10); assert.equal(shop.chinh_sach.doi_tra, CS_MAU.doi_tra);
+    const j = await (await post('/oms/zalo/api/bao-hanh', { access_token: 'x', product_id: 7, sdt: '0912345678', id_by_oa: 'OA5' })).json();
+    assert.equal(ma.length, 1); assert.equal(j.ma.ma, ma[0].ma); assert.equal(j.ma.mo_ta, 'giảm 10%');
+    assert.equal(ma[0].zalo_id, 'Z5'); assert.equal(ma[0].sdt, '0912345678');
+    assert.match(oa[0].message.text, new RegExp('Quà tặng: mã ' + ma[0].ma));
+    // kích hoạt lại (đã có bảo hành còn hạn) → không tặng thêm
+    await post('/oms/zalo/api/bao-hanh', { access_token: 'x', product_id: 7, sdt: '0912345678' });
+    assert.equal(ma.length, 1);
+    // mã của tôi + xem trước
+    assert.equal((await (await realFetch(s.url + '/oms/zalo/api/ma-cua-toi', { headers: { 'X-Zalo-Token': 'x' } })).json())[0].ma, ma[0].ma);
+    const xt = await (await realFetch(s.url + `/oms/zalo/api/ma-giam?product_id=7&so_luong=2&ma=${ma[0].ma.toLowerCase()}`, { headers: { 'X-Zalo-Token': 'x' } })).json();
+    assert.equal(xt.giam, 50000); assert.equal(xt.con_lai, 450000);
+    // SĐT khác, tài khoản Zalo khác → không dùng được mã người khác
+    globalThis.fetch = async (url, opt) => String(url).startsWith('https://graph.zalo.me/') ? new Response(JSON.stringify({ id: 'KHAC' })) : realFetch(url, opt);
+    const r0 = await post('/oms/zalo/api/dat-hang', { access_token: 'y', product_id: 7, ten: 'A', sdt: '0987654321', dia_chi: '1 Trần Phú, Hà Nội', so_luong: 2, ma_giam: ma[0].ma });
+    assert.equal(r0.status, 400); assert.equal((await r0.json()).loi_ma, true); assert.equal(ma[0].dung_at, null);
+    // đúng SĐT → đơn có giảm giá
+    const r = await (await post('/oms/zalo/api/dat-hang', { access_token: 'y', product_id: 7, ten: 'A', sdt: '0912345678', dia_chi: '1 Trần Phú, Hà Nội', so_luong: 2, ma_giam: ma[0].ma })).json();
+    assert.equal(r.giam, 50000); assert.equal(r.tong_tien, 450000);
+    assert.equal(orders[0][12], 50000); assert.equal(orders[0][13], 450000); assert.match(orders[0][16], /Mã giảm giá TD\w+ \(giảm 10%\): -50\.000đ/);
+    assert.ok(ma[0].dung_at); assert.equal(ma[0].order_id, r.id);
+    // dùng lại → từ chối
+    const r2 = await post('/oms/zalo/api/dat-hang', { access_token: 'y', product_id: 7, ten: 'A', sdt: '0912345678', dia_chi: '2 Lê Lợi, Hà Nội', so_luong: 1, ma_giam: ma[0].ma });
+    assert.equal(r2.status, 400); assert.match((await r2.json()).error, /đã được dùng/);
   } finally { s.close(); globalThis.fetch = realFetch; }
 });

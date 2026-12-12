@@ -1,6 +1,6 @@
 // Gọi máy chủ OMS + Zalo SDK. Ngoài Zalo (trình duyệt máy tính khi `npm start`) các hàm SDK báo lỗi → bỏ qua.
 import {
-  getAccessToken, getUserInfo, getPhoneNumber, followOA, openChat, openProfile, openOutApp, openWebview, openPhone, getRouteParams, setNavigationBarTitle,
+  getAccessToken, getUserInfo, followOA, openChat, openProfile, openOutApp, openWebview, openPhone, getRouteParams, setNavigationBarTitle,
 } from 'zmp-sdk/apis';
 
 export const API = (import.meta.env.VITE_API_BASE || 'https://ads.tdmjsc.com').replace(/\/$/, '');
@@ -28,23 +28,15 @@ export const donCuaToi = token => call('/oms/zalo/api/don-cua-toi', { token });
 export const ghiKhach = body => call('/oms/zalo/api/khach', { body });
 export const kichHoatBh = body => call('/oms/zalo/api/bao-hanh', { body });
 export const bhCuaToi = token => call('/oms/zalo/api/bao-hanh-cua-toi', { token });
+// Mã giảm giá (quà kích hoạt bảo hành): xem trước số giảm cho 1 đơn, danh sách mã của khách
+export const maGiam = (q, token) => call('/oms/zalo/api/ma-giam?' + new URLSearchParams(q), { token });
+export const maCuaToi = token => call('/oms/zalo/api/ma-cua-toi', { token });
 
 const safe = async (fn, def = null) => { try { return await fn(); } catch { return def; } };
 
 export const accessToken = () => safe(() => getAccessToken(), '');
-// Không xin quyền tên / ảnh (Nghị định 13): chỉ lấy id, idByOA, followedOA. hoiQuyen = true khi khách bấm "Dùng thông tin Zalo".
-export const userInfo = (hoiQuyen = false) => safe(async () => (await getUserInfo({ autoRequestPermission: hoiQuyen })).userInfo, null);
-export const phoneToken = () => safe(async () => (await getPhoneNumber()).token || '', '');
-// Như trên nhưng trả kèm lý do lỗi (mã lỗi SDK) để hiện cho khách / admin khi không lấy được SĐT.
-const loiOf = e => [e?.code, e?.message].filter(x => x !== undefined && x !== '').join(' ') || String(e);
-export const phoneTokenR = async () => {
-  try { const r = await getPhoneNumber(); return r?.token ? { token: r.token } : { loi: 'Zalo không trả token SĐT ' + JSON.stringify(r || {}).slice(0, 120) }; }
-  catch (e) { return { loi: 'getPhoneNumber: ' + loiOf(e) }; }
-};
-export const accessTokenR = async () => {
-  try { const t = await getAccessToken(); return t ? { token: t } : { loi: 'getAccessToken trả rỗng' }; }
-  catch (e) { return { loi: 'getAccessToken: ' + loiOf(e) }; }
-};
+// Không xin quyền tên / ảnh / SĐT (Nghị định 13; Zalo chặn đổi token SĐT với máy chủ ngoài VN): chỉ lấy id, idByOA, followedOA.
+export const userInfo = () => safe(async () => (await getUserInfo({ autoRequestPermission: false })).userInfo, null);
 export const theoDoiOA = id => safe(async () => { await followOA({ id }); return true; }, false);
 export const chatOA = (id, message) => safe(() => openChat({ type: 'oa', id, message }));
 export const moOA = id => safe(() => openProfile({ type: 'oa', id }));

@@ -36,6 +36,7 @@
     <button class="tab on" data-tab="sp">🛍️ Sản phẩm</button>
     <button class="tab" data-tab="km">🎁 Khuyến mại</button>
     <button class="tab" data-tab="bh">🛡️ Bảo hành</button>
+    <button class="tab" data-tab="ma">🎟️ Mã giảm giá</button>
     <button class="tab" data-tab="khach">👥 Khách</button>
     <button class="tab" data-tab="qr">🔳 Mã QR</button>
     <button class="tab" data-tab="cfg">⚙️ Cấu hình</button>
@@ -91,6 +92,20 @@
     </tr></thead><tbody id="bhBody"></tbody></table></div>
   </section>
 
+  <section id="tab-ma" class="space-y-3 hidden">
+    <div class="card space-y-2">
+      <div class="flex flex-wrap gap-2 items-end">
+        <label class="f flex-1 min-w-[200px]">Tìm (mã / SĐT / tên khách)<input id="maQ"></label>
+        <button class="btn bg-gray-100" onclick="showTab('cfg')">⚙️ Cài quà bảo hành</button>
+      </div>
+      <p class="muted">Khách kích hoạt bảo hành lần đầu → nhận 1 mã giảm giá (cài ở tab Cấu hình, giá trị 0 = tắt). Mã dùng 1 lần, chỉ cho đơn đặt trên mini app, chỉ SĐT / tài khoản Zalo đã nhận mã. Đơn dùng mã ghi số giảm vào ô Giảm giá của đơn OMS.</p>
+      <div id="maTong" class="flex flex-wrap gap-2 text-sm"></div>
+    </div>
+    <div class="card overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-gray-500">
+      <th>Mã</th><th>Giảm</th><th>Khách</th><th>SĐT</th><th>Tạo lúc</th><th>Hạn dùng</th><th>Đã dùng</th><th></th>
+    </tr></thead><tbody id="maBody"></tbody></table></div>
+  </section>
+
   <section id="tab-khach" class="space-y-3 hidden">
     <div class="card"><div id="khTong" class="flex flex-wrap gap-4 text-sm"></div>
       <input id="khQ" placeholder="Tìm tên / SĐT / nguồn QR…" class="w-full mt-2"></div>
@@ -122,6 +137,19 @@
       <label class="f">Tên shop<input id="c_zalo_ten_shop"></label>
       <label class="f">Hotline<input id="c_zalo_hotline"></label>
       <label class="f">Giới thiệu ngắn<textarea id="c_zalo_gioi_thieu" rows="2"></textarea></label>
+      <h3 class="font-bold pt-3">🎁 Quà khi kích hoạt bảo hành</h3>
+      <div class="flex flex-wrap gap-2">
+        <label class="f">Loại<select id="c_zalo_ma_bh_loai"><option value="pt">Giảm %</option><option value="tien">Giảm số tiền (đ)</option></select></label>
+        <label class="f">Giá trị (0 = tắt)<input id="c_zalo_ma_bh_gia_tri" type="number" min="0"></label>
+        <label class="f">Dùng trong (ngày)<input id="c_zalo_ma_bh_ngay" type="number" min="1" placeholder="30"></label>
+        <label class="f">Đơn tối thiểu (đ)<input id="c_zalo_ma_bh_toi_thieu" type="number" min="0" placeholder="0"></label>
+      </div>
+      <p class="muted">Khách kích hoạt bảo hành → nhận mã giảm giá dùng 1 lần trên mini app (hiện trong app + tin OA). Danh sách mã: tab 🎟️ Mã giảm giá.</p>
+      <h3 class="font-bold pt-3">📄 Chính sách (trang "Chính sách" trong mini app)</h3>
+      <p class="muted">Để trống = dùng bản mẫu. Viết như mô tả SP: mỗi dòng 1 đoạn.</p>
+      <label class="f">Chính sách bảo hành <button type="button" class="text-xs text-blue-600" onclick="csMau('bao_hanh')">điền bản mẫu</button><textarea id="c_zalo_cs_bao_hanh" rows="6"></textarea></label>
+      <label class="f">Chính sách đổi trả <button type="button" class="text-xs text-blue-600" onclick="csMau('doi_tra')">điền bản mẫu</button><textarea id="c_zalo_cs_doi_tra" rows="6"></textarea></label>
+      <label class="f">Chính sách bảo mật <button type="button" class="text-xs text-blue-600" onclick="csMau('bao_mat')">điền bản mẫu</button><textarea id="c_zalo_cs_bao_mat" rows="6"></textarea></label>
       <h3 class="font-bold pt-3">Zalo</h3>
       <label class="f">Mini App ID (trong link <code>zalo.me/s/&lt;ID&gt;</code>, dùng tạo QR + nút trong tin OA)<input id="c_zalo_mini_app_id"></label>
       <label class="f">Zalo App ID (developers.zalo.me → ứng dụng)<input id="c_zalo_app_id"></label>
@@ -170,7 +198,7 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.datas
 function showTab(t) {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + t));
-  ({ sp: loadSp, km: loadKm, bh: loadBh, khach: loadKhach, qr: qrInit, cfg: loadCfg })[t]?.();
+  ({ sp: loadSp, km: loadKm, bh: loadBh, ma: loadMa, khach: loadKhach, qr: qrInit, cfg: loadCfg })[t]?.();
 }
 
 // ---------------- Sản phẩm ----------------
@@ -434,10 +462,13 @@ function qrMake() {
 }
 
 // ---------------- Cấu hình ----------------
-const CFG_IDS = ['zalo_ten_shop', 'zalo_hotline', 'zalo_gioi_thieu', 'zalo_mini_app_id', 'zalo_app_id', 'zalo_app_secret', 'zalo_oa_id', 'zalo_oa_access_token', 'zalo_oa_refresh_token'];
+const CFG_IDS = ['zalo_ten_shop', 'zalo_hotline', 'zalo_gioi_thieu', 'zalo_mini_app_id', 'zalo_app_id', 'zalo_app_secret', 'zalo_oa_id', 'zalo_oa_access_token', 'zalo_oa_refresh_token',
+  'zalo_ma_bh_loai', 'zalo_ma_bh_gia_tri', 'zalo_ma_bh_ngay', 'zalo_ma_bh_toi_thieu', 'zalo_cs_bao_hanh', 'zalo_cs_doi_tra', 'zalo_cs_bao_mat'];
 async function loadCfg() {
   CFG = await api('/oms/api/zalo/config');
   for (const k of CFG_IDS) $('c_' + k).value = CFG[k] || '';
+  if (!$('c_zalo_ma_bh_loai').value) $('c_zalo_ma_bh_loai').value = 'pt';
+  for (const k of ['bao_hanh', 'doi_tra', 'bao_mat']) $('c_zalo_cs_' + k).placeholder = (CFG.cs_mau || {})[k] || '';
   $('apiBase').textContent = CFG.api_base;
   $('cfgMsg').textContent = CFG.co_token_oa ? `Token OA cập nhật lúc ${new Date(CFG.token_oa_at).toLocaleString('vi-VN')}` : 'Chưa có token OA';
 }
@@ -445,6 +476,33 @@ async function cfgSave() {
   const b = {}; for (const k of CFG_IDS) b[k] = $('c_' + k).value;
   try { await api('/oms/api/zalo/config', { body: b }); $('cfgMsg').textContent = '✅ Đã lưu'; loadCfg(); } catch (e) { $('cfgMsg').textContent = '❌ ' + e.message; }
 }
+function csMau(k) {
+  const el = $('c_zalo_cs_' + k);
+  if (el.value.trim() && !confirm('Thay nội dung đang có bằng bản mẫu?')) return;
+  el.value = (CFG.cs_mau || {})[k] || '';
+}
+
+// ---------------- Mã giảm giá ----------------
+let MA = { rows: [] };
+const moTaMa = m => m.loai === 'tien' ? money(m.gia_tri) + 'đ' : m.gia_tri + '%';
+async function loadMa() {
+  MA = await api('/oms/api/zalo/ma?' + new URLSearchParams({ q: $('maQ').value.trim() }));
+  $('maTong').innerHTML = `<span class="bg-blue-50 rounded px-2 py-1">Đã phát: <b>${MA.tong}</b></span><span class="bg-green-50 rounded px-2 py-1">Đã dùng: <b>${MA.da_dung}</b></span>`;
+  $('maBody').innerHTML = MA.rows.map(m => {
+    const het = !m.dung_at && m.het_han < MA.today;
+    return `<tr><td><b class="font-mono">${esc(m.ma)}</b></td><td>${moTaMa(m)}${Number(m.toi_thieu) ? `<div class="muted">đơn từ ${money(m.toi_thieu)}đ</div>` : ''}</td>
+      <td>${esc(m.ten_kh || '')}</td><td>${esc(m.sdt)}</td><td>${fmtT(m.tao_at)}</td>
+      <td class="${het ? 'text-red-600' : ''}">${fmtD(m.het_han)}${het ? ' (hết hạn)' : ''}</td>
+      <td>${m.dung_at ? `${fmtT(m.dung_at)}${m.order_id ? `<div><b>#${m.order_id}</b> <span class="muted">${esc(m.ten_sp || '')} · ${esc(m.trang_thai || '')} · ${money(m.tong_tien)}đ</span></div>` : ''}` : '<span class="muted">chưa dùng</span>'}</td>
+      <td>${!m.dung_at && !het ? `<button class="text-xs text-red-600" onclick="maHuy(${m.id})">Huỷ</button>` : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="muted">Chưa phát mã nào</td></tr>';
+}
+$('maQ').oninput = () => { clearTimeout(window._maT); window._maT = setTimeout(loadMa, 300); };
+async function maHuy(id) {
+  if (!confirm('Huỷ mã này? Khách sẽ không dùng được nữa.')) return;
+  try { await api('/oms/api/zalo/ma/huy', { body: { id } }); loadMa(); } catch (e) { alert(e.message); }
+}
+
 async function oaTest() {
   $('cfgMsg').textContent = 'Đang kiểm tra…';
   const r = await api('/oms/api/zalo/oa-test', { body: {} }).catch(e => ({ error: e.message }));
