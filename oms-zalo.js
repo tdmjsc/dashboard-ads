@@ -142,6 +142,18 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     // Hướng dẫn sử dụng (văn bản) + video (mỗi dòng 1 link YouTube, "Tiêu đề | link"), hiện khi quét QR của SP. Thêm 12/12/2026.
     try { await db("ALTER TABLE oms_zalo_sp ADD COLUMN hdsd MEDIUMTEXT NULL"); } catch (e) {}
     try { await db("ALTER TABLE oms_zalo_sp ADD COLUMN hdsd_video TEXT NULL"); } catch (e) {}
+    // Chạy 1 lần (người dùng yêu cầu 12/12/2026): mọi SP đang bán (oms_products.active=1) bảo hành 6 tháng.
+    // Thêm dòng oms_zalo_sp cho SP chưa có (hien mặc định 0 → không tự hiện ở cửa hàng). Cờ trong oms_config để
+    // lần khởi động sau không ghi đè số tháng admin sửa lại; 2 tiến trình cùng chạy cũng chỉ ghi cùng một giá trị.
+    try {
+      const [co] = await db("SELECT config_value FROM oms_config WHERE config_key='zalo_bh6_20261212'");
+      if (!co) {
+        const r = await db(`INSERT INTO oms_zalo_sp (product_id, bh_thang, cap_nhat_at) SELECT id, ${BH_MAX}, ? FROM oms_products WHERE active=1
+          ON DUPLICATE KEY UPDATE bh_thang=${BH_MAX}`, [utcStr()]);
+        await db("INSERT IGNORE INTO oms_config (config_key, config_value) VALUES ('zalo_bh6_20261212', ?)", [utcStr()]);
+        console.log('[zalo] đặt bảo hành 6 tháng cho SP đang bán:', r?.affectedRows ?? r);
+      }
+    } catch (e) { console.error('[zalo] đặt bảo hành 6 tháng lỗi:', e.message); }
     // Khách đã mở mini app. id_by_oa = ID theo OA (gửi tin OA), có khi mini app đã liên kết OA + khách quan tâm OA.
     await db(`CREATE TABLE IF NOT EXISTS oms_zalo_khach (
       zalo_id VARCHAR(64) PRIMARY KEY, id_by_oa VARCHAR(64) NOT NULL DEFAULT '',
