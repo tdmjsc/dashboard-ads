@@ -325,6 +325,7 @@
     <div class="flex items-center gap-3 mb-4"><div class="brand-mark">O</div><div><div class="font-bold" id="moreWho"></div><div class="text-xs text-gray-500">OMS · Quản lý đơn hàng</div></div></div>
     <div id="moreTabs" class="grid grid-cols-3 gap-2 mb-4"></div>
     <div class="grid gap-1 text-sm">
+      <a id="moreKeToan" href="/oms-ke-toan.html" class="items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-50" style="display:none">🧾 Kế toán</a>
       <a href="/" class="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-50">📊 Dashboard Ads</a>
       <button onclick="testPush()" class="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-50 text-left">🔔 Thử thông báo</button>
       <button onclick="logout()" class="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-red-50 text-left text-red-600 font-semibold">↩ Đăng xuất</button>
@@ -1480,6 +1481,8 @@ function onLoggedIn() {
   const allowed = tabPerms[role] || tabPerms.admin;
   buildNav(allowed);
   document.getElementById('navKeToan').style.display = role === 'admin' ? '' : 'none';
+  // Điện thoại: thanh bên bị ẩn → thêm link Kế toán vào tờ "Khác"
+  document.getElementById('moreKeToan').style.display = role === 'admin' ? 'flex' : 'none';
   const firstTab = allowed[0];
   goTab(firstTab, false);
   const firstLoad = () => {
