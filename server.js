@@ -800,7 +800,7 @@ app.post('/login', async (req, res) => {
     // Tài khoản OMS (sale / kho…) không nằm trong users.js → đăng nhập OMS rồi chuyển sang trang OMS
     try {
       const om = global.__omsCheckLogin && await global.__omsCheckLogin(user, pass);
-      if (om) { req.session.omsUser = om; return req.session.save(() => res.redirect('/oms-admin.html')); }
+      if (om) { req.session.omsUser = om; return req.session.save(() => res.redirect(req.body.next === '/cong-viec.html' ? '/cong-viec.html' : '/oms-admin.html')); }
     } catch (e) { console.error('[login] kiểm tra tài khoản OMS lỗi:', e.message); }
     return res.redirect('/login?error=1');
   }
@@ -817,7 +817,7 @@ app.get('/logout', (req, res) => req.session.destroy(() => res.redirect('/login'
 //  tmdt chỉ nhận mỗi vé 1 lần. Chỉ admin và marketing (viewer) được sang.
 //  Đặt TRƯỚC middleware đăng nhập để người chưa đăng nhập được đưa về /login?next=/go-tmdt.
 // ===================================================================
-const SSO_NEXT = ['/go-tmdt'];
+const SSO_NEXT = ['/go-tmdt', '/cong-viec.html'];
 const TMDT_URL = (process.env.TMDT_URL || 'https://tmdt.tdmjsc.com').replace(/\/$/, '');
 app.get('/go-tmdt', (req, res) => {
   const me = req.session && req.session.user;
@@ -984,6 +984,7 @@ app.use((req, res, next) => {
   // BỎ QUA mọi đường dẫn /oms — module OMS TỰ LO auth riêng
   if (req.path === '/oms' || req.path.startsWith('/oms/') || req.path === '/go-oms'
     || req.path === '/oms-admin.html' || req.path === '/oms-adid.html' || req.path === '/oms-kho-hang.html' || req.path === '/oms-ke-toan.html' || req.path === '/oms-ke-toan-hang.js' || req.path === '/oms-ke-toan-bao-cao.js' || req.path === '/oms-zalo.html' || req.path === '/sw-push.js'
+    || req.path === '/cong-viec.html' || req.path === '/cv-badge.js'
     || req.path === '/oms-manifest.json' || req.path === '/api/oms-button'
     || req.path === '/ui.css' || req.path.startsWith('/vendor/')) return next(); // vendor: thư viện JS công khai (QR) cho trang OMS
   if (req.session && req.session.user) return next();

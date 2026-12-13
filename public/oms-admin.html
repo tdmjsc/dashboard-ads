@@ -256,6 +256,7 @@
 </style>
 <link rel="stylesheet" href="/ui.css">
 <link rel="stylesheet" href="/oms-pro.css?v=20261203">
+<script src="/cv-badge.js" defer></script>
 </head>
 <body class="min-h-screen">
 <script>
@@ -295,6 +296,8 @@
     <button class="tab-btn" data-tab="links"></button>
     <button class="tab-btn" data-tab="config"></button>
   </nav>
+  <!-- Công Việc (giao việc / duyệt, cong-viec.html) — mọi tài khoản -->
+  <a href="/cong-viec.html" class="tab-btn" style="text-decoration:none" title="Giao việc, gửi duyệt, nhắc hạn"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span>Công Việc</span><span data-cv-badge style="display:none;background:#ef4444;color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:12px;font-weight:700"></span></a>
   <!-- Trang Kế toán (sổ quỹ tiền mặt / tiền gửi theo giao diện MISA, oms-ke-toan.html) — chỉ admin -->
   <a id="navKeToan" href="/oms-ke-toan.html" class="tab-btn" style="display:none;text-decoration:none" title="Sổ quỹ tiền mặt, tiền gửi (giao diện như MISA)"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h3M8 18h3M14 14h2v4h-2z"/></svg><span>Kế toán</span></a>
   <div class="side-foot">
@@ -325,6 +328,7 @@
     <div class="flex items-center gap-3 mb-4"><div class="brand-mark">O</div><div><div class="font-bold" id="moreWho"></div><div class="text-xs text-gray-500">OMS · Quản lý đơn hàng</div></div></div>
     <div id="moreTabs" class="grid grid-cols-3 gap-2 mb-4"></div>
     <div class="grid gap-1 text-sm">
+      <a href="/cong-viec.html" class="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-50">✅ Công Việc<span data-cv-badge style="display:none;background:#ef4444;color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:12px;font-weight:700"></span></a>
       <a id="moreKeToan" href="/oms-ke-toan.html" class="items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-50" style="display:none">🧾 Kế toán</a>
       <a href="/" class="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-50">📊 Dashboard Ads</a>
       <button onclick="testPush()" class="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-50 text-left">🔔 Thử thông báo</button>

@@ -13,6 +13,7 @@ import { mountKhoHang, khopSp } from './oms-kho-hang.js';
 import { mountTonTuDong } from './oms-ton-tu-dong.js';
 import { mountKeToan } from './oms-ke-toan.js';
 import { mountZalo } from './oms-zalo.js';
+import { mountCongViec } from './oms-cong-viec.js';
 import { adRefFromUtm, hasUtm, findFbclid, adIdFromFbclid, utmFromUrl, landingKey, guessByLanding, landingCands, campLandings, addLandingHist, AD_REF_FROM } from './oms-ad-ref.js';
 
 // ---- Trạng thái đơn hàng hợp lệ ----
@@ -2903,6 +2904,19 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   // Zalo Mini App: khách xem SP + đặt hàng về OMS, gửi khuyến mại qua Zalo OA (oms-zalo.js, trang /oms-zalo.html)
   mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase: () => ensureTables(getPool()), pickSale, logOrder,
     normPhone, parseAddress, utcStr, push: (...a) => app._omsPush?.(...a) });
+
+  // Công Việc: giao việc / gửi duyệt / nhắc hạn / báo cáo hằng ngày (oms-cong-viec.js, trang /cong-viec.html). Mọi tài khoản:
+  // tài khoản OMS (sale, kho…) và dashboard (admin, marketing tự thành tài khoản OMS; PTSP không có ở OMS thì dùng tài khoản dashboard).
+  mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase: () => ensureTables(getPool()), getTeamLead,
+    push: (...a) => app._omsPush?.(...a),
+    meOf: async req => {
+      try { await autoSetOmsUser(req); } catch (e) {}
+      const o = req.session?.omsUser;
+      if (o) return { username: o.username, ho_ten: o.ho_ten || o.username, role: o.role };
+      const d = req.session?.user;
+      if (d && !d.chiXem) return { username: d.user, ho_ten: d.salaryName || d.manager || d.user, role: d.role === 'admin' ? 'admin' : d.role === 'viewer' ? 'marketing' : (d.role || 'nhan_vien') };
+      return null;
+    } });
 
   // Quét nhận hàng hoàn (người dùng yêu cầu 5/12/2026): mã vận đơn / mã đơn hàng / #id → đã nhận hoàn + cộng tồn kho.
   // Đơn phải Đang ship hoặc Hoàn thành công, chưa nhận hoàn. SP lấy theo tên SP của đơn khớp bảng Sản phẩm (khopSp);

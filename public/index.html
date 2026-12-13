@@ -305,7 +305,7 @@
 #navMySalary { display: none; }
 #navTmdt { display: none; }
 </style>
-<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script>
+<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script><script src="/cv-badge.js" defer></script>
 </head>
 <body>
 
@@ -326,6 +326,7 @@
       <button type="button" id="pinCacheBtn" class="logout" style="display:none;cursor:pointer" title="Xác nhận số liệu đang hiển thị là đúng và khoá lại — sẽ không bị tải lại hay xoá">🔒 Ghim cache</button>
       <button type="button" id="menuToggle" class="menu-toggle" aria-label="Menu">☰</button>
       <div class="navlinks" id="navlinks">
+        <a href="/cong-viec.html" class="logout" id="navCongViec">✅ Công Việc<span data-cv-badge style="display:none;background:#ef4444;color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:12px;font-weight:700"></span></a>
         <a href="/marketing.html" class="logout">Marketing</a>
         <a href="/products.html" class="logout" id="navProducts">Sản phẩm</a>
         <a href="/salary.html" class="logout" id="navSalary">Lương MKT</a>

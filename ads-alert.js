@@ -125,6 +125,12 @@ export function mountAdsAlert(app, {
     parse_mode: 'HTML', disable_web_page_preview: true, ...extra,
   });
   const addLog = e => commit(s => { s.log = [{ at: new Date().toISOString(), ...e }, ...(s.log || [])].slice(0, LOG_MAX); });
+  // Dùng chung bot cho menu Công Việc (oms-cong-viec.js): gửi tin, tra chat của tài khoản đã kết nối bot cảnh báo
+  global.__tgAds = {
+    tg, say, botName: () => (me && me.username) || '',
+    chatOfLogin: login => { reload(); const l = (STORE.links || {})[login]; return l ? l.chatId : null; },
+    loginOfTg: tgId => { reload(); const e = Object.entries(STORE.links || {}).find(([, l]) => String(l.tgId) === String(tgId)); return e ? e[0] : null; },
+  };
 
   /* ---------- Số liệu hôm nay ---------- */
   // Kết quả = đơn OMS (như cột Kết quả trang Ads); camp tin nhắn chưa có đơn OMS → kết quả Meta.
@@ -661,6 +667,8 @@ export function mountAdsAlert(app, {
   }
 
   async function onCallback(cq) {
+    if (String(cq.data || '').startsWith('cv|')) return global.__cvTgCallback ? global.__cvTgCallback(cq, global.__tgAds)
+      : tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'Công Việc chưa sẵn sàng, thử lại sau.' });
     if (String(cq.data || '').startsWith('n|')) return onPad(cq);
     const parts = String(cq.data || '').split('|');
     if (parts.length === 4) parts.splice(2, 0, 'c');   // nút của tin cũ (trước khi báo theo nhóm): a|việc|acc|camp
@@ -738,6 +746,7 @@ export function mountAdsAlert(app, {
     const chatId = String(msg.chat.id);
     const text = String(msg.text || '').trim();
     const start = text.match(/^\/start(?:\s+([A-Za-z0-9_-]{8,64}))?$/);
+    if (start && start[1] && start[1].startsWith('cv') && global.__cvTgStart) return say(chatId, await global.__cvTgStart(start[1], msg));
     if (start) {
       if (!start[1]) return say(chatId, 'Chào bạn! Để nhận cảnh báo camp đắt, mở dashboard → <b>🔔 Cảnh báo Telegram</b> → bấm <b>Kết nối Telegram</b>.');
       const code = start[1], now = Date.now();
@@ -758,6 +767,8 @@ export function mountAdsAlert(app, {
       const had = commit(s => { const k = Object.keys(s.links).find(k => String(s.links[k].tgId) === String(msg.from.id)); if (!k) return false; delete s.links[k]; return k; });
       return say(chatId, had === false ? 'Telegram này chưa kết nối tài khoản nào.' : 'Đã huỷ kết nối. Bot sẽ không báo nữa.');
     }
+    // Trả lời tin của Công Việc (lý do trả lại / bình luận #CV…)
+    if (msg.reply_to_message && global.__cvTgMessage && await global.__cvTgMessage(msg, global.__tgAds)) return;
     // Trả lời ngân sách mới sau khi bấm ✏️
     reload();
     const p = STORE.pending[chatId];
