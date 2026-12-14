@@ -1197,6 +1197,7 @@ app.use((req, res, next) => {
       '/salary.html',              // Lương Marketing
       '/salary-product.html',      // Lương Phát triển sản phẩm
       '/salary-khac.html',         // Lương NV khác (sale, kho, kế toán) — API /api/salary-khac
+      '/thuong-phat.html',         // Thưởng, Phạt Marketing — API /api/salary/thuong-mkt
       '/ket-qua-kinh-doanh.html',  // Kết quả kinh doanh
       '/attribution.html',         // Đơn theo chiến dịch / nguồn
       '/ton-kho.html',             // Tồn kho (MISA AMIS)
@@ -1993,7 +1994,7 @@ function sourceByPersonAgg(j) {
 function mapReport(j) {
   const d = (j && j.data) || {};
   const rows = (d.reportLeadByNhanSuMktDtos || []).map(r => ({
-    name: (r.ten || '').trim(), contact: r.soContact, chot: r.soDonChot,
+    name: (r.ten || '').trim(), id: r.marketingUserId || null, contact: r.soContact, chot: r.soDonChot,
     tyLe: r.tyLeChotDon, soSP: r.soLuongSanPham, doanhthu: r.doanhSo,
     nganSach: r.nganSach, giaContact: r.giaContact,
   }));
@@ -2177,11 +2178,10 @@ app.get('/api/marketing/check-ngay-chot', async (req, res) => {
 // (HƯỚNG A) Lấy báo cáo lead theo nhân sự cho khoảng ngày (mặc định hôm qua).
 //  Gộp chi tiêu thực từ Meta API vào cột "chiTieu" và tính lại "giaContact".
 //  Mở: /api/marketing/report?since=2026-06-12&until=2026-06-12
-app.get('/api/marketing/report', async (req, res) => {
-  const today = new Date().toISOString().slice(0, 10);
-  const since = req.query.since || today;
-  const until = req.query.until || since;
-  try {
+/* Số liệu trang Marketing theo NV (chưa lọc quyền): Sandbox (NgayTaoContact + không giới hạn ngày chốt)
+   + chi tiêu Meta sau thuế + đơn Thái + đơn OMS chi nhánh được tick. Dùng cho /api/marketing/report và
+   trang Thưởng, Phạt (thuong-mkt.js, gọi từng ngày). Lỗi Sandbox → { ok:false, message }. */
+async function marketingRowsRaw(since, until) {
     // Chạy song song: Sandbox report + Meta spend + đơn Thái
     const [rp, metaSpend, thaiCounts, omsMkt] = await Promise.all([
       sandboxReport(since, until),
@@ -2214,7 +2214,7 @@ app.get('/api/marketing/report', async (req, res) => {
     ]);
 
     if (!(rp.json && (rp.json.success ?? rp.json.Success)))
-      return res.json({ ok: false, since, until, httpStatus: rp.httpStatus, message: (rp.json && (rp.json.message || rp.json.Message || rp.json.title)) || ('Lỗi gọi báo cáo (HTTP ' + rp.httpStatus + ')') });
+      return { ok: false, httpStatus: rp.httpStatus, message: (rp.json && (rp.json.message || rp.json.Message || rp.json.title)) || ('Lỗi gọi báo cáo (HTTP ' + rp.httpStatus + ')') };
 
     const m = mapReport(rp.json);
     const norm = s => String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
@@ -2282,6 +2282,19 @@ app.get('/api/marketing/report', async (req, res) => {
     // Đơn TikTok/Shopee đều thuộc dòng "Admin" (đơn không gán NV, chi tiêu QC = 0) → mẫu số
     // %QC loại doanh thu của dòng Admin. Cột "Doanh số" và tổng doanh số KHÔNG đổi.
     rows.forEach(r => { r.doanhthuQC = (norm(r.name) === 'admin') ? 0 : (r.doanhthu || 0); });
+    return { ok: true, rows, rp, omsMkt };
+}
+
+app.get('/api/marketing/report', async (req, res) => {
+  const today = new Date().toISOString().slice(0, 10);
+  const since = req.query.since || today;
+  const until = req.query.until || since;
+  try {
+    const raw = await marketingRowsRaw(since, until);
+    if (!raw.ok) return res.json({ ok: false, since, until, httpStatus: raw.httpStatus, message: raw.message });
+    const { rp, omsMkt } = raw;
+    let rows = raw.rows;
+    const norm = s => String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
 
     // Lọc theo quyền
     const me = req.session.user || {};
@@ -4105,6 +4118,52 @@ async function productQtyByUser(since, until, marketingUserId, extra) {
   return arr.map(o => ({ ten: (o.tenSanPham || '').trim(), soLuong: +o.soLuongSanPham || 0, doanhSo: +o.doanhSo || 0 }));
 }
 
+/* Doanh số theo SP của từng NV trong 1 ngày, cùng cách đếm trang Marketing (contact về trong ngày + mọi đơn chốt
+   của các contact đó) — cho Thưởng nóng SP mới (thuong-mkt.js). Sandbox: báo cáo SP lọc idUserMkts, kieuNgay
+   NgayTaoContact + khongGioiHanNgayChot (CHƯA KIỂM CHỨNG báo cáo SP nhận 2 tham số này; Sandbox từ chối cờ thì gọi
+   không cờ). Cộng đơn OMS chi nhánh được tick (Đã chốt / Đang ship / Ship thành công). Tiền nhập = số lượng × giá nhập
+   (danh sách SP, loadOwners; tên OMS ghép qua sbMatcher). → { nv: [{ten, doanhSo, soLuong, giaVon, thieuGia?}] } */
+async function thuongSpNgay(d, nvs) {
+  const tuNgay = `${d}T00:00:00+07:00`, denNgay = `${d}T23:59:59+07:00`;
+  const goi = async (id, co) => {
+    const payload = { strIdNguonDuLieu: null, kieuNgay: 'NgayTaoContact', tuNgay, denNgay, idNhomSanPham: null, idSanPhamCha: null, idSanPham: null, unitCode: null, tiTrongChiaTinhTheo: 0, isChietKhau: true, isVat: true, idChiNhanh: SANDBOX_CHINHANH, typeViewDetail: null, idPhongBanSale: null, idNhomNhanVienSale: null, idUserSale: null, idPhongBanMkts: null, idNhomNhanVienMkts: null, idUserMkts: [id], date: [tuNgay, denNgay], khoId: null, pageInfo: { page: 1, pageSize: 1000 }, sorts: [], ...(co !== undefined ? { khongGioiHanNgayChot: co } : {}) };
+    const call = () => fetchWithTimeout(SANDBOX_PRODUCT_REPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/plain, */*', 'Origin': SANDBOX_ORIGIN, 'Referer': SANDBOX_ORIGIN + '/', 'Cookie': sandboxCookie }, body: JSON.stringify(payload) });
+    if (!sandboxCookie) await sandboxLogin();
+    let r = await call();
+    if (r.status === 401 || r.status === 403) { await sandboxLogin(); r = await call(); }
+    const j = await r.json().catch(() => ({}));
+    if (!(j && (j.success ?? j.Success))) return null;
+    const arr = Array.isArray((j.data || {}).productGridTable) ? j.data.productGridTable : [];
+    return arr.map(o => ({ ten: (o.tenSanPham || '').trim(), doanhSo: +o.doanhSo || 0, soLuong: +o.soLuongSanPham || 0 }));
+  };
+  const owners = await loadOwners(false);
+  const { matchName } = sbMatcher(Object.values(owners).map(o => o.productRaw));
+  const giaOf = ten => { const o = owners[normProd(ten)] || owners[normProd(matchName(ten) || '')]; return o ? (+o.giaNhap || 0) : 0; };
+  const voiGia = it => { const g = giaOf(it.ten); return { ...it, giaVon: Math.round(it.soLuong * g), ...(g ? {} : { thieuGia: true }) }; };
+  const out = {};
+  for (const { nv, id } of nvs) {
+    out[nv] = [];
+    if (!id) continue;
+    let items = await goi(id, khongGioiHanOk !== undefined ? khongGioiHanOk : true);
+    if (!items) items = await goi(id, undefined);
+    if (!items) throw new Error('Báo cáo sản phẩm Sandbox lỗi (NV ' + nv + ')');
+    out[nv].push(...items.map(voiGia));
+  }
+  if (typeof global.__omsMktByNvSp === 'function') {
+    const r = await global.__omsMktByNvSp(d, d);
+    if (r && r.rows.length) {
+      const canon = {};
+      for (const e of refreshEmployees()) [e.full, ...(e.aliases || [])].forEach(n => { if (n) canon[normProd(n)] = e.full; });
+      const byKey = Object.fromEntries(nvs.map(x => [normProd(x.nv), x.nv]));
+      for (const o of r.rows) {
+        const nv = byKey[normProd(canon[normProd(o.ten)] || o.ten || 'Admin')];
+        if (nv) out[nv].push(voiGia({ ten: o.sp, doanhSo: o.doanhThu, soLuong: o.soLuong }));
+      }
+    }
+  }
+  return out;
+}
+
 // Gọi báo cáo sản phẩm + tham số lọc thêm; trả tổng doanh số & số lượng
 async function productReportEx(since, until, extra) {
   const tuNgay = `${since}T00:00:00+07:00`, denNgay = `${until}T23:59:59+07:00`;
@@ -5443,6 +5502,25 @@ app.post('/api/cash-flow/note', express.json(), (req, res) => {
     mountThuChi(app, { express, DATA_DIR });
   } catch (e) {
     console.error('[THUCHI] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);
+  }
+  // THƯỞNG MARKETING tự động (thưởng tuần, thưởng nóng SP mới, Daily Deals, mốc đơn chốt) — xem thuong-mkt.js
+  try {
+    const { mountThuongMkt } = await import('./thuong-mkt.js');
+    mountThuongMkt(app, { express, DATA_DIR, nt: _nt,
+      // Số trang Marketing của 1 ngày; full = chi tiêu Meta đọc đủ mọi TK + Sandbox nhận "không giới hạn ngày chốt"
+      layNgay: async d => {
+        const raw = await marketingRowsRaw(d, d);
+        if (!raw.ok) throw new Error(raw.message || 'Lỗi báo cáo Sandbox');
+        return { full: !!cachedCampaigns(d, d) && !!raw.rp.khongGioiHan,
+          rows: raw.rows.map(r => ({ nv: r.name, id: r.id || null, contact: +r.contact || 0, tongDon: +r.tongDon || 0,
+            chot: +r.chot || 0, doanhThu: Math.round(+r.doanhthu || 0), chiTieu: Math.round(+r.chiTieu || 0),
+            chiTieuGoc: Math.round((+r.chiTieu || 0) / (1 + QC_TAX)) })) };
+      },
+      laySpNgay: thuongSpNgay,
+      laySpMoi: async tu => (typeof global.__omsSpTheoNgayDang === 'function' ? global.__omsSpTheoNgayDang(tu) : []),
+    });
+  } catch (e) {
+    console.error('[THUONG-MKT] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);
   }
   // GIAO SẢN PHẨM MỚI PTSP → MARKETING, phạt khi quá hạn chưa chạy quảng cáo (xem giao-viec.js)
   try {

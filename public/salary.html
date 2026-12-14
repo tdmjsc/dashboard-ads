@@ -116,6 +116,7 @@
     <a href="/" class="link">← Dashboard</a>
     <a href="/salary-product.html" class="link">Lương PTSP</a>
     <a href="/salary-khac.html" class="link">Lương NV Khác</a>
+    <a href="/thuong-phat.html" class="link">🏆 Thưởng, Phạt</a>
     <a href="/ket-qua-kinh-doanh.html" class="link navfull">📊 KQ Kinh doanh</a>
     <span class="user-badge" id="userBadge"></span>
     <a href="/logout" class="link">Đăng xuất</a>
@@ -226,7 +227,7 @@ async function load(){
       AUTO_THUONG[normKey(r.name)]={ thuongDTT: r.thuongDTT||0, thuongTop1: r.thuongTop1||0, dtt: r.dtt||0 };
     });
     buildList(); buildTable(); renderTtsp(); recomputeAll(); LIST.forEach((_,i)=>updateThuongPopup(i));
-    loadPhatSp(mo);
+    loadPhatSp(mo); loadThuongTd(mo);
     const t=new Date(d.lastUpdated||Date.now());
     $('status').innerHTML='Cập nhật '+t.toLocaleString('vi-VN')+'  ·  tháng '+mo+'  ·  tỷ lệ '+(TYLE*100)+'%'+omsInfo(d.oms)+SG.info();
     $('note').innerHTML='4 cột đầu = số <b>tự động (TĐ)</b> từ Sandbox/Meta <b>＋ các kênh khác</b> bạn nhập tay (Thái Lan, Pushsale, Sàn TMĐT, Đơn chưa ship 85%). '
@@ -292,6 +293,7 @@ function buildTable(){
             +'<b class="tp-auto" id="ta-'+i+'-'+t.id+'" style="color:#ffc56b;font-size:13px;">–</b></div>'
           : '<div class="tp-row"><span class="tp-label">'+t.label+'</span>'
             +'<input class="tp-inp" inputmode="numeric" data-i="'+i+'" data-tf="'+t.id+'" placeholder="0"></div>'
+            +(t.id==='thuongNgayTuan'?'<div class="tntd" id="tntd-'+i+'" style="text-align:right;margin:-4px 0 8px;font-size:11px"></div>':'')
       ).join('')
       +'<div class="tp-total" id="tpt-'+i+'">Tổng: 0 ₫</div>'
       +'</div></div></td>'
@@ -404,10 +406,41 @@ async function congPhatSp(i){
   loadPhatSp(SHOWN_MONTH);
 }
 
+// ── Thưởng tuần + ngày tự động (trang Thưởng, Phạt, thuong-mkt.js). Không tự ghi vào ô "Thưởng Ngày+Tuần" (nhập tay);
+//    bấm "điền" → ô = số tự động (ghi đè, không cộng dồn nên bấm lại không bị tính 2 lần).
+let THUONG_TD={};
+async function loadThuongTd(mo){
+  THUONG_TD={};
+  try{
+    const j=await (await fetch('/api/salary/thuong-mkt?thang='+mo)).json();
+    if(!j.ok||mo!==SHOWN_MONTH) return;
+    Object.entries(j.tong||{}).forEach(([nv,o])=>{THUONG_TD[normKey(nv)]=o;});
+  }catch(e){return;}
+  LIST.forEach((_,i)=>renderThuongTd(i));
+}
+function renderThuongTd(i){
+  const el=$('tntd-'+i); if(!el) return;
+  const o=THUONG_TD[LIST[i].key];
+  if(!o||!o.tong){el.innerHTML='';return;}
+  const m=manOf(LIST[i].key), tip='Tuần '+vnd(o.tuan)+' + ngày '+vnd(o.ngay)+(o.tamTinh?' (gồm '+vnd(o.tamTinh)+' tạm tính)':'');
+  el.innerHTML=(+m.thuongNgayTuan||0)===o.tong
+    ?'<a href="/thuong-phat.html?month='+SHOWN_MONTH+'" style="color:#7BE3B5;text-decoration:none" title="'+esc(tip)+'">✓ khớp Thưởng, Phạt</a>'
+    :'<a href="#" style="color:#ffc56b" title="'+esc(tip)+'" onclick="dienThuongTd('+i+');return false">Tự động '+vnd(o.tong)+' → điền</a>';
+}
+async function dienThuongTd(i){
+  const emp=LIST[i], o=THUONG_TD[emp.key]; if(!o) return;
+  if(o.tamTinh&&!confirm('Trong số này có '+vnd(o.tamTinh)+' đ tạm tính (ngày / tuần chưa xong). Vẫn điền?')) return;
+  const m=manOf(emp.key); m.thuongNgayTuan=o.tong; m.thuong=THUONG_TYPES.reduce((s,t)=>s+(+m[t.id]||0),0);
+  const inp=document.querySelector('[data-i="'+i+'"][data-tf="thuongNgayTuan"]'); if(inp) inp.value=vnd(o.tong);
+  updateThuongPopup(i); recomputeAll();
+  if(!(await save(emp))) alert('Lưu lỗi — tải lại trang rồi thử lại.');
+  renderThuongTd(i);
+}
+
 let saveTimer=null;
 async function onEdit(e){
   const el=e.target, i=+el.getAttribute('data-i'), emp=LIST[i], m=manOf(emp.key), v=num(el.value);
-  if(el.hasAttribute('data-tf')){ m[el.getAttribute('data-tf')]=v; m.thuong=THUONG_TYPES.reduce((s,t)=>s+(+m[t.id]||0),0); updateThuongPopup(i); }
+  if(el.hasAttribute('data-tf')){ m[el.getAttribute('data-tf')]=v; m.thuong=THUONG_TYPES.reduce((s,t)=>s+(+m[t.id]||0),0); updateThuongPopup(i); renderThuongTd(i); }
   else if(el.hasAttribute('data-f')) m[el.getAttribute('data-f')]=v;
   else m.channels[el.getAttribute('data-ch')][el.getAttribute('data-m')]=v;
   el.value=v?vnd(v):'';

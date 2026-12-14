@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="vi" data-ui="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thưởng, Phạt — Check ADS TDMJSC</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1A2332">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<style>
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#1A2332;color:#F1FAEE;}
+  header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
+  .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  h1{font-size:17px;margin:0;}
+  .sub{color:#A3BFC0;font-size:12px;margin:2px 0 0;}
+  .ctrl{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);padding:7px 11px;border-radius:9px;}
+  .ctrl label{font-size:11px;color:#A3BFC0;}
+  .ctrl input{font-family:inherit;font-size:13px;color:#fff;background:transparent;border:none;outline:none;color-scheme:dark;}
+  .btn{font-family:inherit;font-size:13px;font-weight:600;color:#fff;background:#2D8B8B;border:none;padding:8px 14px;border-radius:9px;cursor:pointer;white-space:nowrap;}
+  .btn:hover{background:#247474;} .btn:disabled{opacity:.5;cursor:not-allowed;}
+  .btn.ghost{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);}
+  .link{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
+  .link:hover{background:rgba(255,255,255,.08);color:#fff;}
+  main{padding:18px;max-width:1280px;margin:0 auto;}
+  .tabs{display:flex;gap:6px;margin-bottom:14px;}
+  .tab{font-family:inherit;font-size:13.5px;font-weight:600;color:#A3BFC0;background:transparent;border:1px solid rgba(255,255,255,.12);padding:8px 16px;border-radius:9px;cursor:pointer;}
+  .tab.on{background:#2D8B8B;color:#fff;border-color:#2D8B8B;}
+  .status{font-size:13px;color:#A3BFC0;margin:4px 0 14px;min-height:18px;line-height:1.6;}
+  .warn{color:#ffc56b;} .err{color:#ff9b8a;} .ok{color:#7BE3B5;} .muted{color:#80999B;}
+  h2{font-size:14.5px;margin:22px 0 10px;color:#fff;}
+  .tblwrap{overflow-x:auto;border-radius:12px;border:1px solid rgba(255,255,255,.06);margin-bottom:6px;}
+  table{width:100%;border-collapse:collapse;background:#212E3F;}
+  th,td{padding:8px 11px;text-align:right;font-size:13px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;}
+  th:first-child,td:first-child{text-align:left;} td.l,th.l{text-align:left;}
+  th{background:#2A3A4E;color:#A3BFC0;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.02em;}
+  td{font-variant-numeric:tabular-nums;}
+  tr.total td{background:#2A3A4E;font-weight:700;}
+  tr.win td{background:rgba(123,227,181,.08);}
+  .money{color:#FFD479;font-weight:700;}
+  .tag{display:inline-block;font-size:11px;border-radius:6px;padding:1px 6px;margin:1px 3px 1px 0;border:1px solid;}
+  .tag.nong{color:#ff9fb0;border-color:rgba(255,159,176,.4);} .tag.deal{color:#9fd3ff;border-color:rgba(159,211,255,.4);}
+  .tag.mocDon{color:#c4a8ff;border-color:rgba(196,168,255,.4);} .tag.tam{color:#ffc56b;border-color:rgba(255,196,107,.4);}
+  .tag.bo{color:#80999B;border-color:rgba(128,153,155,.35);text-decoration:line-through;}
+  .week{background:#1D2838;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px;margin-bottom:12px;}
+  .week .hd{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;font-size:13.5px;}
+  .note{font-size:12.5px;color:#93A9AB;line-height:1.7;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 12px;}
+  details.cfg{background:#1D2838;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 12px;margin-top:18px;}
+  details.cfg summary{cursor:pointer;font-weight:600;font-size:13.5px;}
+  .cfgrow{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0;font-size:13px;color:#D0E3E1;}
+  .cfgrow input[type=number],.cfgrow input[type=date],.bang input{font-family:inherit;font-size:13px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:4px 7px;color-scheme:dark;}
+  .bangs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:8px;}
+  .bang{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 10px;}
+  .bang b{font-size:12.5px;display:block;margin-bottom:6px;}
+  .bang .r{display:flex;gap:6px;align-items:center;margin:4px 0;font-size:12px;color:#A3BFC0;white-space:nowrap;}
+  .bang input{width:118px;text-align:right;}
+  .x{cursor:pointer;color:#ff9b8a;background:none;border:none;font-size:14px;}
+  .add{font-size:12px;color:#7BE3B5;background:none;border:none;cursor:pointer;padding:2px 0;}
+  .empty{padding:20px;text-align:center;color:#6F8B8D;}
+  @media(max-width:680px){ th,td{padding:7px 8px;font-size:12px;} }
+</style>
+<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div style="flex:1;min-width:200px">
+      <h1>Thưởng, Phạt</h1>
+      <p class="sub">Thưởng Marketing tự động theo số trang Marketing · DT = tiền bán hàng · DTT = DT − tiền nhập hàng · CPQC = chi tiêu quảng cáo (trước thuế)</p>
+    </div>
+    <div class="ctrl"><label>Tháng</label><input type="month" id="month"></div>
+    <button class="btn" id="xemBtn">Xem</button>
+    <button class="btn ghost" id="lamMoiBtn" title="Đọc lại số Sandbox / Meta của các ngày trong tháng">🔄 Tải lại số</button>
+    <a href="/" class="link">← Dashboard</a>
+    <a href="/salary.html" class="link">Lương MKT</a>
+    <a href="/salary-product.html" class="link">Lương PTSP</a>
+  </div>
+</header>
+<main>
+  <div class="tabs">
+    <button class="tab on" data-tab="thuong">🏆 Thưởng Marketing</button>
+    <button class="tab" data-tab="phat">⚠️ Phạt</button>
+  </div>
+  <div class="status" id="status"></div>
+
+  <section id="tab-thuong">
+    <div id="tong"></div>
+    <div id="tuan"></div>
+    <div id="ngay"></div>
+    <div id="spmoi"></div>
+    <details class="cfg" id="cfgBox">
+      <summary>⚙️ Cài đặt quy tắc thưởng</summary>
+      <div id="cfgForm"></div>
+    </details>
+    <p class="note" style="margin-top:14px">
+      <b>Thuật ngữ</b>: DT = tiền bán hàng (doanh số đơn chốt, như trang Marketing) · DTT = DT − tiền nhập hàng (số lượng × giá nhập ở danh sách SP; đơn Thái không trừ tiền nhập) · CPQC = chi tiêu quảng cáo Meta <b>trước thuế</b>.<br>
+      <b>Thưởng tuần</b> (Thứ 2 → Chủ nhật): CPA cả tuần = CPQC ÷ đơn phát sinh (contact + đơn Thái) → điểm theo bảng CPA;
+      <b>điểm tổng = điểm × đơn chốt thành công trong tuần</b>. Người điểm tổng cao nhất được thưởng theo số đơn chốt của chính họ
+      (bằng điểm thì ai CPA thấp hơn thắng). Tuần tính vào tháng có ngày Chủ nhật.<br>
+      <b>Thưởng ngày</b>: Thưởng nóng SP mới (SP có Ngày đăng ở danh sách SP OMS, trong thời hạn áp dụng; DTT của SP đó của NV trong ngày; mỗi mốc / NV / SP 1 lần),
+      Daily Deals (DTT cả ngày) và Mốc đơn chốt / ngày (mỗi mốc / NV 1 lần duy nhất, nhảy mốc thì chỉ tính mốc cao nhất; mốc đã thưởng trước đây nhập ở Cài đặt).
+      Hai chương trình đầu cần CPQC &lt; % DTT của ngày (bỏ được ở Cài đặt). <b>Mỗi NV mỗi ngày chỉ nhận 1 khoản cao nhất</b>; khoản bị bỏ (gạch ngang) không tính là đã dùng mốc.<br>
+      Số đơn chốt / doanh số theo ngày contact về, gồm đơn chốt muộn của contact đó, nên số ngày gần đây còn tăng: dòng <span class="tag tam">tạm tính</span> = ngày / tuần chưa xong.
+      Admin không tham gia thi đua. Số tiền không tự cộng vào bảng lương: ở Lương MKT, ô Thưởng → "Thưởng Ngày+Tuần" có nút điền số này.
+    </p>
+  </section>
+
+  <section id="tab-phat" style="display:none">
+    <div id="phat"></div>
+    <p class="note" style="margin-top:14px">
+      Phạt chậm chạy SP mới lấy từ Công Việc → tab 📦 SP mới (tháng = tháng của hạn). Cộng vào bảng lương ở trang Lương MKT (ô Phạt → "cộng vào").
+      Lương PTSP chưa có quy tắc thưởng / phạt tự động.
+    </p>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const vnd=n=>(Math.round(Number(n)||0)).toLocaleString('vi-VN');
+const dm=d=>d?d.slice(8,10)+'/'+d.slice(5,7):'';
+const TEN={nong:'Nóng SP mới',deal:'Daily Deals',mocDon:'Mốc đơn'};
+const now=new Date(Date.now()+7*3600e3);
+$('month').value=new URLSearchParams(location.search).get('month')||now.toISOString().slice(0,7);
+let TAB='thuong', DATA=null, CFG=null, SEQ=0;
+
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+  TAB=b.dataset.tab;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
+  $('tab-thuong').style.display=TAB==='thuong'?'':'none';
+  $('tab-phat').style.display=TAB==='phat'?'':'none';
+  load();
+});
+$('xemBtn').onclick=()=>load();
+$('lamMoiBtn').onclick=()=>load(true);
+$('month').onchange=()=>load();
+
+async function load(lamMoi){
+  const mo=$('month').value, seq=++SEQ;
+  if(TAB==='phat') return loadPhat(mo,seq);
+  $('xemBtn').disabled=$('lamMoiBtn').disabled=true;
+  $('status').innerHTML='<span class="warn">Đang tính thưởng tháng '+esc(mo)+'… (lần đầu đọc số từng ngày từ Sandbox / Meta, có thể mất 1–2 phút)</span>';
+  try{
+    const r=await fetch('/api/salary/thuong-mkt?thang='+mo+(lamMoi?'&lamMoi=1':''));
+    if(r.status===401){location.href='/login';return;}
+    if(r.status===403){$('status').innerHTML='<span class="err">Chỉ quản trị viên xem được mục này.</span>';return;}
+    const d=await r.json();
+    if(seq!==SEQ) return;
+    if(!d.ok){$('status').innerHTML='<span class="err">'+esc(d.message||'Lỗi')+'</span>';return;}
+    DATA=d; CFG=d.cfg; render();
+  }catch(e){ if(seq===SEQ) $('status').innerHTML='<span class="err">Không kết nối được máy chủ: '+esc(e.message)+'</span>'; }
+  finally{ if(seq===SEQ) $('xemBtn').disabled=$('lamMoiBtn').disabled=false; }
+}
+
+function render(){
+  const d=DATA;
+  let st='Tháng '+esc(d.thang)+' · áp dụng từ '+dm(d.cfg.batDau)+'/'+d.cfg.batDau.slice(0,4)
+    +' · điều kiện CPQC &lt; '+d.cfg.tyLeQc+'% DTT: '+(d.cfg.dk40?'<b>bật</b>':'<b>tắt</b>');
+  if(d.loi&&d.loi.length) st+='<br><span class="err">⚠ Không đọc được: '+esc(d.loi.join(' · '))+'</span>';
+  if(d.loiSp) st+='<br><span class="err">⚠ Không đọc được SP mới OMS: '+esc(d.loiSp)+'</span>';
+  if(d.thieuGia&&d.thieuGia.length) st+='<br><span class="warn">SP chưa có giá nhập (DTT tính tiền nhập = 0): '+esc(d.thieuGia.join(', '))+'</span>';
+  if(d.thieuMeta&&d.thieuMeta.length) st+='<br><span class="warn">Ngày chưa đọc đủ chi tiêu Meta (tự đọc lại sau 1 giờ): '+d.thieuMeta.map(dm).join(', ')+'</span>';
+  $('status').innerHTML=st;
+
+  // Tổng theo NV
+  const tong=Object.entries(d.tong||{}).sort((a,b)=>b[1].tong-a[1].tong);
+  let h='<h2>Tổng thưởng tháng</h2><div class="tblwrap"><table><thead><tr><th>Nhân viên</th><th>Thưởng tuần</th><th>Thưởng ngày</th><th>Tổng</th><th>Trong đó tạm tính</th></tr></thead><tbody>';
+  if(!tong.length) h+='<tr><td colspan="5" class="empty">Chưa có ai được thưởng trong tháng này.</td></tr>';
+  let s={tuan:0,ngay:0,tong:0,tam:0};
+  tong.forEach(([nv,o])=>{ s.tuan+=o.tuan; s.ngay+=o.ngay; s.tong+=o.tong; s.tam+=o.tamTinh;
+    h+='<tr><td>'+esc(nv)+'</td><td>'+vnd(o.tuan)+'</td><td>'+vnd(o.ngay)+'</td><td class="money">'+vnd(o.tong)+'</td><td>'+(o.tamTinh?'<span class="warn">'+vnd(o.tamTinh)+'</span>':'–')+'</td></tr>'; });
+  if(tong.length>1) h+='<tr class="total"><td>Tổng</td><td>'+vnd(s.tuan)+'</td><td>'+vnd(s.ngay)+'</td><td class="money">'+vnd(s.tong)+'</td><td>'+(s.tam?vnd(s.tam):'–')+'</td></tr>';
+  $('tong').innerHTML=h+'</tbody></table></div>';
+
+  // Tuần
+  h='<h2>Thưởng tuần</h2>';
+  if(!d.tuan.length) h+='<div class="note">Không có tuần nào (tuần tính vào tháng có ngày Chủ nhật, Thứ 2 từ ngày áp dụng).</div>';
+  d.tuan.forEach(w=>{
+    h+='<div class="week"><div class="hd"><span><b>'+dm(w.tu)+' → '+dm(w.den)+'</b>'+(w.tamTinh?' <span class="tag tam">tạm tính</span>':'')+'</span><span>'
+      +(w.nguoiThang?'🏆 <b>'+esc(w.nguoiThang)+'</b> · <span class="money">'+vnd(w.tien)+' đ</span>'+(w.tien?'':' <span class="muted">(chưa đủ số đơn chốt mức thấp nhất)</span>'):(w.hoa?'<span class="warn">Bằng điểm + bằng đơn chốt → không ai</span>':'<span class="muted">Chưa có người thắng</span>'))+'</span></div>';
+    if(w.thieu&&w.thieu.length) h+='<div class="err" style="font-size:12px;margin-bottom:6px">Thiếu số ngày: '+w.thieu.map(dm).join(', ')+'</div>';
+    h+='<div class="tblwrap"><table><thead><tr><th>Nhân viên</th><th>CPQC (trước thuế)</th><th>Đơn phát sinh</th><th>CPA</th><th>Điểm CPA</th><th>Đơn chốt</th><th>Điểm tổng</th></tr></thead><tbody>';
+    w.nvs.forEach(n=>{ h+='<tr'+(n.nv===w.nguoiThang?' class="win"':'')+'><td>'+esc(n.nv)+'</td><td>'+vnd(n.chiTieu)+'</td><td>'+vnd(n.tongDon)+'</td><td>'+(n.cpa?vnd(n.cpa):'–')+'</td><td>'+(n.diem||'–')+'</td><td>'+vnd(n.chot)+'</td><td><b>'+vnd(n.diemTong)+'</b></td></tr>'; });
+    if(!w.nvs.length) h+='<tr><td colspan="7" class="empty">Không có số liệu</td></tr>';
+    h+='</tbody></table></div></div>';
+  });
+  $('tuan').innerHTML=h;
+
+  // Ngày
+  h='<h2>Thưởng ngày (Nóng SP mới · Daily Deals · Mốc đơn chốt)</h2><div class="tblwrap"><table><thead><tr><th>Ngày</th><th class="l">Nhân viên</th><th>CPQC</th><th>DT</th><th>DTT</th><th>CPQC / DTT</th><th>Đơn chốt</th><th class="l">Được thưởng</th><th class="l">Không áp dụng cùng ngày</th></tr></thead><tbody>';
+  const tg=c=>'<span class="tag '+c.loai+'">'+TEN[c.loai]+(c.sp?' · '+esc(c.sp):'')+' · mốc '+(c.loai==='mocDon'?vnd(c.moc)+' đơn':vnd(c.moc))+'</span>';
+  if(!d.ngay.length) h+='<tr><td colspan="9" class="empty">Chưa có ai đạt mốc thưởng ngày.</td></tr>';
+  d.ngay.slice().reverse().forEach(x=>{
+    const pct=x.dtt>0?Math.round(x.cpqc/x.dtt*1000)/10:null;
+    h+='<tr><td>'+dm(x.ngay)+(x.tamTinh?' <span class="tag tam">tạm tính</span>':'')+'</td><td class="l">'+esc(x.nv)+'</td><td>'+vnd(x.cpqc)+'</td><td>'+vnd(x.doanhThu)+'</td><td>'+(x.dtt==null?'–':vnd(x.dtt))+'</td>'
+      +'<td class="'+(x.okQc?'ok':'err')+'">'+(pct==null?'–':pct.toLocaleString('vi-VN')+'%')+'</td><td>'+vnd(x.chot)+'</td>'
+      +'<td class="l">'+(x.chon.length?x.chon.map(c=>tg(c)+' <span class="money">'+vnd(c.tien)+'</span>').join('<br>'):'–')+'</td>'
+      +'<td class="l">'+x.boQua.map(c=>'<span class="tag bo">'+TEN[c.loai]+(c.sp?' · '+esc(c.sp):'')+' '+vnd(c.tien)+'</span>').join(' ')+'</td></tr>';
+  });
+  $('ngay').innerHTML=h+'</tbody></table></div>';
+
+  // SP mới
+  h='<h2>Sản phẩm mới đang áp dụng Thưởng nóng</h2>';
+  h+=d.spMoi.length?'<div class="note">'+d.spMoi.map(p=>'<b>'+esc(p.ten)+'</b> (đăng '+dm(p.ngayDang)+', áp dụng tới hết '+dm(addDay(p.het,-1))+')').join(' · ')+'</div>'
+    :'<div class="note">Không có SP nào có Ngày đăng trong thời gian áp dụng (danh sách SP OMS, tab Sản phẩm).</div>';
+  $('spmoi').innerHTML=h;
+  renderCfg();
+}
+const addDay=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*864e5).toISOString().slice(0,10);
+
+// ── Cài đặt ──
+const BANG=[
+  {k:'cpa',ten:'Điểm theo CPA (CPA ≤ … thì được điểm; ô trống = trên mức cuối)',a:'max',b:'diem',la:'CPA ≤',lb:'điểm'},
+  {k:'tuan',ten:'Tiền thưởng tuần theo đơn chốt (số đơn > …)',a:'tren',b:'tien',la:'Đơn >',lb:'thưởng'},
+  {k:'nong',ten:'Thưởng nóng đẩy SP mới (DTT SP mới ≥ …)',a:'moc',b:'tien',la:'DTT ≥',lb:'thưởng'},
+  {k:'deal',ten:'Daily Deals (DTT cả ngày ≥ …)',a:'moc',b:'tien',la:'DTT ≥',lb:'thưởng'},
+  {k:'mocDon',ten:'Mốc đơn chốt / ngày (đơn ≥ …)',a:'moc',b:'tien',la:'Đơn ≥',lb:'thưởng'},
+];
+function renderCfg(){
+  const c=CFG;
+  let h='<div class="cfgrow"><label>Áp dụng từ ngày <input type="date" id="cBatDau" value="'+esc(c.batDau)+'"></label>'
+    +'<label><input type="checkbox" id="cDk40" '+(c.dk40?'checked':'')+'> Thưởng nóng + Daily Deals cần CPQC &lt; <input type="number" id="cTyLe" min="1" max="100" style="width:64px" value="'+c.tyLeQc+'">% DTT của ngày</label>'
+    +'<label>SP mới áp dụng <input type="number" id="cSpThang" min="1" max="12" style="width:56px" value="'+c.spMoiThang+'"> tháng từ ngày đăng</label>'
+    +'<label><input type="checkbox" id="cMocRieng" '+(c.mocDonCongRieng?'checked':'')+'> Mốc đơn chốt cộng riêng (không tính là "chương trình khác")</label></div>'
+    +'<div class="bangs">';
+  BANG.forEach(B=>{
+    h+='<div class="bang" data-k="'+B.k+'"><b>'+B.ten+'</b>';
+    (c[B.k]||[]).forEach(x=>{ h+=rowB(B,x); });
+    h+='<button class="add" onclick="themDong(\''+B.k+'\')">＋ thêm dòng</button></div>';
+  });
+  h+='<div class="bang" data-k="daNhan"><b>Mốc đơn chốt đã thưởng trước đây (mốc cao nhất mỗi người; tên ngắn được, vd "Đức Phương")</b>';
+  Object.entries(c.mocDonDaNhan||{}).forEach(([k,v])=>{ h+=rowDn(k,v); });
+  h+='<button class="add" onclick="this.insertAdjacentHTML(\'beforebegin\',rowDn(\'\',0))">＋ thêm dòng</button></div>';
+  h+='</div><div class="cfgrow"><button class="btn" onclick="luuCfg()">💾 Lưu quy tắc</button><button class="btn ghost" onclick="luuCfg(true)">Về mặc định</button>'
+    +'<span class="muted" style="font-size:12px">Đổi ngày áp dụng / bảng mốc thì mốc đã nhận được tính lại từ ngày áp dụng.'+(c.suaLuc?' Sửa lần cuối '+new Date(c.suaLuc).toLocaleString('vi-VN')+' bởi '+esc(c.suaBoi||''):'')+'</span></div>';
+  $('cfgForm').innerHTML=h;
+}
+function rowB(B,x){
+  const va=x?(x[B.a]?vnd(x[B.a]):''):'', vb=x?vnd(x[B.b]):'';
+  return '<div class="r">'+B.la+' <input data-a value="'+va+'" inputmode="numeric"> '+B.lb+' <input data-b value="'+vb+'" inputmode="numeric" style="width:90px"><button class="x" onclick="this.parentNode.remove()">✕</button></div>';
+}
+function rowDn(k,v){ return '<div class="r">NV <input data-a value="'+esc(k)+'" style="width:130px;text-align:left"> mốc <input data-b value="'+(v?vnd(v):'')+'" inputmode="numeric" style="width:70px"> đơn<button class="x" onclick="this.parentNode.remove()">✕</button></div>'; }
+function themDong(k){ const B=BANG.find(b=>b.k===k), el=document.querySelector('.bang[data-k="'+k+'"] .add'); el.insertAdjacentHTML('beforebegin',rowB(B,null)); }
+const so=v=>Number(String(v||'').replace(/\D/g,''))||0;
+async function luuCfg(macDinh){
+  if(macDinh&&!confirm('Đưa mọi quy tắc về mặc định (theo bảng người dùng gửi 14/12/2026)?')) return;
+  const cfg={batDau:$('cBatDau').value,dk40:$('cDk40').checked,tyLeQc:+$('cTyLe').value,spMoiThang:+$('cSpThang').value,mocDonCongRieng:$('cMocRieng').checked};
+  cfg.mocDonDaNhan={}; document.querySelectorAll('.bang[data-k="daNhan"] .r').forEach(r=>{ const k=r.querySelector('[data-a]').value.trim(), v=so(r.querySelector('[data-b]').value); if(k&&v) cfg.mocDonDaNhan[k]=v; });
+  BANG.forEach(B=>{ cfg[B.k]=[...document.querySelectorAll('.bang[data-k="'+B.k+'"] .r')].map(r=>({[B.a]:so(r.querySelector('[data-a]').value),[B.b]:so(r.querySelector('[data-b]').value)})); });
+  const r=await fetch('/api/salary/thuong-mkt/cfg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(macDinh?{macDinh:true}:{cfg})});
+  const d=await r.json().catch(()=>({ok:false,message:'Lỗi '+r.status}));
+  if(!d.ok){alert(d.message||'Lỗi');return;}
+  $('cfgBox').open=true; load();
+}
+
+// ── Phạt ──
+async function loadPhat(mo,seq){
+  $('status').innerHTML='Đang tải phạt tháng '+esc(mo)+'…';
+  try{
+    const d=await (await fetch('/api/giao-viec/phat?thang='+mo)).json();
+    if(seq!==SEQ) return;
+    if(!d.ok){$('status').innerHTML='<span class="err">'+esc(d.message||'Lỗi')+'</span>';$('phat').innerHTML='';return;}
+    $('status').innerHTML='Tháng '+esc(mo);
+    const ds=Object.entries(d.byNv||{});
+    let h='<h2>Phạt chậm chạy SP mới</h2><div class="tblwrap"><table><thead><tr><th>Nhân viên</th><th class="l">Sản phẩm</th><th>Ngày giao</th><th>Hạn</th><th>Tiền phạt</th><th class="l">Bảng lương</th></tr></thead><tbody>';
+    if(!ds.length) h+='<tr><td colspan="6" class="empty">Không có phạt trong tháng này.</td></tr>';
+    let t=0;
+    ds.forEach(([nv,o])=>o.items.forEach(x=>{ t+=x.tien;
+      h+='<tr><td>'+esc(nv)+'</td><td class="l">'+esc(x.tenSp)+'</td><td>'+dm(x.ngayGiao)+'</td><td>'+dm(x.han)+'</td><td class="err">'+vnd(x.tien)+'</td><td class="l">'+(x.daTinh?'<span class="ok">đã cộng vào ô Phạt</span>':'<span class="warn">chưa cộng</span>')+'</td></tr>'; }));
+    if(ds.length) h+='<tr class="total"><td>Tổng</td><td></td><td></td><td></td><td class="err">'+vnd(t)+'</td><td></td></tr>';
+    $('phat').innerHTML=h+'</tbody></table></div>';
+  }catch(e){ if(seq===SEQ) $('status').innerHTML='<span class="err">'+esc(e.message)+'</span>'; }
+}
+load();
+</script>
+</body>
+</html>

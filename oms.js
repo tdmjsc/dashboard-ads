@@ -891,6 +891,25 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       chot: +r.chot || 0, soSP: +r.soSP || 0, doanhThu: +r.doanhThu || 0 })) };
   };
 
+  // Cho trang Thưởng, Phạt (thuong-mkt.js): doanh số đơn chốt (như __omsMktByNV) theo NV + SP, chi nhánh được tick.
+  global.__omsMktByNvSp = async (since, until) => {
+    const brs = await global.__omsMktBranches();
+    if (!brs) return null;
+    const cns = brs.filter(b => b.cong).map(b => b.id);
+    if (!cns.length) return { rows: [] };
+    const rows = await db(`SELECT nv_marketing AS ten, san_pham AS sp, SUM(tong_tien) AS doanhThu, SUM(so_luong) AS soLuong
+      FROM oms_orders WHERE ngay_ve >= ? AND ngay_ve < ? AND trang_thai IN ('Đã chốt','Đang ship','Ship thành công')
+      AND chi_nhanh_id IN (${cns.map(() => '?').join(',')}) GROUP BY nv_marketing, san_pham`,
+      [omsDateBoundary(since), omsDateBoundary(until, true), ...cns]);
+    return { rows: rows.map(r => ({ ten: r.ten || '', sp: String(r.sp || '').trim(), doanhThu: +r.doanhThu || 0, soLuong: +r.soLuong || 0 })) };
+  };
+  // SP có ngày đăng (danh sách SP OMS) từ ngày `tu` — SP mới cho Thưởng nóng đẩy SP mới
+  global.__omsSpTheoNgayDang = async (tu) => {
+    if (!getPool()) return null;
+    return db(`SELECT id, ten_sp, DATE_FORMAT(ngay_dang,'%Y-%m-%d') AS ngay_dang FROM oms_products
+      WHERE ngay_dang IS NOT NULL AND ngay_dang >= ? ORDER BY ngay_dang`, [tu]);
+  };
+
   // Cho trang Marketing (bấm tên NV): đơn OMS của chi nhánh được tick, gom theo NV + chi nhánh + nguồn dữ liệu.
   global.__omsMktNguon = async (since, until) => {
     const brs = await global.__omsMktBranches();
