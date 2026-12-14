@@ -728,8 +728,10 @@ function dhTang() {
   const by = Object.fromEntries(ME.nguoi.map(p => [p.username, p]));
   const sx = (a, b) => a.ten.localeCompare(b.ten, 'vi');
   const cay = ME.cay || {};
-  const t1 = ME.admin ? ME.nguoi.filter(p => p.role === 'admin' && (p.username !== 'admin' || coViec.has('admin'))).sort(sx) : [];
-  const daXep = new Set(t1.map(p => p.username));
+  const t1 = ME.admin ? ME.nguoi.filter(p => p.role === 'admin' && !p.keToan && (p.username !== 'admin' || coViec.has('admin'))).sort(sx) : [];
+  // Kế toán: không giao việc cho ai, ngồi ở tầng Quản lý (không có nhóm) để admin giao việc
+  const kt = ME.admin ? ME.nguoi.filter(p => p.keToan).sort(sx) : [];
+  const daXep = new Set([...t1, ...kt].map(p => p.username));
   const leads = Object.keys(cay).map(u => by[u]).filter(p => p && !daXep.has(p.username)).sort(sx);
   leads.forEach(p => daXep.add(p.username));
   const t2 = leads.map(l => {
@@ -739,11 +741,11 @@ function dhTang() {
   });
   // Không thuộc team nào: admin thấy hết, người khác chỉ thấy mình
   const le = ME.nguoi.filter(p => !daXep.has(p.username) && (ME.admin ? p.role !== 'admin' : p.username === ME.me.username)).sort(sx);
-  return { t1, t2, le };
+  return { t1, t2, le, kt };
 }
 function dhNguoi() {
-  const { t1, t2, le } = dhTang();
-  return [...t1, ...t2.flatMap(g => [g.lead, ...g.mem]), ...le];
+  const { t1, t2, le, kt } = dhTang();
+  return [...t1, ...kt, ...t2.flatMap(g => [g.lead, ...g.mem]), ...le];
 }
 const dhCanAnh = t => t.trang_thai === 'cho_duyet' && (t.nut || []).includes('duyet');
 const dhTre = t => t.han && msOf(t.han) < Date.now() && ['moi', 'dang_lam', 'tra_lai'].includes(t.trang_thai);
@@ -774,7 +776,7 @@ function dhVe() {
   const all = { can: DH.rows.filter(dhCanAnh).length, lam: DH.rows.filter(t => t.trang_thai === 'dang_lam').length };
   $('dhPeople').innerHTML = `<div class="dh-p${DH.chon ? '' : ' on'}" onclick="dhChon('')"><div class="dh-av" style="background:#334155">🏢</div><div><b>Cả đội</b><small>${all.lam} đang làm · ${all.can} chờ anh</small></div></div>` +
     (() => {
-      const { t1, t2, le } = dhTang();
+      const { t1, t2, le, kt } = dhTang();
       const the = (p, cap) => {
         const s = dhTinh(p.username);
         const st = s.can ? `Cần anh · ${s.can}` : s.tre ? `Trễ hạn · ${s.tre}` : s.lam ? `Đang làm · ${s.lam} việc` : 'Nghỉ';
@@ -783,7 +785,7 @@ function dhVe() {
       };
       let h = '';
       if (t1.length) h += `<div class="dh-tang">Tầng 1 · Admin</div>` + t1.map(p => the(p, 1)).join('');
-      if (t2.length) h += `<div class="dh-tang">Tầng 2 · Quản lý → Tầng 3 · Nhân viên</div>` + t2.map(g => the(g.lead, 2) + g.mem.map(p => the(p, 3)).join('')).join('');
+      if (t2.length || kt.length) h += `<div class="dh-tang">Tầng 2 · Quản lý → Tầng 3 · Nhân viên</div>` + kt.map(p => the(p, 2)).join('') + t2.map(g => the(g.lead, 2) + g.mem.map(p => the(p, 3)).join('')).join('');
       if (le.length) h += `<div class="dh-tang">${t2.length || t1.length ? 'Chưa có quản lý' : 'Nhân viên'}</div>` + le.map(p => the(p, 3)).join('');
       return h;
     })();
@@ -891,7 +893,7 @@ function dhBan(p, x, y, k = 1) {
   const ten = p.ten.trim().split(/\s+/).slice(-2).join(' ');
   const status = s.can ? 'Cần anh · ' + s.can : s.tre ? 'Trễ hạn · ' + s.tre : s.lam ? s.lam + ' việc đang mở' : 'Không có việc đang mở';
   const cham = s.can ? '#e47767' : s.tre ? '#e6a34b' : s.lam ? '#159e91' : '#a4afbf';
-  const role = k === 2 ? '<small class="vp-desk-role">Quản lý nhóm</small>' : '';
+  const role = k === 2 ? '<small class="vp-desk-role">' + (p.keToan ? 'Kế toán' : 'Quản lý nhóm') + '</small>' : '';
   return '<button type="button" class="desk vp-desk' + (on ? ' on' : '') + '" data-user="' + esc(p.username) + '" data-name="' + esc(p.ten) + '" aria-label="' + esc('Giao việc cho ' + p.ten + '. ' + status) + '" aria-pressed="' + on + '" title="' + esc(p.ten + ' · ' + status) + '" onclick="dhBam(this.dataset.user)" style="--vp-avatar:' + dhMau(p.username) + ';--vp-status:' + cham + '">' +
     '<span class="vp-avatar" aria-hidden="true">' + dhHinhNguoi(p) + '</span>' +
     '<svg class="vp-desk-art" viewBox="0 0 150 78" aria-hidden="true">' +
@@ -917,12 +919,12 @@ function dhVpIcon(loai) {
   return '<svg class="vp-icon" viewBox="0 0 24 24" aria-hidden="true">' + paths[loai] + '</svg>';
 }
 function dhScene() {
-  const { t1, t2, le } = dhTang();
+  const { t1, t2, le, kt } = dhTang();
   const cum = t2.map(g => ({ lead: g.lead, mem: g.mem }));
   if (le.length) cum.push({ lead: null, mem: le });
   const cols = Math.max(1, Math.min(4, cum.length));
   const nMem = cum.reduce((n, c) => n + c.mem.length, 0);
-  const nTang = Number(!!t1.length) + Number(!!t2.length) + Number(!!cum.length);
+  const nTang = Number(!!t1.length) + Number(!!(t2.length || kt.length)) + Number(!!cum.length);
   $('dhStats').innerHTML = [['nguoi', dhNguoi().length, 'nhân sự'], ['tang', nTang, 'tầng'], ['nhom', t2.length, 'nhóm']].map(a =>
     '<div class="vp-stat">' + dhVpIcon(a[0]) + '<span><b>' + a[1] + '</b> ' + a[2] + '</span></div>').join('');
   const nhan = (so, ten, n, icon) => '<div class="vp-floor-label"><span class="vp-floor-icon">' + dhVpIcon(icon) + '</span><small>TẦNG ' + so + '</small><h3>' + ten + '</h3><p>' + n + ' nhân sự</p></div>';
@@ -930,9 +932,9 @@ function dhScene() {
   if (t1.length) h += '<div class="vp-floor vp-floor-1">' + nhan(1, 'Quản trị', t1.length, 'toa') +
     '<div class="vp-room"><span class="vp-room-tag">Đội ngũ quản trị</span><div class="vp-desks" style="--vp-cols:' + Math.min(4, t1.length) + '">' +
     t1.map(p => dhBan(p, 0, 0)).join('') + '</div></div></div>';
-  if (t2.length) h += '<div class="vp-floor vp-floor-2">' + nhan(2, 'Quản lý', t2.length, 'tang') +
-    '<div class="vp-room"><div class="vp-desks vp-managers" style="--vp-cols:' + cols + '">' +
-    cum.map(c => c.lead ? dhBan(c.lead, 0, 0, 2) : '<span aria-hidden="true"></span>').join('') + '</div></div></div>';
+  if (t2.length || kt.length) h += '<div class="vp-floor vp-floor-2">' + nhan(2, 'Quản lý', t2.length + kt.length, 'tang') +
+    '<div class="vp-room"><div class="vp-desks vp-managers" style="--vp-cols:' + (cum.length ? cols + kt.length : Math.min(4, kt.length)) + '">' +
+    cum.map(c => c.lead ? dhBan(c.lead, 0, 0, 2) : '<span aria-hidden="true"></span>').join('') + kt.map(p => dhBan(p, 0, 0, 2)).join('') + '</div></div></div>';
   if (cum.length) h += '<div class="vp-floor vp-floor-3">' + nhan(3, 'Nhân viên', nMem, 'nguoi') +
     '<div class="vp-groups" style="--vp-cols:' + cols + '">' + cum.map((c, i) =>
       '<div class="vp-team ' + (!c.lead ? 'mint' : i % 2 ? 'violet' : '') + '"' + (c.lead ? ' data-lead="' + esc(c.lead.username) + '"' : '') + '>' +

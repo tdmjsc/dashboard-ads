@@ -324,12 +324,18 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     const have = new Set(out.map(p => p.username));
     try {
       const { USERS } = await import('./users.js');
+      // Kế toán (admin khongBoGhim) không giao / duyệt việc → không hiện ở tầng Quản trị, không nhận đề xuất gửi @admin
+      for (const u of USERS || []) {
+        if (!u.khongBoGhim) continue;
+        const ten = u.salaryName || u.manager || u.user;
+        for (const p of out) if (p.username === u.user || p.ten === ten) p.keToan = true;
+      }
       for (const u of USERS || []) {
         if (!u.user || have.has(u.user) || u.chiXem) continue;
         // admin / marketing dashboard đã đồng bộ sang oms_users (có thể khác username nếu trùng họ tên) → bỏ nếu trùng tên
         const ten = u.salaryName || u.manager || u.user;
         if (out.some(p => p.ten === ten)) continue;
-        out.push({ username: u.user, ten, role: u.role === 'admin' ? 'admin' : u.role === 'viewer' ? 'marketing' : u.role || 'nhan_vien' });
+        out.push({ username: u.user, ten, role: u.role === 'admin' ? 'admin' : u.role === 'viewer' ? 'marketing' : u.role || 'nhan_vien', ...(u.khongBoGhim ? { keToan: true } : {}) });
         have.add(u.user);
       }
     } catch (e) {}
@@ -338,7 +344,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     return typeof nghi === 'function' ? out.filter(p => p.role === 'admin' || !nghi(p.ten)) : out;
   }
   async function adminUsernames() {
-    return (await nguoiAll()).filter(p => p.role === 'admin').map(p => p.username);
+    return (await nguoiAll()).filter(p => p.role === 'admin' && !p.keToan).map(p => p.username);
   }
   // Team: { lead: Set(member) } — bảng oms_cv_team + team marketing ở trang Nhân viên (tên → username)
   async function teams(nguoi) {
@@ -712,7 +718,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
       team: [...ctx.team], nguoiDuyet,
       // Cây quản lý cho tab Điều hành: { lead: [thành viên] } — admin thấy mọi team, lead thấy team mình
       cay: Object.fromEntries(Object.entries(ctx.teams).filter(([l, m]) => m.size && (me.role === 'admin' || l === me.username)).map(([l, m]) => [l, [...m]])),
-      nguoi: ctx.nguoi.map(p => ({ username: p.username, ten: p.ten, role: p.role })),
+      nguoi: ctx.nguoi.map(p => ({ username: p.username, ten: p.ten, role: p.role, ...(p.keToan ? { keToan: true } : {}) })),
       ai: c.ai_bat === '1' && !!c.ai_key,
       tg: { bat: !!t?.botName?.(), daKetNoi: !!tgr || tgAds, ten: tgr?.tg_ten || (tgAds ? '(qua bot cảnh báo Ads)' : '') },
     });
