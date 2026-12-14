@@ -565,6 +565,12 @@ async function taiDh() {
   dhVe();
 }
 function dhChon(u) { DH.chon = DH.chon === u ? '' : u; DH.loc = ''; dhVe(); }
+// Bấm vào người trong sơ đồ: chọn người đó + mở ngay bảng giao việc cho họ (nếu mình giao được)
+function dhBam(u) {
+  DH.chon = u; DH.loc = ''; dhVe();
+  if (ME.giaoDuoc.some(p => p.username === u)) moForm('giao', null, { nguoi_lam: [u] });
+  else toast('Bạn không giao việc được cho ' + tenOf(u));
+}
 function dhLoc(l) { DH.loc = DH.loc === l ? '' : l; dhVe(); }
 function dhVe() {
   const ng = dhNguoi();
@@ -579,7 +585,7 @@ function dhVe() {
         const s = dhTinh(p.username);
         const st = s.can ? `Cần anh · ${s.can}` : s.tre ? `Trễ hạn · ${s.tre}` : s.lam ? `Đang làm · ${s.lam} việc` : 'Nghỉ';
         return `<div class="dh-p lv${cap}${DH.chon === p.username ? ' on' : ''}" onclick="dhChon('${esc(p.username)}')">${s.can ? '<i class="dot"></i>' : ''}
-          <div class="dh-av" style="background:${dhMau(p.username)}">${esc(chu(p.ten))}</div><div><b>${esc(p.ten)}</b><small>${st}</small></div></div>`;
+          <div class="dh-av" title="Giao việc cho ${esc(p.ten)}" onclick="event.stopPropagation();dhBam('${esc(p.username)}')" style="background:${dhMau(p.username)}">${esc(chu(p.ten))}</div><div><b>${esc(p.ten)}</b><small>${st}</small></div></div>`;
       };
       let h = '';
       if (t1.length) h += `<div class="dh-tang">Tầng 1 · Admin</div>` + t1.map(p => the(p, 1)).join('');
@@ -668,7 +674,7 @@ function dhBan(p, x, y, k = 1) {
   const ten = p.ten.split(/\s+/).slice(-2).join(' ');
   const cham = s.can ? '#ef4444' : s.tre ? '#f97316' : s.lam ? '#22c55e' : '#94a3b8';
   const w = ten.length * 4.6;
-  return `<g class="desk" onclick="dhChon('${esc(p.username)}')" transform="translate(${x},${y}) scale(${k}) translate(${-x},${-y})">
+  return `<g class="desk" onclick="dhBam('${esc(p.username)}')" transform="translate(${x},${y}) scale(${k}) translate(${-x},${-y})">
     ${on ? `<ellipse cx="${x}" cy="${y + 8}" rx="80" ry="44" fill="#3b82f6" opacity=".25"/>` : ''}
     <polygon points="${pts([[x - dw / 2, y - dh], [x, y + dd / 2 - dh], [x, y + dd / 2], [x - dw / 2, y]])}" fill="#e7e2d8"/>
     <polygon points="${pts([[x, y + dd / 2 - dh], [x + dw / 2, y - dh], [x + dw / 2, y], [x, y + dd / 2]])}" fill="#d4cdbf"/>
@@ -1073,6 +1079,8 @@ async function xoaViec(id) {
 
 // ---------- Form giao việc / đề xuất ----------
 function pickHtml(id, list, chon = [], radio = false) {
+  // Người đã chọn sẵn (vd bấm vào người ở sơ đồ Điều hành) lên đầu danh sách cho dễ thấy
+  list = [...list.filter(p => chon.includes(p.username)), ...list.filter(p => !chon.includes(p.username))];
   return `<div class="pick" id="${id}">${list.map(p => `<label class="${chon.includes(p.username) ? 'on' : ''}"><input type="${radio ? 'radio' : 'checkbox'}" name="${id}" value="${esc(p.username)}" ${chon.includes(p.username) ? 'checked' : ''}
     onchange="${radio ? `document.querySelectorAll('#${id} label').forEach(l=>l.classList.remove('on'));` : ''}this.parentNode.classList.toggle('on',this.checked)">${esc(p.ten)}${p.role ? ` <small style="color:var(--mu)">${ROLE[p.role] || ''}</small>` : ''}</label>`).join('')}</div>`;
 }
