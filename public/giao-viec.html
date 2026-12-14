@@ -69,6 +69,12 @@
   .cfg .f{width:auto;} .cfg .f input{width:130px;}
 </style>
 <link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script><script src="/cv-badge.js" defer></script>
+<script>
+// Trang này giờ là tab "📦 SP mới" trong Công Việc (người dùng yêu cầu 14/12/2026): mở thẳng thì chuyển sang đó
+if(window.top===window) location.replace('/cong-viec.html?tab=spm');
+else document.documentElement.classList.add('nhung');
+</script>
+<style>.nhung header{display:none}.nhung main{padding:4px 0 18px;max-width:none}</style>
 </head>
 <body>
 <header>
@@ -140,7 +146,7 @@ const isAdmin=()=>D&&D.me.role==='admin', isPtsp=()=>D&&D.me.role==='product';
 function toast(m,bad){const t=$('toast');t.textContent=m;t.style.background=bad?'#5a1f27':'#0f1620';t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3500);}
 async function api(url,body){
   const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
-  if(r.status===401){location.href='/login';throw new Error('Hết phiên');}
+  if(r.status===401){(window.top||window).location.href='/login?next=/cong-viec.html';throw new Error('Hết phiên');}
   const j=await r.json().catch(()=>({ok:false,message:'Lỗi máy chủ ('+r.status+')'}));
   if(r.status===403&&!j.message) j.message=j.error||'Không có quyền';
   return j;

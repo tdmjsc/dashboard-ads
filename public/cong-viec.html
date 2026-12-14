@@ -429,6 +429,7 @@
     <button data-t="dh" id="tabDh">🏢 Điều hành</button>
     <button data-t="tq" class="on">🏠 Tổng quan</button>
     <button data-t="toi">📝 Việc của tôi <span id="nTodo"></span></button>
+    <button data-t="spm" id="tabSpm" class="hidden">📦 SP mới</button>
     <button data-t="dat" id="tabDat" class="hidden">🛒 Đặt SP test <span id="nDat"></span></button>
     <button data-t="ds">📋 Danh sách</button>
     <button data-t="kb">🗂 Kanban</button>
@@ -504,6 +505,11 @@
 
   <!-- DANH SÁCH -->
   <!-- ĐẶT SP TEST: PTSP đề xuất từng SP (link 1688 + ghi chú + ảnh mẫu), admin bấm Đã đặt -->
+  <!-- SP MỚI: PTSP giao SP mới cho marketing (trang giao-viec.html nhúng vào, giao-viec.js) -->
+  <section id="v-spm" class="hidden">
+    <iframe id="spmFr" title="Giao sản phẩm mới" style="width:100%;border:0;display:block;min-height:480px;background:transparent"></iframe>
+  </section>
+
   <section id="v-dat" class="hidden">
     <div class="filters" id="datLoc"></div>
     <div id="datDs"></div>
@@ -722,6 +728,11 @@ async function init() {
   if (ME.ai && ME.giaoDuoc.length) $('btnAi').style.display = '';
   if (laPtsp()) $('btnDat').style.display = '';
   if (laPtsp() || ME.admin) $('tabDat').classList.remove('hidden');
+  // Tab SP mới: admin / PTSP / marketing có phiên Dashboard (API /api/giao-viec cần đăng nhập Dashboard)
+  if (['admin', 'product', 'marketing'].includes(ME.me.role)) {
+    const ok = await fetch('/api/me').then(r => r.ok).catch(() => false);
+    if (ok) $('tabSpm').classList.remove('hidden');
+  }
   if (ME.admin || ME.lead) $('tabLap').classList.remove('hidden');
   if (!ME.admin && !ME.lead) { $('boxTeam').classList.add('hidden'); $('boxBaoNgay').classList.add('hidden'); [...$('fPv').options, ...$('kPv').options].forEach(o => { if (o.value === 'team') o.remove(); }); }
   if (!ME.admin) { $('btnChay').classList.add('hidden'); $('btnChayGui').classList.add('hidden'); }
@@ -736,7 +747,9 @@ async function init() {
   $('tkThang').onchange = taiTk;
   $('bnNgay').onchange = () => taiBn($('bnNgay').value);
   await taiDem();
-  tab(new URLSearchParams(location.search).get('tab') || ((ME.admin || ME.lead || laPtsp()) ? 'dh' : 'tq'));
+  let t0 = new URLSearchParams(location.search).get('tab');
+  if (t0 && !document.querySelector(`#tabs button[data-t="${t0}"]:not(.hidden)`)) t0 = '';
+  tab(t0 || ((ME.admin || ME.lead || laPtsp()) ? 'dh' : 'tq'));
   const id = new URLSearchParams(location.search).get('id');
   if (id) moViec(Number(id));
   setInterval(() => { if (!document.hidden) { taiDem(); if (['tq', 'dh'].includes(cur) && $('modal').classList.contains('hidden')) ({ tq: taiTq, dh: taiDh })[cur](); } }, 120e3);
@@ -747,10 +760,19 @@ function tab(t) {
   cur = t;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'v-' + t));
-  ({ dh: taiDh, tq: taiTq, toi: taiTodo, dat: taiDat, ds: taiDs, kb: taiKb, lap: taiLap, bc: () => { taiTk(); if (ME.admin || ME.lead) taiBn(); }, cd: taiCd })[t]();
+  ({ dh: taiDh, tq: taiTq, toi: taiTodo, spm: taiSpm, dat: taiDat, ds: taiDs, kb: taiKb, lap: taiLap, bc: () => { taiTk(); if (ME.admin || ME.lead) taiBn(); }, cd: taiCd })[t]();
 }
-function lamMoi() { taiDem(); ({ dh: taiDh, tq: taiTq, toi: taiTodo, dat: taiDat, ds: taiDs, kb: taiKb })[cur]?.(); }
+function lamMoi() { taiDem(); ({ dh: taiDh, tq: taiTq, toi: taiTodo, spm: taiSpm, dat: taiDat, ds: taiDs, kb: taiKb })[cur]?.(); }
 
+
+// ---------- SP mới (giao-viec.html trong khung, cao vừa màn hình để thông báo / hộp hỏi của trang hiện đúng chỗ) ----------
+function spmCao() { const f = $('spmFr'); f.style.height = Math.max(480, innerHeight - f.getBoundingClientRect().top - 8) + 'px'; }
+function taiSpm() {
+  const f = $('spmFr');
+  if (!f.src) { f.src = '/giao-viec.html?nhung=1'; addEventListener('resize', spmCao); }
+  else f.contentWindow?.load?.();
+  spmCao();
+}
 
 // ---------- Điều hành ----------
 let DH = { rows: [], chon: '', loc: '', thang: null };

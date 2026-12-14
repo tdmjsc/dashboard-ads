@@ -390,7 +390,7 @@ function renderGvp(i){
   const tip=o.items.map(x=>x.tenSp+' (hạn '+x.han.slice(8,10)+'/'+x.han.slice(5,7)+'): '+vnd(x.tien)+(x.daTinh?' — đã cộng':'')).join('\n');
   el.innerHTML=o.chuaTinh
     ?'<a href="#" style="font-size:11px;color:#ff9b8a;white-space:nowrap" title="'+esc(tip)+'" onclick="congPhatSp('+i+');return false">+'+vnd(o.chuaTinh)+' chậm chạy SP mới → cộng vào</a>'
-    :'<a href="/giao-viec.html" style="font-size:11px;color:#80999B;white-space:nowrap;text-decoration:none" title="'+esc(tip)+'">gồm '+vnd(o.tong)+' phạt SP mới</a>';
+    :'<a href="/cong-viec.html?tab=spm" style="font-size:11px;color:#80999B;white-space:nowrap;text-decoration:none" title="'+esc(tip)+'">gồm '+vnd(o.tong)+' phạt SP mới</a>';
 }
 async function congPhatSp(i){
   const emp=LIST[i], o=PHAT_SP[emp.key]; if(!o||!o.chuaTinh) return;
