@@ -148,6 +148,9 @@
   .dh-av { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff; flex:none; font-size:14px; }
   .dh-p b { display:block; font-size:14.5px; color:#fff; } .dh-p small { color:#9fb0c8; font-size:12.5px; }
   .dh-p .dot { position:absolute; left:6px; top:6px; width:9px; height:9px; border-radius:9px; background:#ef4444; box-shadow:0 0 0 2px rgba(22,33,52,.9); }
+  .dh-tang { font-size:11.5px; color:#fbbf24; font-weight:700; letter-spacing:.06em; margin:12px 2px 6px; text-transform:uppercase; }
+  .dh-p.lv3 { margin-left:18px; } .dh-p.lv3 .dh-av { width:34px; height:34px; border-radius:10px; font-size:12.5px; }
+  .dh-p.lv2 { border-color:rgba(167,139,250,.45); }
   .dh-add { width:100%; border:1px dashed rgba(255,255,255,.3); background:none; color:#cfd9ea; border-radius:14px; padding:10px; font-weight:600; }
   .dh-add:hover { background:rgba(255,255,255,.06); }
   .dh-today { background:rgba(10,18,32,.55); border-radius:14px; padding:10px 12px; font-size:13px; color:#cfd9ea; }
@@ -170,7 +173,7 @@
   .dh-chips .red b { background:#ef4444; } .dh-chips .on { outline:2px solid #7aa7ff; }
   .dh-upd { margin-left:auto; color:#0f2a1f; font-size:12.5px; background:rgba(255,255,255,.6); border-radius:999px; padding:4px 10px; }
   .dh-scene { flex:1; position:relative; margin-top:6px; }
-  .dh-scene svg { width:100%; height:auto; max-height:calc(100vh - 200px); display:block; overflow:visible; margin-top:10px; }
+  .dh-scene svg { width:100%; height:auto; display:block; overflow:visible; margin-top:10px; }
   .dh-scene .desk { cursor:pointer; } .dh-scene .desk:hover .top { filter:brightness(1.06); }
   .dh-scene .lbl { font:600 15px Inter,system-ui,sans-serif; fill:#fff; }
   .dh-scene .bub circle { animation:dhb 1.4s infinite ease-in-out; } .dh-scene .bub circle:nth-child(3){animation-delay:.2s} .dh-scene .bub circle:nth-child(4){animation-delay:.4s}
@@ -191,7 +194,7 @@
   .dh-k .bar { height:4px; background:rgba(255,255,255,.12); border-radius:4px; margin-top:8px; overflow:hidden; } .dh-k .bar i { display:block; height:100%; background:#34d399; }
   .dh-empty { color:#9fb0c8; font-size:13px; padding:8px 2px; }
   @media (max-width:1250px) { .dh { grid-template-columns:260px minmax(0,1fr); } .dh-r { grid-column:1 / -1; position:static; max-height:none; } }
-  @media (max-width:760px) { .dh { grid-template-columns:1fr; padding:10px; } .glass { position:static; max-height:none; } .dh-c { order:-2; } .dh-r { order:-1; } .dh-upd { margin-left:0; } }
+  @media (max-width:760px) { .dh { grid-template-columns:1fr; padding:10px; } .glass { position:static; max-height:none; } .dh-c { order:-2; } .dh-r { order:-1; } .dh-scene { overflow-x:auto; -webkit-overflow-scrolling:touch; } .dh-scene svg { min-width:860px; } .dh-upd { margin-left:0; } }
   .pa.on { border-color:var(--ok); background:var(--okl); }
 </style>
 </head>
@@ -499,11 +502,28 @@ function lamMoi() { taiDem(); ({ dh: taiDh, tq: taiTq, toi: taiTodo, ds: taiDs, 
 let DH = { rows: [], chon: '', loc: '', thang: null };
 const DH_MAU = ['#f59e0b', '#3b82f6', '#ec4899', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#84cc16', '#f97316', '#6366f1'];
 const dhMau = u => DH_MAU[[...String(u)].reduce((a, c) => a + c.charCodeAt(0), 0) % DH_MAU.length];
-function dhNguoi() {
-  // Người hiện trong văn phòng: admin = mọi người (trừ tài khoản admin không có việc), lead = team + mình, còn lại = mình
+// Phân tầng: Tầng 1 Admin → Tầng 2 Quản lý (lead) → Tầng 3 Nhân viên của từng quản lý
+function dhTang() {
   const coViec = new Set(DH.rows.map(t => t.nguoi_lam));
-  let ds = ME.nguoi.filter(p => ME.admin ? (p.role !== 'admin' || coViec.has(p.username)) : (p.username === ME.me.username || ME.team.includes(p.username)));
-  return ds.sort((a, b) => a.ten.localeCompare(b.ten, 'vi'));
+  const by = Object.fromEntries(ME.nguoi.map(p => [p.username, p]));
+  const sx = (a, b) => a.ten.localeCompare(b.ten, 'vi');
+  const cay = ME.cay || {};
+  const t1 = ME.admin ? ME.nguoi.filter(p => p.role === 'admin' && (p.username !== 'admin' || coViec.has('admin'))).sort(sx) : [];
+  const daXep = new Set(t1.map(p => p.username));
+  const leads = Object.keys(cay).map(u => by[u]).filter(p => p && !daXep.has(p.username)).sort(sx);
+  leads.forEach(p => daXep.add(p.username));
+  const t2 = leads.map(l => {
+    const mem = (cay[l.username] || []).map(u => by[u]).filter(p => p && !daXep.has(p.username)).sort(sx);
+    mem.forEach(p => daXep.add(p.username));
+    return { lead: l, mem };
+  });
+  // Không thuộc team nào: admin thấy hết, người khác chỉ thấy mình
+  const le = ME.nguoi.filter(p => !daXep.has(p.username) && (ME.admin ? p.role !== 'admin' : p.username === ME.me.username)).sort(sx);
+  return { t1, t2, le };
+}
+function dhNguoi() {
+  const { t1, t2, le } = dhTang();
+  return [...t1, ...t2.flatMap(g => [g.lead, ...g.mem]), ...le];
 }
 const dhCanAnh = t => t.trang_thai === 'cho_duyet' && (t.nut || []).includes('duyet');
 const dhTre = t => t.han && msOf(t.han) < Date.now() && ['moi', 'dang_lam', 'tra_lai'].includes(t.trang_thai);
@@ -527,12 +547,20 @@ function dhVe() {
   // Trái: nhân sự
   const all = { can: DH.rows.filter(dhCanAnh).length, lam: DH.rows.filter(t => t.trang_thai === 'dang_lam').length };
   $('dhPeople').innerHTML = `<div class="dh-p${DH.chon ? '' : ' on'}" onclick="dhChon('')"><div class="dh-av" style="background:#334155">🏢</div><div><b>Cả đội</b><small>${all.lam} đang làm · ${all.can} chờ anh</small></div></div>` +
-    ng.map(p => {
-      const s = dhTinh(p.username);
-      const st = s.can ? `Cần anh · ${s.can}` : s.tre ? `Trễ hạn · ${s.tre}` : s.lam ? `Đang làm · ${s.lam} việc` : 'Nghỉ';
-      return `<div class="dh-p${DH.chon === p.username ? ' on' : ''}" onclick="dhChon('${esc(p.username)}')">${s.can ? '<i class="dot"></i>' : ''}
-        <div class="dh-av" style="background:${dhMau(p.username)}">${esc(chu(p.ten))}</div><div><b>${esc(p.ten)}</b><small>${st}</small></div></div>`;
-    }).join('');
+    (() => {
+      const { t1, t2, le } = dhTang();
+      const the = (p, cap) => {
+        const s = dhTinh(p.username);
+        const st = s.can ? `Cần anh · ${s.can}` : s.tre ? `Trễ hạn · ${s.tre}` : s.lam ? `Đang làm · ${s.lam} việc` : 'Nghỉ';
+        return `<div class="dh-p lv${cap}${DH.chon === p.username ? ' on' : ''}" onclick="dhChon('${esc(p.username)}')">${s.can ? '<i class="dot"></i>' : ''}
+          <div class="dh-av" style="background:${dhMau(p.username)}">${esc(chu(p.ten))}</div><div><b>${esc(p.ten)}</b><small>${st}</small></div></div>`;
+      };
+      let h = '';
+      if (t1.length) h += `<div class="dh-tang">Tầng 1 · Admin</div>` + t1.map(p => the(p, 1)).join('');
+      if (t2.length) h += `<div class="dh-tang">Tầng 2 · Quản lý → Tầng 3 · Nhân viên</div>` + t2.map(g => the(g.lead, 2) + g.mem.map(p => the(p, 3)).join('')).join('');
+      if (le.length) h += `<div class="dh-tang">${t2.length || t1.length ? 'Chưa có quản lý' : 'Nhân viên'}</div>` + le.map(p => the(p, 3)).join('');
+      return h;
+    })();
   // Giữa: chip + văn phòng
   const ten = DH.chon ? tenOf(DH.chon) : 'Cả đội';
   $('dhCrumb').textContent = DH.chon ? '← ' + ten : '🏢 Cả đội';
@@ -540,7 +568,7 @@ function dhVe() {
   const n = { can: pham.filter(dhCanAnh).length, lam: pham.filter(t => t.trang_thai === 'dang_lam').length, tre: pham.filter(dhTre).length, treo: pham.filter(dhTreo).length };
   const ch = (k, v, l, red) => `<button class="${v && red ? 'red' : ''}${DH.loc === k ? ' on' : ''}" onclick="dhLoc('${k}')"><b>${v}</b>${l}</button>`;
   $('dhChips').innerHTML = ch('can', n.can, 'Chờ anh', 1) + ch('lam', n.lam, 'Đang làm') + ch('tre', n.tre, 'Trễ hạn', 1) + ch('treo', n.treo, 'Nghỉ treo', 1);
-  dhScene(ng);
+  dhScene();
   // Phải
   $('dhTen').textContent = ten;
   $('dhCanAnh').textContent = n.can ? `Cần anh · ${n.can}` : '';
@@ -605,61 +633,82 @@ async function dhChuyen(id, u, el) {
   if (!confirm(`Chuyển việc #${id} cho ${tenOf(u)}?`)) { el.value = ''; return; }
   try { await api(`/oms/api/cv/viec/${id}/sua`, { nguoi_lam: u }); toast('➡ Đã chuyển việc'); lamMoi(); } catch (e) { el.value = ''; toast('❌ ' + e.message); }
 }
-// Văn phòng nhìn từ trên (isometric): mỗi người 1 bàn
-function dhScene(ng) {
-  const n = Math.max(ng.length, 1), cols = Math.max(2, Math.ceil(Math.sqrt(n * 1.3))), rows = Math.ceil(n / cols);
-  const TW = 250, TH = 142;               // kích thước 1 ô (thoi)
-  const iso = (c, r) => [(c - r) * TW / 2, (c + r) * TH / 2];
-  const pad = 0.75;
-  const corner = [iso(-pad, -pad), iso(cols - 1 + pad, -pad), iso(cols - 1 + pad, rows - 1 + pad), iso(-pad, rows - 1 + pad)];
-  const xs = corner.map(p => p[0]), ys = corner.map(p => p[1]);
-  const minX = Math.min(...xs) - 60, maxX = Math.max(...xs) + 60, minY = Math.min(...ys) - 120, maxY = Math.max(...ys) + 90;
-  const pts = a => a.map(p => p.join(',')).join(' ');
-  const thick = 26;
-  let h = `<svg viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}" preserveAspectRatio="xMidYMid meet">
-    <defs><linearGradient id="dhSan" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6d9a8"/><stop offset="1" stop-color="#e9bf82"/></linearGradient>
-      <filter id="dhSh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0b3b4a" flood-opacity=".35"/></filter></defs>
-    <ellipse cx="${(minX + maxX) / 2}" cy="${corner[2][1] + 30}" rx="${(maxX - minX) / 2}" ry="${TH * 0.9}" fill="#2a8fa6" opacity=".55"/>
-    <g filter="url(#dhSh)">
-      <polygon points="${pts([corner[3], corner[2], [corner[2][0], corner[2][1] + thick], [corner[3][0], corner[3][1] + thick]])}" fill="#b98a55"/>
-      <polygon points="${pts([corner[2], corner[1], [corner[1][0], corner[1][1] + thick], [corner[2][0], corner[2][1] + thick]])}" fill="#a37744"/>
-      <polygon points="${pts(corner)}" fill="url(#dhSan)" stroke="#fff3" stroke-width="2"/>
-    </g>`;
-  // cây trang trí ở góc
-  const cay = (x, y, s = 1) => `<g transform="translate(${x},${y}) scale(${s})"><rect x="-4" y="-6" width="8" height="18" fill="#7c5a3a"/><circle cx="0" cy="-22" r="20" fill="#3f9b4f"/><circle cx="-10" cy="-14" r="13" fill="#4fae5c"/><circle cx="11" cy="-15" r="12" fill="#358a45"/></g>`;
-  h += cay(corner[0][0], corner[0][1] - 6, 1.2) + cay(corner[1][0] - 20, corner[1][1] - 4) + cay(corner[3][0] + 20, corner[3][1] - 4);
-  ng.forEach((p, i) => {
-    const c = i % cols, r = Math.floor(i / cols);
-    const [x, y] = iso(c, r);
-    const s = dhTinh(p.username), mau = dhMau(p.username), on = DH.chon === p.username;
-    const dw = 70, dd = 40, dh = 22; // bàn: rộng, sâu, cao
-    const top = [[x, y - dd / 2 - dh], [x + dw / 2, y - dh], [x, y + dd / 2 - dh], [x - dw / 2, y - dh]];
-    const ten = p.ten.split(/\s+/).slice(-2).join(' ');
-    const cham = s.can ? '#ef4444' : s.tre ? '#f97316' : s.lam ? '#22c55e' : '#94a3b8';
-    h += `<g class="desk" onclick="dhChon('${esc(p.username)}')" transform="translate(${x},${y}) scale(1.3) translate(${-x},${-y})">
-      ${on ? `<ellipse cx="${x}" cy="${y + 8}" rx="80" ry="44" fill="#3b82f6" opacity=".22"/>` : ''}
-      <polygon points="${pts([[x - 82, y + 6], [x - 4, y - 38], [x + 4, y - 38], [x - 74, y + 6]])}" fill="#cfe3ea" opacity=".9"/>
-      <polygon points="${pts([[x - dw / 2, y - dh], [x, y + dd / 2 - dh], [x, y + dd / 2], [x - dw / 2, y]])}" fill="#e7e2d8"/>
-      <polygon points="${pts([[x, y + dd / 2 - dh], [x + dw / 2, y - dh], [x + dw / 2, y], [x, y + dd / 2]])}" fill="#d4cdbf"/>
-      <polygon class="top" points="${pts(top)}" fill="#fbf8f2" stroke="#e5dccb"/>
-      <polygon points="${pts([[x + 2, y - dh - 30], [x + 22, y - dh - 20], [x + 22, y - dh - 2], [x + 2, y - dh - 12]])}" fill="#334155"/>
-      <polygon points="${pts([[x + 4, y - dh - 27], [x + 20, y - dh - 19], [x + 20, y - dh - 5], [x + 4, y - dh - 13]])}" fill="${s.lam ? '#7dd3fc' : '#64748b'}"/>
-      <ellipse cx="${x - 20}" cy="${y - dh + 14}" rx="15" ry="9" fill="#00000018"/>
-      <path d="M${x - 34} ${y - dh + 12} q14 -26 28 0 z" fill="${mau}"/>
-      <circle cx="${x - 20}" cy="${y - dh - 22}" r="15" fill="#ffe0c2" stroke="#00000014"/>
-      <path d="M${x - 35} ${y - dh - 24} a15 15 0 0 1 30 -2 q-15 -8 -30 2z" fill="${s.lam || s.can ? '#3b2a1f' : '#5b4636'}"/>
-      ${s.lam || s.can ? `<circle cx="${x - 25}" cy="${y - dh - 20}" r="1.7" fill="#222"/><circle cx="${x - 15}" cy="${y - dh - 20}" r="1.7" fill="#222"/>` : `<path d="M${x - 28} ${y - dh - 20} h6 M${x - 18} ${y - dh - 20} h6" stroke="#222" stroke-width="1.6"/><text x="${x - 2}" y="${y - dh - 36}" font-size="12" fill="#64748b">z</text>`}
-      ${s.dang ? `<g class="bub" transform="translate(${x - 2},${y - dh - 54})"><rect x="-22" y="-11" width="44" height="22" rx="11" fill="#0f172a"/><circle cx="-10" cy="0" r="3.5" fill="#93c5fd"/><circle cx="0" cy="0" r="3.5" fill="#93c5fd"/><circle cx="10" cy="0" r="3.5" fill="#93c5fd"/></g>` : ''}
-      <g transform="translate(${x},${y + dd / 2 + 22})">
-        <rect x="${-(ten.length * 4.6 + 22)}" y="-13" width="${ten.length * 9.2 + 44}" height="26" rx="13" fill="#0f172a" opacity=".88"/>
-        <circle cx="${-(ten.length * 4.6 + 8)}" cy="0" r="4.5" fill="${cham}"/>
-        <text class="lbl" x="${-(ten.length * 4.6) + 2}" y="4.5">${esc(ten)}</text>
-        ${s.can ? `<g transform="translate(0,26)"><rect x="-40" y="-11" width="80" height="22" rx="11" fill="#fecaca"/><text x="0" y="4" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">Cần anh · ${s.can}</text></g>`
-          : s.tre ? `<g transform="translate(0,26)"><rect x="-38" y="-11" width="76" height="22" rx="11" fill="#fed7aa"/><text x="0" y="4" text-anchor="middle" font-size="12" font-weight="700" fill="#c2410c">Trễ hạn · ${s.tre}</text></g>` : ''}
-      </g></g>`;
+// Văn phòng theo tầng: Tầng 1 Admin, Tầng 2 Quản lý, Tầng 3 Nhân viên (cụm dưới quản lý của mình)
+function dhBan(p, x, y, k = 1) {
+  const s = dhTinh(p.username), mau = dhMau(p.username), on = DH.chon === p.username;
+  const pts = a => a.map(q => q.join(',')).join(' ');
+  const dw = 70, dd = 40, dh = 22;
+  const top = [[x, y - dd / 2 - dh], [x + dw / 2, y - dh], [x, y + dd / 2 - dh], [x - dw / 2, y - dh]];
+  const ten = p.ten.split(/\s+/).slice(-2).join(' ');
+  const cham = s.can ? '#ef4444' : s.tre ? '#f97316' : s.lam ? '#22c55e' : '#94a3b8';
+  const w = ten.length * 4.6;
+  return `<g class="desk" onclick="dhChon('${esc(p.username)}')" transform="translate(${x},${y}) scale(${k}) translate(${-x},${-y})">
+    ${on ? `<ellipse cx="${x}" cy="${y + 8}" rx="80" ry="44" fill="#3b82f6" opacity=".25"/>` : ''}
+    <polygon points="${pts([[x - dw / 2, y - dh], [x, y + dd / 2 - dh], [x, y + dd / 2], [x - dw / 2, y]])}" fill="#e7e2d8"/>
+    <polygon points="${pts([[x, y + dd / 2 - dh], [x + dw / 2, y - dh], [x + dw / 2, y], [x, y + dd / 2]])}" fill="#d4cdbf"/>
+    <polygon class="top" points="${pts(top)}" fill="#fbf8f2" stroke="#e5dccb"/>
+    <polygon points="${pts([[x + 2, y - dh - 30], [x + 22, y - dh - 20], [x + 22, y - dh - 2], [x + 2, y - dh - 12]])}" fill="#334155"/>
+    <polygon points="${pts([[x + 4, y - dh - 27], [x + 20, y - dh - 19], [x + 20, y - dh - 5], [x + 4, y - dh - 13]])}" fill="${s.lam ? '#7dd3fc' : '#64748b'}"/>
+    <path d="M${x - 34} ${y - dh + 12} q14 -26 28 0 z" fill="${mau}"/>
+    <circle cx="${x - 20}" cy="${y - dh - 22}" r="15" fill="#ffe0c2" stroke="#00000014"/>
+    <path d="M${x - 35} ${y - dh - 24} a15 15 0 0 1 30 -2 q-15 -8 -30 2z" fill="#3b2a1f"/>
+    ${s.lam || s.can ? `<circle cx="${x - 25}" cy="${y - dh - 20}" r="1.7" fill="#222"/><circle cx="${x - 15}" cy="${y - dh - 20}" r="1.7" fill="#222"/>` : `<path d="M${x - 28} ${y - dh - 20} h6 M${x - 18} ${y - dh - 20} h6" stroke="#222" stroke-width="1.6"/><text x="${x - 2}" y="${y - dh - 36}" font-size="12" fill="#64748b">z</text>`}
+    ${s.dang ? `<g class="bub" transform="translate(${x - 50},${y - dh - 46})"><rect x="-18" y="-10" width="36" height="20" rx="10" fill="#0f172a"/><circle cx="-8" cy="0" r="3" fill="#93c5fd"/><circle cx="0" cy="0" r="3" fill="#93c5fd"/><circle cx="8" cy="0" r="3" fill="#93c5fd"/></g>` : ''}
+    <g transform="translate(${x},${y + dd / 2 + 20})">
+      <rect x="${-(w + 22)}" y="-13" width="${2 * w + 44}" height="26" rx="13" fill="#0f172a" opacity=".88"/>
+      <circle cx="${-(w + 8)}" cy="0" r="4.5" fill="${cham}"/>
+      <text class="lbl" x="${-w + 2}" y="5">${esc(ten)}</text>
+      ${s.can ? `<g transform="translate(0,26)"><rect x="-42" y="-11" width="84" height="22" rx="11" fill="#fecaca"/><text x="0" y="4" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">Cần anh · ${s.can}</text></g>`
+        : s.tre ? `<g transform="translate(0,26)"><rect x="-40" y="-11" width="80" height="22" rx="11" fill="#fed7aa"/><text x="0" y="4" text-anchor="middle" font-size="12" font-weight="700" fill="#c2410c">Trễ hạn · ${s.tre}</text></g>` : ''}
+    </g></g>`;
+}
+function dhScene() {
+  const { t1, t2, le } = dhTang();
+  // Cột tầng 3: mỗi quản lý 1 cụm; người chưa có quản lý 1 cụm riêng
+  const cum = [...t2.map(g => ({ lead: g.lead, mem: g.mem })), ...(le.length ? [{ lead: null, mem: le }] : [])];
+  const DX = 160, DY = 150, GAP = 60, MAXC = 2;
+  cum.forEach(c => { c.cols = Math.max(1, Math.min(MAXC, c.mem.length)); c.rows = Math.ceil(c.mem.length / c.cols); c.w = c.cols * DX; });
+  let tong = cum.reduce((a, c) => a + c.w, 0) + GAP * Math.max(0, cum.length - 1);
+  tong = Math.max(tong, t1.length * DX, 600);
+  let x0 = -tong / 2;
+  cum.forEach(c => { c.x = x0 + c.w / 2; x0 += c.w + GAP; });
+  const Y1 = 0, Y2 = t1.length ? 280 : 0, Y3 = Y2 + (t2.length ? 350 : 0);
+  const maxRows = Math.max(0, ...cum.map(c => c.rows));
+  const yDay = Y3 + Math.max(1, maxRows) * DY + 20;
+  const L = -tong / 2 - 120, R = tong / 2 + 120, SK = 46, TH = 22;
+  const pts = a => a.map(q => q.join(',')).join(' ');
+  // Sàn 1 tầng: dải hình bình hành có độ dày
+  const san = (yTop, yBot, mau1, mau2, nhan) => `<g filter="url(#dhSh)">
+      <polygon points="${pts([[L, yBot], [R, yBot], [R, yBot + TH], [L, yBot + TH]])}" fill="${mau2}"/>
+      <polygon points="${pts([[L + SK, yTop], [R + SK, yTop], [R, yBot], [L, yBot]])}" fill="${mau1}" stroke="#ffffff55" stroke-width="2"/>
+      <polygon points="${pts([[R, yBot], [R + SK, yTop], [R + SK, yTop + TH], [R, yBot + TH]])}" fill="${mau2}" opacity=".85"/></g>
+    <g transform="translate(${L + SK + 14},${yTop + 28})"><rect x="0" y="-20" width="${nhan.length * 10.5 + 28}" height="32" rx="16" fill="#0f172acc"/><text x="14" y="2" font-size="17" font-weight="700" fill="#fff" letter-spacing=".04em">${esc(nhan)}</text></g>`;
+  let h = '', top = Y1 - 150;
+  if (t1.length) h += san(Y1 - 130, Y1 + 90, '#f3e3c3', '#b98a55', 'TẦNG 1 · ADMIN');
+  if (t2.length) h += san(Y2 - 120, Y2 + 100, '#e9dcf7', '#8e74b8', 'TẦNG 2 · QUẢN LÝ');
+  if (cum.length) h += san(Y3 - 175, yDay - 10, '#d8efe0', '#5f9a76', t2.length ? 'TẦNG 3 · NHÂN VIÊN' : 'NHÂN VIÊN');
+  if (!t1.length) top = (t2.length ? Y2 : Y3) - 150;
+  // Đường nối Admin → Quản lý → team
+  const noi = (xa, ya, xb, yb, mau) => `<path d="M${xa} ${ya} C ${xa} ${(ya + yb) / 2}, ${xb} ${(ya + yb) / 2}, ${xb} ${yb}" stroke="${mau}" stroke-width="3" fill="none" stroke-dasharray="7 6" opacity=".75"/>`;
+  if (t1.length) cum.filter(c => c.lead).forEach(c => { h += noi(0, Y1 + 70, c.x, Y2 - 70, '#7c3aed'); });
+  cum.filter(c => c.lead).forEach(c => { h += noi(c.x, Y2 + 70, c.x, Y3 - 125, '#16a34a'); });
+  // Thảm màu cho từng team ở tầng 3
+  cum.forEach(c => {
+    const w = c.w + 30, hh = c.rows * DY + 10;
+    h += `<rect x="${c.x - w / 2}" y="${Y3 - 125}" width="${w}" height="${hh + 40}" rx="22" fill="${c.lead ? dhMau(c.lead.username) : '#64748b'}" opacity=".13"/>
+      <text x="${c.x}" y="${Y3 - 100}" text-anchor="middle" font-size="17" font-weight="800" fill="#1e3a2a" opacity=".8">${c.lead ? 'Team ' + esc(c.lead.ten.split(/\s+/).pop()) : 'Chưa có quản lý'} · ${c.mem.length}</text>`;
   });
-  if (!ng.length) h += `<text x="0" y="0" text-anchor="middle" fill="#fff" font-size="16">Chưa có ai</text>`;
-  $('dhScene').innerHTML = h + '</svg>';
+  // Bàn
+  t1.forEach((p, i) => { h += dhBan(p, (i - (t1.length - 1) / 2) * DX * 1.3, Y1, 1.4); });
+  cum.filter(c => c.lead).forEach(c => { h += dhBan(c.lead, c.x, Y2, 1.4); });
+  cum.forEach(c => c.mem.forEach((p, k) => {
+    const col = k % c.cols, row = Math.floor(k / c.cols);
+    h += dhBan(p, c.x + (col - (c.cols - 1) / 2) * DX, Y3 + row * DY, 1.25);
+  }));
+  const minY = top, maxY = yDay + 60;
+  $('dhScene').innerHTML = `<svg viewBox="${L - 10} ${minY} ${R - L + SK + 30} ${maxY - minY}" preserveAspectRatio="xMidYMin meet">
+    <defs><filter id="dhSh" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#0b3b4a" flood-opacity=".3"/></filter></defs>
+    ${h || '<text x="0" y="0" text-anchor="middle" fill="#fff" font-size="16">Chưa có ai</text>'}</svg>`;
 }
 // Lịch: hạn hôm nay + lịch tháng (chấm vàng = có hạn, đỏ = có việc trễ)
 function dhLich(rows) {

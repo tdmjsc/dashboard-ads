@@ -710,6 +710,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
       admin: me.role === 'admin', lead: ctx.team.size > 0,
       giaoDuoc: giaoDuocCho(me, ctx).map(p => ({ username: p.username, ten: p.ten, role: p.role })),
       team: [...ctx.team], nguoiDuyet,
+      // Cây quản lý cho tab Điều hành: { lead: [thành viên] } — admin thấy mọi team, lead thấy team mình
+      cay: Object.fromEntries(Object.entries(ctx.teams).filter(([l, m]) => m.size && (me.role === 'admin' || l === me.username)).map(([l, m]) => [l, [...m]])),
       nguoi: ctx.nguoi.map(p => ({ username: p.username, ten: p.ten, role: p.role })),
       ai: c.ai_bat === '1' && !!c.ai_key,
       tg: { bat: !!t?.botName?.(), daKetNoi: !!tgr || tgAds, ten: tgr?.tg_ten || (tgAds ? '(qua bot cảnh báo Ads)' : '') },
