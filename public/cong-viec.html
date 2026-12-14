@@ -194,7 +194,8 @@
   .dh-k .bar { height:4px; background:rgba(255,255,255,.12); border-radius:4px; margin-top:8px; overflow:hidden; } .dh-k .bar i { display:block; height:100%; background:#34d399; }
   .dh-empty { color:#9fb0c8; font-size:13px; padding:8px 2px; }
   @media (max-width:1250px) { .dh { grid-template-columns:260px minmax(0,1fr); } .dh-r { grid-column:1 / -1; position:static; max-height:none; } }
-  @media (max-width:760px) { .dh { grid-template-columns:1fr; padding:10px; } .glass { position:static; max-height:none; } .dh-c { order:-2; } .dh-r { order:-1; } .dh-scene { overflow-x:auto; -webkit-overflow-scrolling:touch; } .dh-scene svg { min-width:860px; } .dh-upd { margin-left:0; } }
+  @media (max-width:760px) { .dh { grid-template-columns:1fr; padding:10px; } .glass { position:static; max-height:none; } .dh-c { order:-2; } .dh-r { order:-1; } .dh-scene { overflow-x:auto; -webkit-overflow-scrolling:touch; } .dh-scene.zoom svg { min-width:860px; } .dh-zoom { display:inline-flex !important; } .dh-chips { flex-wrap:nowrap; overflow-x:auto; max-width:100%; } .dh-chips button { flex:none; } }
+  @media (max-width:760px) { .chips { flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; } .chip { flex:none; } .dh-upd { margin-left:0; } }
   .pa.on { border-color:var(--ok); background:var(--okl); }
 </style>
 </head>
@@ -239,6 +240,7 @@
           <span class="dh-pill" id="dhCrumb">🏢 Cả đội</span>
           <div class="dh-chips" id="dhChips"></div>
           <span class="dh-upd" id="dhUpd"></span>
+          <button class="dh-pill dh-zoom" style="display:none" onclick="$('dhScene').classList.toggle('zoom'); this.textContent = $('dhScene').classList.contains('zoom') ? '📱 Xếp dọc' : '🔍 Xem sơ đồ ngang'; dhScene()">🔍 Xem sơ đồ ngang</button>
         </div>
         <div class="dh-scene" id="dhScene"></div>
       </div>
@@ -663,6 +665,7 @@ function dhBan(p, x, y, k = 1) {
     </g></g>`;
 }
 function dhScene() {
+  if (($('dhScene').clientWidth || innerWidth) < 700 && !$('dhScene').classList.contains('zoom')) return dhSceneHep();
   const { t1, t2, le } = dhTang();
   // Cột tầng 3: mỗi quản lý 1 cụm; người chưa có quản lý 1 cụm riêng
   const cum = [...t2.map(g => ({ lead: g.lead, mem: g.mem })), ...(le.length ? [{ lead: null, mem: le }] : [])];
@@ -710,6 +713,48 @@ function dhScene() {
     <defs><filter id="dhSh" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#0b3b4a" flood-opacity=".3"/></filter></defs>
     ${h || '<text x="0" y="0" text-anchor="middle" fill="#fff" font-size="16">Chưa có ai</text>'}</svg>`;
 }
+// Điện thoại: các tầng xếp dọc, mỗi team 1 khối riêng dưới tầng Quản lý (2 bàn / hàng)
+function dhSceneHep() {
+  const { t1, t2, le } = dhTang();
+  const N = 3, DX = 150, DY = 150, W = N * DX + 20, L = -W / 2 - 20, R = W / 2 + 20, SK = 26, TH = 16;
+  const pts = a => a.map(q => q.join(',')).join(' ');
+  const san = (yTop, yBot, m1, m2) => `<g filter="url(#dhSh)"><polygon points="${pts([[L, yBot], [R, yBot], [R, yBot + TH], [L, yBot + TH]])}" fill="${m2}"/>
+    <polygon points="${pts([[L + SK, yTop], [R + SK, yTop], [R, yBot], [L, yBot]])}" fill="${m1}" stroke="#ffffff55" stroke-width="2"/>
+    <polygon points="${pts([[R, yBot], [R + SK, yTop], [R + SK, yTop + TH], [R, yBot + TH]])}" fill="${m2}" opacity=".85"/></g>`;
+  const nhan = (y, t) => `<g transform="translate(${L + SK + 10},${y})"><rect x="0" y="-19" width="${t.length * 10.5 + 28}" height="30" rx="15" fill="#0f172acc"/><text x="14" y="2" font-size="17" font-weight="700" fill="#fff">${esc(t)}</text></g>`;
+  // Lưới bàn: n người, 2 cột, căn giữa
+  const luoi = (ds, y0, k) => ds.map((p, i) => {
+    const cols = Math.min(N, ds.length - Math.floor(i / N) * N), col = i % N;
+    return dhBan(p, (col - (cols - 1) / 2) * DX, y0 + Math.floor(i / N) * DY, k);
+  }).join('');
+  const cao = n => Math.ceil(n / N) * DY;
+  let h = '', y = 0;
+  const tang = (ds, ten, m1, m2, k) => {
+    const top = y, yb = y + 100 + cao(ds.length);
+    h += san(top, yb, m1, m2) + nhan(top + 30, ten) + luoi(ds, top + 150, k);
+    y = yb + 50;
+  };
+  if (t1.length) tang(t1, 'TẦNG 1 · ADMIN', '#f3e3c3', '#b98a55', 1);
+  if (t2.length) tang(t2.map(g => g.lead), 'TẦNG 2 · QUẢN LÝ', '#e9dcf7', '#8e74b8', 1);
+  const cum = [...t2.map(g => ({ ten: 'TEAM ' + g.lead.ten.split(/\s+/).pop().toUpperCase(), mem: g.mem, mau: dhMau(g.lead.username) })), ...(le.length ? [{ ten: t2.length ? 'CHƯA CÓ QUẢN LÝ' : 'NHÂN VIÊN', mem: le, mau: '#64748b' }] : [])].filter(c => c.mem.length);
+  if (cum.length) {
+    const top = y;
+    h += nhan(top + 30, t2.length ? 'TẦNG 3 · NHÂN VIÊN' : 'NHÂN VIÊN');
+    let yy = top + 70;
+    let inner = '';
+    cum.forEach(c => {
+      const hh = 70 + cao(c.mem.length);
+      inner += `<rect x="${L + 14}" y="${yy}" width="${R - L - 28}" height="${hh}" rx="20" fill="${c.mau}" opacity=".14"/>
+        <text x="0" y="${yy + 32}" text-anchor="middle" font-size="17" font-weight="800" fill="#1e3a2a" opacity=".8">${esc(c.ten)} · ${c.mem.length}</text>` + luoi(c.mem, yy + 125, 1);
+      yy += hh + 24;
+    });
+    h += san(top, yy, '#d8efe0', '#5f9a76') + nhan(top + 30, t2.length ? 'TẦNG 3 · NHÂN VIÊN' : 'NHÂN VIÊN') + inner;
+    y = yy + 50;
+  }
+  $('dhScene').innerHTML = `<svg viewBox="${L - 10} -20 ${R - L + SK + 30} ${y + 10}" preserveAspectRatio="xMidYMin meet">
+    <defs><filter id="dhSh" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#0b3b4a" flood-opacity=".3"/></filter></defs>
+    ${h || '<text x="0" y="40" text-anchor="middle" fill="#fff" font-size="16">Chưa có ai</text>'}</svg>`;
+}
 // Lịch: hạn hôm nay + lịch tháng (chấm vàng = có hạn, đỏ = có việc trễ)
 function dhLich(rows) {
   const vn = d => new Date(msOf(d) + 7 * 3600e3).toISOString().slice(0, 10);
@@ -735,6 +780,7 @@ function dhLich(rows) {
   $('dhCal').innerHTML = `<div class="hd"><button onclick="dhThang(-1)">‹</button>📅 Tháng ${m}/${y}<button onclick="dhThang(1)">›</button></div><div class="g">${g}</div>`
     + (con !== null ? `<div class="con"><b>${con}</b> ngày nữa là hết tháng ${m}</div>` : '');
 }
+let dhRz; addEventListener('resize', () => { clearTimeout(dhRz); dhRz = setTimeout(() => { if (cur === 'dh' && DH.rows) dhScene(); }, 250); });
 function dhThang(d) { let [y, m] = DH.thang; m += d; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } DH.thang = [y, m]; dhLich(DH.chon ? DH.rows.filter(t => t.nguoi_lam === DH.chon) : DH.rows); }
 
 // ---------- Việc của tôi ----------
