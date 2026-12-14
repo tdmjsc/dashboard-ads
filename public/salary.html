@@ -226,6 +226,7 @@ async function load(){
       AUTO_THUONG[normKey(r.name)]={ thuongDTT: r.thuongDTT||0, thuongTop1: r.thuongTop1||0, dtt: r.dtt||0 };
     });
     buildList(); buildTable(); renderTtsp(); recomputeAll(); LIST.forEach((_,i)=>updateThuongPopup(i));
+    loadPhatSp(mo);
     const t=new Date(d.lastUpdated||Date.now());
     $('status').innerHTML='Cập nhật '+t.toLocaleString('vi-VN')+'  ·  tháng '+mo+'  ·  tỷ lệ '+(TYLE*100)+'%'+omsInfo(d.oms)+SG.info();
     $('note').innerHTML='4 cột đầu = số <b>tự động (TĐ)</b> từ Sandbox/Meta <b>＋ các kênh khác</b> bạn nhập tay (Thái Lan, Pushsale, Sàn TMĐT, Đơn chưa ship 85%). '
@@ -294,7 +295,7 @@ function buildTable(){
       ).join('')
       +'<div class="tp-total" id="tpt-'+i+'">Tổng: 0 ₫</div>'
       +'</div></div></td>'
-      +'<td>'+pInp(i,'phat',m.phat)+'</td><td>'+pInp(i,'bhxh',m.bhxh)+'</td>'
+      +'<td>'+pInp(i,'phat',m.phat)+'<div class="gvp" id="gvp-'+i+'"></div></td><td>'+pInp(i,'bhxh',m.bhxh)+'</td>'
       +'<td class="thucnhan" id="tn-'+i+'"><span id="tnv-'+i+'"></span>'
       +'<button class="xfer-btn" id="xf-'+i+'" onclick="xferSalary('+i+')" title="Chuyển lương">💸</button></td></tr>';
     html+=detailHTML(i,emp);
@@ -371,6 +372,38 @@ function recomputeAll(){
   updateTotals();
 }
 
+// ── Phạt chậm chạy SP mới (trang Giao SP mới, giao-viec.js): tháng = tháng của hạn. Không tự cộng vào ô Phạt
+//    (ô này nhập tay); bấm "Cộng vào Phạt" → cộng phần chưa tính + đánh dấu đã tính để không cộng 2 lần.
+let PHAT_SP={};
+async function loadPhatSp(mo){
+  PHAT_SP={};
+  try{
+    const j=await (await fetch('/api/giao-viec/phat?thang='+mo)).json();
+    if(!j.ok||mo!==SHOWN_MONTH) return;
+    Object.entries(j.byNv||{}).forEach(([nv,o])=>{PHAT_SP[normKey(nv)]={nv,...o};});
+  }catch(e){return;}
+  LIST.forEach((_,i)=>renderGvp(i));
+}
+function renderGvp(i){
+  const el=$('gvp-'+i); if(!el) return;
+  const o=PHAT_SP[LIST[i].key]; if(!o||!o.tong){el.innerHTML='';return;}
+  const tip=o.items.map(x=>x.tenSp+' (hạn '+x.han.slice(8,10)+'/'+x.han.slice(5,7)+'): '+vnd(x.tien)+(x.daTinh?' — đã cộng':'')).join('\n');
+  el.innerHTML=o.chuaTinh
+    ?'<a href="#" style="font-size:11px;color:#ff9b8a;white-space:nowrap" title="'+esc(tip)+'" onclick="congPhatSp('+i+');return false">+'+vnd(o.chuaTinh)+' chậm chạy SP mới → cộng vào</a>'
+    :'<a href="/giao-viec.html" style="font-size:11px;color:#80999B;white-space:nowrap;text-decoration:none" title="'+esc(tip)+'">gồm '+vnd(o.tong)+' phạt SP mới</a>';
+}
+async function congPhatSp(i){
+  const emp=LIST[i], o=PHAT_SP[emp.key]; if(!o||!o.chuaTinh) return;
+  if(!confirm('Cộng '+vnd(o.chuaTinh)+' đ phạt chậm chạy SP mới ('+o.items.filter(x=>!x.daTinh).map(x=>x.tenSp).join(', ')+') vào ô Phạt của '+emp.name+'?')) return;
+  const m=manOf(emp.key); m.phat=(+m.phat||0)+o.chuaTinh;
+  const inp=document.querySelector('input[data-i="'+i+'"][data-f="phat"]'); if(inp) inp.value=vnd(m.phat);
+  recomputeAll();
+  if(!(await save(emp))){alert('Lưu ô Phạt lỗi — chưa đánh dấu đã cộng. Tải lại trang rồi thử lại.');return;}
+  await fetch('/api/giao-viec/phat/da-tinh',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({thang:SHOWN_MONTH,nv:o.nv,ids:o.items.filter(x=>!x.daTinh).map(x=>x.id)})});
+  loadPhatSp(SHOWN_MONTH);
+}
+
 let saveTimer=null;
 async function onEdit(e){
   const el=e.target, i=+el.getAttribute('data-i'), emp=LIST[i], m=manOf(emp.key), v=num(el.value);
@@ -385,7 +418,8 @@ async function save(emp){
     const r=await fetch('/api/salary/manual',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({month:SHOWN_MONTH,name:emp.name,values:manOf(emp.key)})});
     flash(r.ok?'Đã lưu ✓':'Lưu lỗi',!r.ok);
-  }catch(err){flash('Lưu lỗi, thử lại',true);}
+    return r.ok;
+  }catch(err){flash('Lưu lỗi, thử lại',true);return false;}
 }
 // ── Doanh thu TikTok + Shopee: ghi nhận cho Admin hay 1 nhân viên ──
 const TT_MET=[{id:'dt',label:'DT'},{id:'gv',label:'Giá vốn'},{id:'ship',label:'Ship'},{id:'qc',label:'QC'}];

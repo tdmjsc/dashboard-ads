@@ -378,6 +378,22 @@ export function mountAdsAlert(app, {
     return out;
   }
 
+  // Cho giao-viec.js (giao SP mới PTSP → marketing): nhắn NV (+ lead của team) đã kết nối Telegram; admin khi opts.admin.
+  // Mỗi chat 1 tin. Trả số tin đã gửi.
+  global.__adsAlertNotifyNV = async (nvs, text, opts = {}) => {
+    if (!token) return 0;
+    reload();   // kết nối Telegram mới nhất (tiến trình khác có thể vừa ghi)
+    const chats = new Set();
+    for (const [login, l] of Object.entries(STORE.links || {})) {
+      const who = employeesOfLogin(login);
+      if (!who || !l.chatId || who.khongBoGhim) continue;
+      if (who.role === 'admin' ? opts.admin : (who.employees || []).some(n => nvs.includes(n))) chats.add(l.chatId);
+    }
+    let n = 0;
+    for (const c of chats) { const r = await say(c, text); if (r && r.ok) n++; }
+    return n;
+  };
+
   /* ---------- Kiểm tra ---------- */
   const tiersOf = cfg => (Array.isArray(cfg.tiers) && cfg.tiers.length ? cfg.tiers : CFG_DEFAULT.tiers).slice().sort((a, b) => a.from - b.from);
   // Số phút giữa 2 lần kiểm tra 1 camp / nhóm theo ngân sách/ngày của nó

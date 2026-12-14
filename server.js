@@ -1129,7 +1129,8 @@ app.use((req, res, next) => {
   const me = req.session.user;
   if (me && me.role === 'product') {
     const p = req.path;
-    const allowed = p.startsWith('/vendor/') || p.startsWith('/oms/lib/') || ['/products.html', '/my-salary.html', '/logout', '/api/products/report', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico';
+    const allowed = p.startsWith('/vendor/') || p.startsWith('/oms/lib/') || ['/products.html', '/my-salary.html', '/giao-viec.html', '/logout', '/api/products/report', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico'
+      || p === '/api/giao-viec' || p === '/api/giao-viec/task';   // Giao SP mới cho marketing (giao-viec.js)
     if (!allowed) {
       if (p.startsWith('/api/')) return res.status(403).json({ error: 'Không có quyền truy cập mục này.' });
       return res.redirect('/products.html');
@@ -5356,6 +5357,16 @@ app.post('/api/cash-flow/note', express.json(), (req, res) => {
     mountThuChi(app, { express, DATA_DIR });
   } catch (e) {
     console.error('[THUCHI] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);
+  }
+  // GIAO SẢN PHẨM MỚI PTSP → MARKETING, phạt khi quá hạn chưa chạy quảng cáo (xem giao-viec.js)
+  try {
+    const { mountGiaoViec } = await import('./giao-viec.js');
+    mountGiaoViec(app, { express, DATA_DIR, nt: _nt, linkNorm: _linkNorm, pathOf: _pathOf, callG: _callG,
+      // Dữ liệu Ads 1 ngày; complete = đã nạp đủ mọi tài khoản (có trong cache) → mới được dùng để phạt
+      getCampaignsDay: async d => { const camps = await getCampaigns(d, d); return { camps: camps || [], complete: !!cachedCampaigns(d, d) }; },
+      listMkt: () => { refreshEmployees(); return EMPLOYEES.filter(e => e.active !== false).map(e => e.full); } });
+  } catch (e) {
+    console.error('[GIAOVIEC] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);
   }
   // BOT TELEGRAM NHÓM KHO — gửi thông báo vào nhóm nhân viên kho (xem telegram-kho.js)
   try {
