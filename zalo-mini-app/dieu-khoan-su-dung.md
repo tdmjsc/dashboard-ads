@@ -15,7 +15,7 @@ Mini App không truy cập vị trí, danh bạ, camera, ảnh hay tệp trên t
 - Kích hoạt và tra cứu bảo hành sản phẩm, ghép với đơn hàng bạn đã mua.
 - Tiếp nhận, xác nhận và giao đơn hàng bạn đặt.
 - Gửi tin nhắn xác nhận bảo hành, đơn hàng và chăm sóc khách hàng qua Zalo OA "Cửa hàng TD".
-- Gửi thông tin khuyến mại qua Zalo OA khi bạn đã quan tâm OA. Bạn có thể nhắn cho OA để ngừng nhận khuyến mại bất cứ lúc nào.
+- Gửi thông tin khuyến mại qua Zalo OA khi bạn đã quan tâm OA. Bạn có thể bỏ quan tâm OA hoặc nhắn cho OA để ngừng nhận khuyến mại bất cứ lúc nào.
 
 ## 3. Chia sẻ dữ liệu
 
@@ -35,6 +35,6 @@ Giá và khuyến mại hiển thị trong Mini App có thể thay đổi. Cửa
 
 ## 7. Liên hệ
 
-HỘ KINH DOANH TD. Nhắn tin tới Zalo OA "Cửa hàng TD" ngay trong Mini App để được hỗ trợ.
+HỘ KINH DOANH TD. Nhắn tin tới Zalo OA "Cửa hàng TD" ngay trong Mini App hoặc gọi hotline ở trang Chính sách để được hỗ trợ. Chính sách bảo hành, đổi trả và bảo mật chi tiết xem tại mục Chính sách trong Mini App.
 
 Điều khoản có thể được cập nhật. Phiên bản mới sẽ hiện trong Mini App và có hiệu lực từ khi đăng.
