@@ -49,12 +49,14 @@
   details.cfg summary{cursor:pointer;font-weight:600;font-size:13.5px;}
   .cfgrow{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0;font-size:13px;color:#D0E3E1;}
   .cfgrow input[type=number],.cfgrow input[type=date],.bang input{font-family:inherit;font-size:13px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:4px 7px;color-scheme:dark;}
-  .bangs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:8px;}
-  .bang{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 10px;}
+  .bangs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:8px;}
+  .bang{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 10px;min-width:0;overflow:hidden;}
   .bang b{font-size:12.5px;display:block;margin-bottom:6px;}
   .bang .r{display:flex;gap:6px;align-items:center;margin:4px 0;font-size:12px;color:#A3BFC0;white-space:nowrap;}
-  .bang input{width:118px;text-align:right;}
-  .x{cursor:pointer;color:#ff9b8a;background:none;border:none;font-size:14px;}
+  .bang .r > *{flex:none;}
+  .bang .r input{flex:1 1 0;min-width:0;width:auto!important;text-align:right;}
+  .bang .r input.ten{flex:1.6 1 0;text-align:left;}
+  .x{cursor:pointer;color:#ff9b8a;background:none;border:none;font-size:14px;padding:0 2px;}
   .add{font-size:12px;color:#7BE3B5;background:none;border:none;cursor:pointer;padding:2px 0;}
   .empty{padding:20px;text-align:center;color:#6F8B8D;}
   @media(max-width:680px){ th,td{padding:7px 8px;font-size:12px;} }
@@ -236,9 +238,9 @@ function renderCfg(){
 }
 function rowB(B,x){
   const va=x?(x[B.a]?vnd(x[B.a]):''):'', vb=x?vnd(x[B.b]):'';
-  return '<div class="r">'+B.la+' <input data-a value="'+va+'" inputmode="numeric"> '+B.lb+' <input data-b value="'+vb+'" inputmode="numeric" style="width:90px"><button class="x" onclick="this.parentNode.remove()">✕</button></div>';
+  return '<div class="r"><span>'+B.la+'</span><input data-a value="'+va+'" inputmode="numeric"><span>'+B.lb+'</span><input data-b value="'+vb+'" inputmode="numeric"><button class="x" title="Xoá dòng" onclick="this.parentNode.remove()">✕</button></div>';
 }
-function rowDn(k,v){ return '<div class="r">NV <input data-a value="'+esc(k)+'" style="width:130px;text-align:left"> mốc <input data-b value="'+(v?vnd(v):'')+'" inputmode="numeric" style="width:70px"> đơn<button class="x" onclick="this.parentNode.remove()">✕</button></div>'; }
+function rowDn(k,v){ return '<div class="r"><span>NV</span><input data-a class="ten" value="'+esc(k)+'"><span>mốc</span><input data-b value="'+(v?vnd(v):'')+'" inputmode="numeric"><span>đơn</span><button class="x" title="Xoá dòng" onclick="this.parentNode.remove()">✕</button></div>'; }
 function themDong(k){ const B=BANG.find(b=>b.k===k), el=document.querySelector('.bang[data-k="'+k+'"] .add'); el.insertAdjacentHTML('beforebegin',rowB(B,null)); }
 const so=v=>Number(String(v||'').replace(/\D/g,''))||0;
 async function luuCfg(macDinh){
