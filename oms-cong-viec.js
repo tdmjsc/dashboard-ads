@@ -286,6 +286,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
       username VARCHAR(60) PRIMARY KEY, chat_id VARCHAR(30) NOT NULL, tg_id VARCHAR(30) NOT NULL, tg_ten VARCHAR(120) NOT NULL DEFAULT '',
       at VARCHAR(19) NOT NULL, KEY k_tg (tg_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // bot = 'cv' (bot Công Việc riêng, TELEGRAM_CV_BOT_TOKEN) | 'ads' (dùng chung bot cảnh báo Ads)
+    await db("ALTER TABLE oms_cv_tg ADD COLUMN bot VARCHAR(10) NOT NULL DEFAULT 'ads'").catch(() => {});
     await db(`CREATE TABLE IF NOT EXISTS oms_cv_tg_ma (
       ma VARCHAR(40) PRIMARY KEY, username VARCHAR(60) NOT NULL, het VARCHAR(19) NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
@@ -389,11 +391,33 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     .catch(e => console.error('[CV] ghi lịch sử lỗi:', e.message));
 
   // ---- Thông báo: OMS (đẩy) + Telegram ----
-  const tgApi = () => global.__tgAds || null;
+  // Bot riêng cho Công Việc (người dùng yêu cầu 15/12/2026: tin công việc lẫn với cảnh báo Ads). Có TELEGRAM_CV_BOT_TOKEN
+  // → mọi tin Công Việc đi qua bot này, tới chat riêng của từng người đã kết nối với nó; chưa có token → dùng chung bot cảnh báo Ads.
+  const CV_TOKEN = String(process.env.TELEGRAM_CV_BOT_TOKEN || '').trim();
+  const BOT = CV_TOKEN ? 'cv' : 'ads';
+  const cvBot = (() => {
+    if (!CV_TOKEN) return null;
+    let ten = '';
+    const tg = async (method, body) => {
+      try {
+        const r = await fetch(`https://api.telegram.org/bot${CV_TOKEN}/${method}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(15e3),
+        });
+        return await r.json().catch(() => ({ ok: false, description: 'Telegram trả về dữ liệu lạ (HTTP ' + r.status + ')' }));
+      } catch (e) { return { ok: false, description: 'Không kết nối được tới Telegram.' }; }
+    };
+    const say = (chatId, text, extra = {}) => tg('sendMessage', {
+      chat_id: chatId, text: text.length > 4000 ? text.slice(0, 3999) + '…' : text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra,
+    });
+    const secret = crypto.createHash('sha256').update('tg-cv:' + CV_TOKEN).digest('hex').slice(0, 48);
+    return { tg, say, secret, botName: () => ten, setTen: v => { ten = v; } };
+  })();
+  const tgApi = () => cvBot || global.__tgAds || null;
   async function chatOf(username) {
-    const [r] = await db('SELECT chat_id FROM oms_cv_tg WHERE username=?', [username]);
+    const [r] = await db('SELECT chat_id FROM oms_cv_tg WHERE username=? AND bot=?', [username, BOT]);
     if (r) return r.chat_id;
-    const t = tgApi();
+    if (BOT !== 'ads') return null; // bot riêng: người chưa bấm Start với bot này thì bot không nhắn được
+    const t = global.__tgAds;
     return t && t.chatOfLogin ? t.chatOfLogin(username) : null;
   }
   // to: username hoặc '@admin'; tg: { text (HTML), buttons } ; bo = username không gửi (người vừa thao tác)
@@ -409,7 +433,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
       try {
         const chat = await chatOf(u);
         if (!chat) continue;
-        const text = tg?.text || `<b>${esc(title)}</b>\n${esc(body)}`;
+        // Dùng chung bot cảnh báo Ads thì ghi rõ đây là tin Công Việc
+        const text = (BOT === 'ads' ? '📋 <b>CÔNG VIỆC</b>\n' : '') + (tg?.text || `<b>${esc(title)}</b>\n${esc(body)}`);
         const extra = tg?.buttons ? { reply_markup: { inline_keyboard: tg.buttons } } : {};
         await t.say(chat, text, extra);
       } catch (e) { console.error('[CV] Telegram lỗi:', e.message); }
@@ -707,9 +732,9 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
   // ===================== API =====================
   app.get('/oms/api/cv/me', auth, wrap(async (req, res) => {
     const me = req.cvMe, ctx = await ctxOf(me), c = await cfg();
-    const [tgr] = await db('SELECT tg_ten FROM oms_cv_tg WHERE username=?', [me.username]);
+    const [tgr] = await db('SELECT tg_ten FROM oms_cv_tg WHERE username=? AND bot=?', [me.username, BOT]);
     const t = tgApi();
-    const tgAds = !tgr && t?.chatOfLogin ? !!(await t.chatOfLogin(me.username)) : false;
+    const tgAds = !tgr && BOT === 'ads' && t?.chatOfLogin ? !!(await t.chatOfLogin(me.username)) : false;
     const nguoiDuyet = [{ username: ADMIN, ten: 'Admin (giám đốc)' }, ...ctx.leads.map(l => ({ username: l, ten: (ctx.nguoi.find(p => p.username === l) || {}).ten || l }))];
     res.json({
       me: { username: me.username, ten: me.ho_ten || me.username, role: me.role },
@@ -720,7 +745,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
       cay: Object.fromEntries(Object.entries(ctx.teams).filter(([l, m]) => m.size && (me.role === 'admin' || l === me.username)).map(([l, m]) => [l, [...m]])),
       nguoi: ctx.nguoi.map(p => ({ username: p.username, ten: p.ten, role: p.role, ...(p.keToan ? { keToan: true } : {}) })),
       ai: c.ai_bat === '1' && !!c.ai_key,
-      tg: { bat: !!t?.botName?.(), daKetNoi: !!tgr || tgAds, ten: tgr?.tg_ten || (tgAds ? '(qua bot cảnh báo Ads)' : '') },
+      tg: { bat: !!t?.botName?.(), rieng: BOT === 'cv', bot: t?.botName?.() || '', daKetNoi: !!tgr || tgAds, ten: tgr?.tg_ten || (tgAds ? '(qua bot cảnh báo Ads)' : '') },
     });
   }));
 
@@ -1081,7 +1106,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
   // ---- Telegram ----
   app.post('/oms/api/cv/tg/link', auth, wrap(async (req, res) => {
     const t = tgApi(), bot = t?.botName?.();
-    if (!bot) return res.json({ ok: false, error: 'Bot Telegram chưa bật trên máy chủ (TELEGRAM_ADS_ALERT_BOT_TOKEN).' });
+    if (!bot) return res.json({ ok: false, error: 'Bot Telegram chưa bật trên máy chủ (TELEGRAM_CV_BOT_TOKEN hoặc TELEGRAM_ADS_ALERT_BOT_TOKEN).' });
     const ma = 'cv' + crypto.randomBytes(12).toString('hex');
     await db('INSERT INTO oms_cv_tg_ma (ma, username, het) VALUES (?,?,?)', [ma, req.cvMe.username, utcStr(Date.now() + 15 * 60e3)]);
     res.json({ ok: true, url: `https://t.me/${bot}?start=${ma}` });
@@ -1110,16 +1135,16 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     return t?.loginOfTg ? t.loginOfTg(tgId) : null;
   }
   // /start cv… (ads-alert.js chuyển sang). Trả câu trả lời.
-  global.__cvTgStart = async (ma, msg) => {
+  global.__cvTgStart = async (ma, msg, bot = 'ads') => {
     await ensure();
     const [r] = await db('SELECT username, het FROM oms_cv_tg_ma WHERE ma=?', [ma]);
     if (!r || r.het < utcStr()) return 'Mã kết nối sai hoặc đã hết hạn. Mở trang Công Việc → Cài đặt → Kết nối Telegram lần nữa.';
     await db('DELETE FROM oms_cv_tg_ma WHERE ma=?', [ma]);
     const tgTen = [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || msg.from.username || '';
     await db('DELETE FROM oms_cv_tg WHERE tg_id=?', [String(msg.from.id)]);
-    await db(`INSERT INTO oms_cv_tg (username, chat_id, tg_id, tg_ten, at) VALUES (?,?,?,?,?)
-      ON DUPLICATE KEY UPDATE chat_id=VALUES(chat_id), tg_id=VALUES(tg_id), tg_ten=VALUES(tg_ten), at=VALUES(at)`,
-      [r.username, String(msg.chat.id), String(msg.from.id), tgTen.slice(0, 120), utcStr()]);
+    await db(`INSERT INTO oms_cv_tg (username, chat_id, tg_id, tg_ten, at, bot) VALUES (?,?,?,?,?,?)
+      ON DUPLICATE KEY UPDATE chat_id=VALUES(chat_id), tg_id=VALUES(tg_id), tg_ten=VALUES(tg_ten), at=VALUES(at), bot=VALUES(bot)`,
+      [r.username, String(msg.chat.id), String(msg.from.id), tgTen.slice(0, 120), utcStr(), bot]);
     return `✅ Đã kết nối Công Việc với tài khoản <b>${esc(r.username)}</b>. Bot sẽ báo việc mới, việc chờ duyệt, nhắc hạn ở đây.`;
   };
   // Nút cv|… (ads-alert.js chuyển sang)
@@ -1176,5 +1201,37 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
   };
 
   console.log('[CV] Module Công Việc đã gắn: /oms/api/cv/*');
+  // ---- Bot Telegram riêng của Công Việc (TELEGRAM_CV_BOT_TOKEN): webhook /oms/cv/tg/webhook (dưới /oms nên không qua
+  // middleware đăng nhập dashboard; tự kiểm tra secret_token). Chỉ nhận chat riêng với bot, không nhận tin trong nhóm.
+  if (cvBot) {
+    app.post('/oms/cv/tg/webhook', jsonParser, (req, res) => {
+      if (req.get('x-telegram-bot-api-secret-token') !== cvBot.secret) return res.sendStatus(403);
+      res.sendStatus(200);
+      const u = req.body || {};
+      (async () => {
+        const cq = u.callback_query;
+        if (cq) {
+          if (String(cq.data || '').startsWith('cv|')) return global.__cvTgCallback(cq, cvBot);
+          return cvBot.tg('answerCallbackQuery', { callback_query_id: cq.id });
+        }
+        const msg = u.message;
+        if (!msg || !msg.chat || msg.chat.type !== 'private') return;
+        const text = String(msg.text || '').trim();
+        const st = text.match(/^\/start(?:\s+([A-Za-z0-9_-]{8,64}))?$/);
+        if (st && st[1] && st[1].startsWith('cv')) return cvBot.say(msg.chat.id, await global.__cvTgStart(st[1], msg, 'cv'));
+        if (msg.reply_to_message && await global.__cvTgMessage(msg, cvBot)) return;
+        return cvBot.say(msg.chat.id, '📋 Đây là bot <b>Công Việc</b> (giao việc, duyệt, nhắc hạn). Để nhận thông báo: mở trang Công Việc → ⚙️ Cài đặt → <b>Kết nối Telegram</b>.\nMuốn bình luận vào một việc: trả lời (reply) tin báo của việc đó.');
+      })().catch(e => console.error('[CV] bot Telegram lỗi:', e.message));
+    });
+    setTimeout(async () => {
+      try {
+        const g = await cvBot.tg('getMe', {});
+        if (g.ok) cvBot.setTen(g.result.username);
+        const w = await cvBot.tg('setWebhook', { url: PUBLIC_URL + '/oms/cv/tg/webhook', secret_token: cvBot.secret, allowed_updates: ['message', 'callback_query'] });
+        console.log('[CV] bot Công Việc', g.ok ? '@' + g.result.username : '?', '— webhook', w.ok ? 'OK' : 'lỗi: ' + w.description);
+      } catch (e) { console.error('[CV] bot Công Việc khởi động lỗi:', e.message); }
+    }, 5e3);
+  }
+
   return { tick, baoCaoSang };
 }

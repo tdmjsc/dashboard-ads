@@ -1458,6 +1458,9 @@ async function taiCd() {
   $('tgBody').innerHTML = !tg.bat ? '<div class="empty">Bot Telegram chưa bật trên máy chủ.</div>'
     : tg.daKetNoi ? `<div class="row">✅ Đã kết nối ${esc(tg.ten)}<button class="btn sm" onclick="thuTg()">Gửi thử</button>${tg.ten.startsWith('(') ? '' : '<button class="btn sm bad" onclick="huyTg()">Huỷ kết nối</button>'}<button class="btn sm" onclick="ketNoiTg()">Kết nối lại</button></div>`
     : `<div class="row"><button class="btn pri" onclick="ketNoiTg()">📲 Kết nối Telegram</button><span class="empty">Mở link → bấm Start trong Telegram.</span></div>`;
+  $('tgBody').insertAdjacentHTML('beforeend', !tg.bat ? '' : tg.rieng
+    ? `<div class="empty">Tin Công Việc gửi riêng vào Telegram của bạn qua bot <b>@${esc(tg.bot)}</b> (khác bot cảnh báo Ads).</div>`
+    : '<div class="empty">Đang dùng chung bot cảnh báo Ads; tin Công Việc có dòng đầu "📋 CÔNG VIỆC".</div>');
   if (!ME.admin) return;
   $('cdAdmin').classList.remove('hidden');
   const c = await api('/oms/api/cv/cau-hinh');
