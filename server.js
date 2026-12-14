@@ -286,9 +286,26 @@ function isRateLimitError(e) {
   return !!(e && (e.isRateLimit || RATE_LIMIT_CODES.has(Number(e.code)) || Number(e.subcode) === 2446079));
 }
 // Hạ nhiệt theo từng tài khoản quảng cáo: acc -> { until: timestamp, reason, at }
+// Dùng chung giữa các tiến trình Node qua DATA_DIR/meta-cooldown.json (trước đây mỗi tiến trình một Map
+// → tiến trình khác vẫn gọi tiếp TK đang bị Meta chặn, khiến bị chặn mãi; người dùng báo 14/12/2026).
 const ACCT_COOLDOWN = new Map();
+const COOLDOWN_STORE = jsonStore(path.join(DATA_DIR, 'meta-cooldown.json'), () => ({ c: {} }), { space: 0, tag: 'META-CD' });
+let cdFileSeen = { mtime: -1 };
+function syncCooldownFile() {
+  let mtime = 0;
+  try { mtime = fs.statSync(path.join(DATA_DIR, 'meta-cooldown.json')).mtimeMs; } catch { return; }
+  if (mtime === cdFileSeen.mtime) return;
+  cdFileSeen.mtime = mtime;
+  const now = Date.now();
+  for (const [acc, c] of Object.entries(COOLDOWN_STORE.read().c || {})) {
+    if (!c || !(c.until > now)) continue;
+    const cur = ACCT_COOLDOWN.get(acc);
+    if (!cur || cur.until < c.until) ACCT_COOLDOWN.set(acc, c);
+  }
+}
 const COOLDOWN_MS = Number(process.env.RL_COOLDOWN_MS || 15 * 60 * 1000); // mặc định 15 phút
 function inCooldown(acc) {
+  syncCooldownFile();
   const c = ACCT_COOLDOWN.get(acc);
   if (c && c.until > Date.now()) return c;
   if (c) ACCT_COOLDOWN.delete(acc);
@@ -299,9 +316,22 @@ function setCooldown(acc, reason, ms = COOLDOWN_MS) {
   const cur = ACCT_COOLDOWN.get(acc);
   const until = Date.now() + ms;
   if (cur && cur.until > until) return;
-  ACCT_COOLDOWN.set(acc, { until, reason: reason || 'giới hạn tần suất API', at: Date.now() });
+  const rec = { until, reason: reason || 'giới hạn tần suất API', at: Date.now() };
+  ACCT_COOLDOWN.set(acc, rec);
+  COOLDOWN_STORE.commit(s => {
+    const now = Date.now();
+    for (const k of Object.keys(s.c)) if (!(s.c[k] && s.c[k].until > now)) delete s.c[k];
+    if (s.c[acc] && s.c[acc].until >= until) return false;
+    s.c[acc] = rec;
+  });
   console.warn(`[rate-limit] act_${acc} hạ nhiệt ~${Math.ceil(ms / 60000)} phút — ${reason || ''}`);
 }
+function clearCooldown(acc) {
+  if (acc) ACCT_COOLDOWN.delete(acc); else ACCT_COOLDOWN.clear();
+  COOLDOWN_STORE.commit(s => { if (acc) delete s.c[acc]; else s.c = {}; });
+}
+// Lỗi tạm thời phía Meta (code 1/2, "Service temporarily unavailable"): sau khi thử lại vẫn lỗi thì nghỉ ngắn TK đó
+const isMetaTransient = e => !!e && ([1, 2].includes(Number(e.code)) || /temporarily unavailable|unknown error/i.test(e.message || ''));
 // Đọc header usage của Meta (x-business-use-case-usage / x-ad-account-usage)
 function readUsage(res, acc) {
   try {
@@ -928,7 +958,7 @@ async function fbAdRef(id) {
 }
 global.__fbAdRef = fbAdRef;
 // Chiến dịch trang Ads của 1 ngày (dự phòng ghép đơn theo trang đích, oms.js __omsLandingGuess)
-global.__getCampaignsDay = d => getCampaigns(d, d);
+global.__getCampaignsDay = d => getCampaigns(d, d, { bg: true });
 // Giá trị cột NV marketing của OMS → tên NV: ID Meta thì tra tên chiến dịch, chữ (vd tên
 // chiến dịch "TD4 - My - Túi giữ lạnh…" do utm_content={{campaign.name}}) thì nhận diện trực tiếp.
 // Đã đúng tên đầy đủ thì trả lại chính nó; không nhận ra được thì trả ''.
@@ -1259,12 +1289,17 @@ async function fetchAccountRetry(acc, token, days, since, until, tries = 3) {
       if (i < tries - 1) await sleep(Math.min(8000, 2000 * 2 ** i) + Math.floor(Math.random() * 500));
     }
   }
+  if (isMetaTransient(lastErr)) setCooldown(acc, lastErr.message, 3 * 60 * 1000);
   throw lastErr;
 }
 // ── Chống gọi trùng: nếu 1 khoảng ĐANG được nạp, mọi yêu cầu khác dùng chung
 //    cùng một promise thay vì gọi Facebook lần nữa (tránh "bão gọi" khi bấm lại
 //    nhiều lần — chính là thứ dễ làm dính rate limit và nghẽn khi kéo cả tháng). ──
 const INFLIGHT = new Map();
+// Kết quả nạp THIẾU (có TK lỗi) gần nhất theo khoảng ngày — chỉ cho việc chạy nền dùng tạm (getCampaigns opts.bg)
+const PARTIAL = new Map();
+const BG_GAP_PAST = 60 * 60e3, BG_GAP_TODAY = 10 * 60e3;
+const BG_TRY = jsonStore(path.join(DATA_DIR, 'meta-bg-try.json'), () => ({ t: {} }), { space: 0, tag: 'META-BG' });
 const WARMING = Symbol('warming'); // tín hiệu "đang nạp ngầm" cho các endpoint
 
 // Bot cảnh báo (ads-alert.js) vừa tắt/bật/đổi ngân sách trên Meta → bỏ cache RAM nạp trước lúc đó, ở MỌI tiến trình
@@ -1355,7 +1390,8 @@ async function fetchAllAccounts(since, until, days, key, past) {
 
   if (complete) {
     DATA_CACHE.set(key, { at: startedAt, campaigns, complete: true });
-  }
+    PARTIAL.delete(key);
+  } else PARTIAL.set(key, { at: Date.now(), campaigns });
   // Khoảng đã qua + lấy đủ → LƯU VĨNH VIỄN (không đụng vào bản đã ghim)
   if (past && fullData && !(META_CACHE[key] && META_CACHE[key].pinned)) {
     META_CACHE[key] = { at: new Date().toISOString(), campaigns };
@@ -1385,6 +1421,26 @@ async function getCampaigns(since, until, opts = {}) {
     if (ramFresh(cached)) return cached.campaigns;
   }
 
+  // (2b) Việc chạy nền (ghép đơn theo trang đích OMS / Thái, giao việc PTSP): KHÔNG nạp lại Meta liên tục.
+  //      Trước đây mỗi đơn chưa ghép gọi getCampaigns(ngày) → ngày thiếu dữ liệu (1 TK lỗi) không có cache
+  //      nên MỖI ĐƠN nạp lại mọi TK, mỗi 30 phút, ở mọi tiến trình → Meta chặn mãi (người dùng báo 14/12/2026).
+  //      Nay: có kết quả thiếu gần đây thì dùng tạm; mỗi khoảng ngày chỉ 1 lần nạp nền / BG_GAP (mọi tiến trình).
+  if (opts.bg && !force) {
+    const ram = DATA_CACHE.get(key);
+    const pt = [ram && ram.complete && ram.at > adsChangedAt() ? ram : null, PARTIAL.get(key)].filter(Boolean).sort((x, y) => y.at - x.at)[0];
+    const gap = past ? BG_GAP_PAST : BG_GAP_TODAY;
+    if (pt && Date.now() - pt.at < gap) return pt.campaigns;
+    if (!INFLIGHT.has(key)) {
+      const now = Date.now();
+      const { out } = BG_TRY.commit(s => {
+        for (const k of Object.keys(s.t)) if (now - s.t[k] > 6 * 3600e3) delete s.t[k];
+        if (s.t[key] && now - s.t[key] < gap) return false;
+        s.t[key] = now;
+      });
+      if (out === false) return pt ? pt.campaigns : [];
+    }
+  }
+
   // (3) Chống gọi trùng: nếu đang nạp key này thì dùng chung, không gọi Facebook lần nữa.
   //     Job vẫn chạy tới khi xong (kể cả client đã rời đi) nên cache vẫn được lưu.
   if (INFLIGHT.has(key)) return INFLIGHT.get(key);
@@ -1408,6 +1464,7 @@ app.get('/api/admin/account-health', (req, res) => {
   if (!me || me.role !== 'admin') return res.status(403).json({ ok: false, message: 'Chỉ admin' });
   const now = Date.now();
   const cooldowns = [];
+  syncCooldownFile();
   for (const [acc, c] of ACCT_COOLDOWN.entries()) {
     if (c.until <= now) continue;
     cooldowns.push({
@@ -1426,8 +1483,7 @@ app.get('/api/admin/account-health', (req, res) => {
 app.get('/api/admin/reset-cooldown', (req, res) => {
   const me = req.session && req.session.user;
   if (!me || me.role !== 'admin') return res.status(403).json({ ok: false, message: 'Chỉ admin' });
-  if (req.query.acc) ACCT_COOLDOWN.delete(String(req.query.acc));
-  else ACCT_COOLDOWN.clear();
+  clearCooldown(req.query.acc ? String(req.query.acc) : null);
   res.json({ ok: true, cleared: req.query.acc || 'all' });
 });
 
@@ -5363,7 +5419,7 @@ app.post('/api/cash-flow/note', express.json(), (req, res) => {
     const { mountGiaoViec } = await import('./giao-viec.js');
     mountGiaoViec(app, { express, DATA_DIR, nt: _nt, linkNorm: _linkNorm, pathOf: _pathOf, callG: _callG,
       // Dữ liệu Ads 1 ngày; complete = đã nạp đủ mọi tài khoản (có trong cache) → mới được dùng để phạt
-      getCampaignsDay: async d => { const camps = await getCampaigns(d, d); return { camps: camps || [], complete: !!cachedCampaigns(d, d) }; },
+      getCampaignsDay: async d => { const camps = await getCampaigns(d, d, { bg: true }); return { camps: camps || [], complete: !!cachedCampaigns(d, d) }; },
       listMkt: () => { refreshEmployees(); return EMPLOYEES.filter(e => e.active !== false).map(e => e.full); } });
   } catch (e) {
     console.error('[GIAOVIEC] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);
