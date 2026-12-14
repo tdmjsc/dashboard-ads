@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const CFG_MAC_DINH = () => ({
-  batDau: '2026-12-14',
+  batDau: '2026-11-01',   // người dùng 14/12/2026: chỉ tính thưởng từ tháng 11/2026
   // Mốc đơn chốt đã thưởng trước 14/12/2026 (người dùng gửi): mốc cao nhất mỗi người đã nhận
   mocDonDaNhan: { 'Đức Phương': 300, 'Trường': 200, 'My': 100, 'Ánh': 100, 'Giang': 50, 'Hiếu': 50, 'Tùng': 20, 'Phong': 20 },
   dk40: true, tyLeQc: 40,
@@ -237,6 +237,8 @@ export function mountThuongMkt(app, { express, DATA_DIR, layNgay, laySpNgay, lay
     }
   }
   const cfgOf = s => chuanCfg(s.cfg || {});
+  // Cài đặt đã lưu với ngày áp dụng mặc định cũ (14/12/2026) → 1/11/2026 (người dùng 14/12/2026)
+  try { commit(s => { if (!s.cfg || s.cfg.batDau !== '2026-12-14') return false; s.cfg.batDau = '2026-11-01'; }); } catch (e) { console.error('[THUONG-MKT]', e.message); }
   const homNayVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 
   // Số ngày còn dùng được: hôm nay 10 phút, 3 ngày gần 1 giờ, 14 ngày gần 12 giờ, cũ hơn giữ luôn (thiếu Meta: 1 giờ)
