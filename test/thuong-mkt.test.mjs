@@ -76,6 +76,9 @@ test('DTT = DT − tiền nhập; CPQC < 40% DTT', () => {
   let kq = tinhThuong({ thang: '2026-12', homNay: '2026-12-20', ngay, spMoi: [], cfg: cfg() });
   assert.deepEqual(kq.ngay[0].chon.map(x => x.loai + x.tien), ['deal200000']);
   assert.equal(kq.ngay[0].dtt, 40e6);
+  // CPQC sau thuế 16,65tr ≥ 16tr → không đạt
+  kq = tinhThuong({ thang: '2026-12', homNay: '2026-12-20', ngay, spMoi: [], cfg: chuanCfg({ ...cfg(), cpqcThue: 'sau' }) });
+  assert.equal(kq.ngay.length, 0);
   ngay['2026-12-08'].rows[0].chiTieuGoc = 17e6;   // 17tr ≥ 16tr → không đạt
   kq = tinhThuong({ thang: '2026-12', homNay: '2026-12-20', ngay, spMoi: [], cfg: cfg() });
   assert.equal(kq.ngay.length, 0);

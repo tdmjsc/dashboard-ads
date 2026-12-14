@@ -3,8 +3,9 @@
 // Người dùng yêu cầu 14/12/2026. Số liệu = số trang Marketing theo TỪNG NGÀY (marketingRowsRaw trong server.js:
 // contact về trong ngày, đơn chốt + doanh số của các contact đó, chi tiêu Meta sau thuế, đơn Thái, đơn OMS chi
 // nhánh được tick). Thuật ngữ (người dùng quy định 14/12/2026): DT = tiền bán hàng (doanh số trang Marketing),
-// DTT = DT − tiền nhập hàng (số lượng SP × giá nhập danh sách SP), CPQC = chi tiêu quảng cáo (Meta, TRƯỚC thuế,
-// `chiTieuGoc`). "Đơn chốt thành công" = số chốt trang Marketing.
+// DTT = DT − tiền nhập hàng (số lượng SP × giá nhập danh sách SP), CPQC = chi tiêu quảng cáo Meta, mặc định TRƯỚC thuế
+// (`chiTieuGoc`); `cpqcThue` = 'sau' thì dùng số sau thuế (`chiTieu`, như trang Marketing) — người dùng yêu cầu
+// 14/12/2026, áp cho cả CPA tuần lẫn điều kiện CPQC < % DTT. "Đơn chốt thành công" = số chốt trang Marketing.
 //  1. Thưởng tuần (Thứ 2 → CN): CPA cả tuần = CPQC trước thuế / đơn phát sinh (tổng đơn) → điểm theo bảng `cpa`;
 //     điểm tổng = điểm × ĐƠN CHỐT trong tuần. Người cao nhất được thưởng theo số đơn chốt của chính họ (bảng `tuan`,
 //     vd 150 < đơn ≤ 200 → 200k). Bằng điểm → CPA thấp hơn thắng; vẫn bằng → không ai.
@@ -30,6 +31,7 @@ export const CFG_MAC_DINH = () => ({
   // Mốc đơn chốt đã thưởng trước 14/12/2026 (người dùng gửi): mốc cao nhất mỗi người đã nhận
   mocDonDaNhan: { 'Đức Phương': 300, 'Trường': 200, 'My': 100, 'Ánh': 100, 'Giang': 50, 'Hiếu': 50, 'Tùng': 20, 'Phong': 20 },
   dk40: true, tyLeQc: 40,
+  cpqcThue: 'truoc',   // 'truoc' | 'sau' thuế
   mocDonCongRieng: false,
   spMoiThang: 1,
   cpa: [{ max: 60000, diem: 5 }, { max: 90000, diem: 4 }, { max: 120000, diem: 3 }, { max: 150000, diem: 2 }, { max: 0, diem: 1 }],
@@ -67,6 +69,7 @@ export function chuanCfg(b) {
     batDau: laNgay(o.batDau) ? o.batDau : md.batDau,
     dk40: o.dk40 === undefined ? md.dk40 : !!o.dk40,
     tyLeQc: Math.min(100, Math.max(1, Number(o.tyLeQc) || md.tyLeQc)),
+    cpqcThue: o.cpqcThue === 'sau' ? 'sau' : 'truoc',
     mocDonCongRieng: !!o.mocDonCongRieng,
     mocDonDaNhan: o.mocDonDaNhan && typeof o.mocDonDaNhan === 'object'
       ? Object.fromEntries(Object.entries(o.mocDonDaNhan).map(([k, v]) => [String(k).trim().slice(0, 80), n0(v)]).filter(([k, v]) => k && v))
@@ -94,9 +97,9 @@ export function tienTuan(chot, bang) {
 export const mocDat = (v, bang) => bang.find(x => v >= x.moc) || null;
 
 const laAdminNv = (nv, nt) => nt(nv) === 'admin';
-// CPQC trước thuế (dữ liệu cũ không có chiTieuGoc thì dùng chiTieu)
-export const cpqc = r => (r.chiTieuGoc != null ? +r.chiTieuGoc : +r.chiTieu) || 0;
-export const dkQc = (r, dtt, cfg) => !cfg.dk40 || (dtt > 0 && cpqc(r) < dtt * cfg.tyLeQc / 100);
+// CPQC trước / sau thuế theo cfg.cpqcThue (dữ liệu không có chiTieuGoc thì dùng chiTieu)
+export const cpqc = (r, cfg) => ((cfg && cfg.cpqcThue === 'sau') || r.chiTieuGoc == null ? +r.chiTieu : +r.chiTieuGoc) || 0;
+export const dkQc = (r, dtt, cfg) => !cfg.dk40 || (dtt > 0 && cpqc(r, cfg) < dtt * cfg.tyLeQc / 100);
 // Tên ngắn trong mocDonDaNhan ('Đức Phương') khớp tên NV ('Trịnh Đức Phương')
 export const khopTen = (nv, k, nt = ntMacDinh) => { const a = nt(nv), b = nt(k); return !!b && (a === b || a.endsWith(' ' + b)); };
 // SP mới còn áp dụng ngày d
@@ -168,7 +171,7 @@ export function tinhThuong({ thang, homNay, ngay, spMoi, cfg, nt = ntMacDinh }) 
       const tamTinh = d >= homNay;
       for (const c of chon) cong(r.nv, 'ngay', c.tien, tamTinh);
       const bo = ({ key, ...c }) => c;
-      dsNgay.push({ ngay: d, nv: r.nv, tamTinh, cpqc: cpqc(r), doanhThu: r.doanhThu, dtt, chot: r.chot, okQc,
+      dsNgay.push({ ngay: d, nv: r.nv, tamTinh, cpqc: cpqc(r, cfg), doanhThu: r.doanhThu, dtt, chot: r.chot, okQc,
         chon: chon.map(bo), boQua: boQua.map(bo) });
     }
   }
@@ -186,7 +189,7 @@ export function tinhThuong({ thang, homNay, ngay, spMoi, cfg, nt = ntMacDinh }) 
       for (const r of N.rows || []) {
         if (laAdminNv(r.nv, nt)) continue;
         const o = by[r.nv] ||= { nv: r.nv, chiTieu: 0, tongDon: 0, chot: 0 };
-        o.chiTieu += cpqc(r); o.tongDon += r.tongDon; o.chot += r.chot;
+        o.chiTieu += cpqc(r, cfg); o.tongDon += r.tongDon; o.chot += r.chot;
       }
     }
     const nvs = Object.values(by).map(o => {

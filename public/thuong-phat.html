@@ -68,7 +68,7 @@
   <div class="top">
     <div style="flex:1;min-width:200px">
       <h1>Thưởng, Phạt</h1>
-      <p class="sub">Thưởng Marketing tự động theo số trang Marketing · DT = tiền bán hàng · DTT = DT − tiền nhập hàng · CPQC = chi tiêu quảng cáo (trước thuế)</p>
+      <p class="sub">Thưởng Marketing tự động theo số trang Marketing · DT = tiền bán hàng · DTT = DT − tiền nhập hàng · CPQC = chi tiêu quảng cáo (trước / sau thuế chọn ở Cài đặt)</p>
     </div>
     <div class="ctrl"><label>Tháng</label><input type="month" id="month"></div>
     <button class="btn" id="xemBtn">Xem</button>
@@ -95,7 +95,7 @@
       <div id="cfgForm"></div>
     </details>
     <p class="note" style="margin-top:14px">
-      <b>Thuật ngữ</b>: DT = tiền bán hàng (doanh số đơn chốt, như trang Marketing) · DTT = DT − tiền nhập hàng (số lượng × giá nhập ở danh sách SP; đơn Thái không trừ tiền nhập) · CPQC = chi tiêu quảng cáo Meta <b>trước thuế</b>.<br>
+      <b>Thuật ngữ</b>: DT = tiền bán hàng (doanh số đơn chốt, như trang Marketing) · DTT = DT − tiền nhập hàng (số lượng × giá nhập ở danh sách SP; đơn Thái không trừ tiền nhập) · CPQC = chi tiêu quảng cáo Meta, <b>trước hoặc sau thuế</b> theo lựa chọn ở Cài đặt (dùng cho cả CPA tuần lẫn điều kiện CPQC &lt; % DTT).<br>
       <b>Thưởng tuần</b> (Thứ 2 → Chủ nhật): CPA cả tuần = CPQC ÷ đơn phát sinh (contact + đơn Thái) → điểm theo bảng CPA;
       <b>điểm tổng = điểm × đơn chốt thành công trong tuần</b>. Người điểm tổng cao nhất được thưởng theo số đơn chốt của chính họ
       (bằng điểm thì ai CPA thấp hơn thắng). Tuần tính vào tháng có ngày Chủ nhật.<br>
@@ -156,7 +156,7 @@ async function load(lamMoi){
 function render(){
   const d=DATA;
   let st='Tháng '+esc(d.thang)+' · áp dụng từ '+dm(d.cfg.batDau)+'/'+d.cfg.batDau.slice(0,4)
-    +' · điều kiện CPQC &lt; '+d.cfg.tyLeQc+'% DTT: '+(d.cfg.dk40?'<b>bật</b>':'<b>tắt</b>');
+    +' · CPQC <b>'+(d.cfg.cpqcThue==='sau'?'sau':'trước')+' thuế</b> · điều kiện CPQC &lt; '+d.cfg.tyLeQc+'% DTT: '+(d.cfg.dk40?'<b>bật</b>':'<b>tắt</b>');
   if(d.loi&&d.loi.length) st+='<br><span class="err">⚠ Không đọc được: '+esc(d.loi.join(' · '))+'</span>';
   if(d.loiSp) st+='<br><span class="err">⚠ Không đọc được SP mới OMS: '+esc(d.loiSp)+'</span>';
   if(d.thieuGia&&d.thieuGia.length) st+='<br><span class="warn">SP chưa có giá nhập (DTT tính tiền nhập = 0): '+esc(d.thieuGia.join(', '))+'</span>';
@@ -180,7 +180,7 @@ function render(){
     h+='<div class="week"><div class="hd"><span><b>'+dm(w.tu)+' → '+dm(w.den)+'</b>'+(w.tamTinh?' <span class="tag tam">tạm tính</span>':'')+'</span><span>'
       +(w.nguoiThang?'🏆 <b>'+esc(w.nguoiThang)+'</b> · <span class="money">'+vnd(w.tien)+' đ</span>'+(w.tien?'':' <span class="muted">(chưa đủ số đơn chốt mức thấp nhất)</span>'):(w.hoa?'<span class="warn">Bằng điểm + bằng đơn chốt → không ai</span>':'<span class="muted">Chưa có người thắng</span>'))+'</span></div>';
     if(w.thieu&&w.thieu.length) h+='<div class="err" style="font-size:12px;margin-bottom:6px">Thiếu số ngày: '+w.thieu.map(dm).join(', ')+'</div>';
-    h+='<div class="tblwrap"><table><thead><tr><th>Nhân viên</th><th>CPQC (trước thuế)</th><th>Đơn phát sinh</th><th>CPA</th><th>Điểm CPA</th><th>Đơn chốt</th><th>Điểm tổng</th></tr></thead><tbody>';
+    h+='<div class="tblwrap"><table><thead><tr><th>Nhân viên</th><th>CPQC ('+(d.cfg.cpqcThue==='sau'?'sau':'trước')+' thuế)</th><th>Đơn phát sinh</th><th>CPA</th><th>Điểm CPA</th><th>Đơn chốt</th><th>Điểm tổng</th></tr></thead><tbody>';
     w.nvs.forEach(n=>{ h+='<tr'+(n.nv===w.nguoiThang?' class="win"':'')+'><td>'+esc(n.nv)+'</td><td>'+vnd(n.chiTieu)+'</td><td>'+vnd(n.tongDon)+'</td><td>'+(n.cpa?vnd(n.cpa):'–')+'</td><td>'+(n.diem||'–')+'</td><td>'+vnd(n.chot)+'</td><td><b>'+vnd(n.diemTong)+'</b></td></tr>'; });
     if(!w.nvs.length) h+='<tr><td colspan="7" class="empty">Không có số liệu</td></tr>';
     h+='</tbody></table></div></div>';
@@ -188,7 +188,7 @@ function render(){
   $('tuan').innerHTML=h;
 
   // Ngày
-  h='<h2>Thưởng ngày (Nóng SP mới · Daily Deals · Mốc đơn chốt)</h2><div class="tblwrap"><table><thead><tr><th>Ngày</th><th class="l">Nhân viên</th><th>CPQC</th><th>DT</th><th>DTT</th><th>CPQC / DTT</th><th>Đơn chốt</th><th class="l">Được thưởng</th><th class="l">Không áp dụng cùng ngày</th></tr></thead><tbody>';
+  h='<h2>Thưởng ngày (Nóng SP mới · Daily Deals · Mốc đơn chốt)</h2><div class="tblwrap"><table><thead><tr><th>Ngày</th><th class="l">Nhân viên</th><th>CPQC ('+(d.cfg.cpqcThue==='sau'?'sau':'trước')+' thuế)</th><th>DT</th><th>DTT</th><th>CPQC / DTT</th><th>Đơn chốt</th><th class="l">Được thưởng</th><th class="l">Không áp dụng cùng ngày</th></tr></thead><tbody>';
   const tg=c=>'<span class="tag '+c.loai+'">'+TEN[c.loai]+(c.sp?' · '+esc(c.sp):'')+' · mốc '+(c.loai==='mocDon'?vnd(c.moc)+' đơn':vnd(c.moc))+'</span>';
   if(!d.ngay.length) h+='<tr><td colspan="9" class="empty">Chưa có ai đạt mốc thưởng ngày.</td></tr>';
   d.ngay.slice().reverse().forEach(x=>{
@@ -219,7 +219,9 @@ const BANG=[
 ];
 function renderCfg(){
   const c=CFG;
-  let h='<div class="cfgrow"><label>Áp dụng từ ngày <input type="date" id="cBatDau" value="'+esc(c.batDau)+'"></label>'
+  let h='<div class="cfgrow"><label>Chi phí quảng cáo (CPQC) <select id="cThue" style="font-family:inherit;font-size:13px;color:#fff;background:#1A2332;border:1px solid rgba(255,255,255,.18);border-radius:6px;padding:4px 6px">'
+    +'<option value="truoc"'+(c.cpqcThue!=='sau'?' selected':'')+'>Trước thuế</option><option value="sau"'+(c.cpqcThue==='sau'?' selected':'')+'>Sau thuế</option></select></label>'
+    +'<label>Áp dụng từ ngày <input type="date" id="cBatDau" value="'+esc(c.batDau)+'"></label>'
     +'<label><input type="checkbox" id="cDk40" '+(c.dk40?'checked':'')+'> Thưởng nóng + Daily Deals cần CPQC &lt; <input type="number" id="cTyLe" min="1" max="100" style="width:64px" value="'+c.tyLeQc+'">% DTT của ngày</label>'
     +'<label>SP mới áp dụng <input type="number" id="cSpThang" min="1" max="12" style="width:56px" value="'+c.spMoiThang+'"> tháng từ ngày đăng</label>'
     +'<label><input type="checkbox" id="cMocRieng" '+(c.mocDonCongRieng?'checked':'')+'> Mốc đơn chốt cộng riêng (không tính là "chương trình khác")</label></div>'
@@ -245,7 +247,7 @@ function themDong(k){ const B=BANG.find(b=>b.k===k), el=document.querySelector('
 const so=v=>Number(String(v||'').replace(/\D/g,''))||0;
 async function luuCfg(macDinh){
   if(macDinh&&!confirm('Đưa mọi quy tắc về mặc định (theo bảng người dùng gửi 14/12/2026)?')) return;
-  const cfg={batDau:$('cBatDau').value,dk40:$('cDk40').checked,tyLeQc:+$('cTyLe').value,spMoiThang:+$('cSpThang').value,mocDonCongRieng:$('cMocRieng').checked};
+  const cfg={cpqcThue:$('cThue').value,batDau:$('cBatDau').value,dk40:$('cDk40').checked,tyLeQc:+$('cTyLe').value,spMoiThang:+$('cSpThang').value,mocDonCongRieng:$('cMocRieng').checked};
   cfg.mocDonDaNhan={}; document.querySelectorAll('.bang[data-k="daNhan"] .r').forEach(r=>{ const k=r.querySelector('[data-a]').value.trim(), v=so(r.querySelector('[data-b]').value); if(k&&v) cfg.mocDonDaNhan[k]=v; });
   BANG.forEach(B=>{ cfg[B.k]=[...document.querySelectorAll('.bang[data-k="'+B.k+'"] .r')].map(r=>({[B.a]:so(r.querySelector('[data-a]').value),[B.b]:so(r.querySelector('[data-b]').value)})); });
   const r=await fetch('/api/salary/thuong-mkt/cfg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(macDinh?{macDinh:true}:{cfg})});
