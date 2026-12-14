@@ -327,7 +327,9 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
         have.add(u.user);
       }
     } catch (e) {}
-    return out;
+    // NV đã xoá (nghỉ việc) ở trang Nhân viên → không hiện để giao việc / nhắc / báo cáo
+    const nghi = global.__nvDaNghi;
+    return typeof nghi === 'function' ? out.filter(p => p.role === 'admin' || !nghi(p.ten)) : out;
   }
   async function adminUsernames() {
     return (await nguoiAll()).filter(p => p.role === 'admin').map(p => p.username);

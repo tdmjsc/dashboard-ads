@@ -3962,6 +3962,8 @@ const QC_TAX = Number(process.env.QC_TAX || 0.11);   // 11% thuế VAT cộng v�
 const salaryAllow = () => new Set([...EMPLOYEES.map(e => normProd(e.full)), normProd('Admin')]);
 // Nhân viên đã xoá ở menu Nhân viên (xoá mềm: active = false)
 const laNhanVienNghi = name => EMPLOYEES.some(e => normProd(e.full) === normProd(name) && e.active === false);
+// Menu Công Việc (oms-cong-viec.js) bỏ NV đã nghỉ khỏi danh sách người (trừ khi còn NV đang làm cùng tên)
+global.__nvDaNghi = name => { try { refreshEmployees(); } catch (e) {} return laNhanVienNghi(name) && !EMPLOYEES.some(e => e.active !== false && normProd(e.full) === normProd(name)); };
 const SALARY_STATUS_PARAM = process.env.SALARY_STATUS_PARAM || 'giaoHangTrangThaiMa';
 const SALARY_VAL_GIAO = process.env.SALARY_VAL_GIAO || '31';  // 31 = Đã giao hàng
 const SALARY_VAL_TT = process.env.SALARY_VAL_TT || '32';      // 32 = Đã thanh toán
