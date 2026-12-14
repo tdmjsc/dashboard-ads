@@ -22,6 +22,9 @@
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   #video { width: 100%; max-height: 52vh; object-fit: cover; border-radius: 12px; background: #000; }
   .scanbox { position: relative; }
+  .torchbtn { position: absolute; right: 10px; top: 10px; z-index: 2; padding: 8px 12px; border-radius: 999px; font-size: 14px; font-weight: 600;
+    background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.5); }
+  .torchbtn.on { background: #facc15; color: #111; border-color: #facc15; }
   .scanbox::after { content: ''; position: absolute; inset: 18% 18%; border: 3px solid rgba(255,255,255,.85); border-radius: 14px; pointer-events: none; }
   .flash-ok { animation: fok .6s; } .flash-dup { animation: fdup .6s; } .flash-err { animation: ferr .6s; }
   @keyframes fok { from { background: #bbf7d0; } } @keyframes fdup { from { background: #fde68a; } } @keyframes ferr { from { background: #fecaca; } }
@@ -86,7 +89,9 @@
           <div class="text-sm"><b id="kkTitle"></b><div class="text-xs text-gray-500" id="kkSub"></div></div>
           <button id="camBtn" class="btn bg-blue-600 text-white whitespace-nowrap">📷 Bật camera</button>
         </div>
-        <div id="camWrap" class="scanbox hidden"><video id="video" playsinline muted></video></div>
+        <div id="camWrap" class="scanbox hidden"><video id="video" playsinline muted></video>
+          <!-- Đèn flash (người dùng yêu cầu 14/12/2026: chỗ tối quét không được). Chỉ hiện khi camera hỗ trợ torch. -->
+          <button type="button" id="torchBtn" class="torchbtn hidden">🔦 Bật đèn</button></div>
         <div class="flex gap-2">
           <input id="scanInput" class="flex-1 min-w-0" placeholder="Hoặc gõ / máy quét: T000123" autocomplete="off" enterkeyhint="go">
           <button id="scanGo" class="btn bg-gray-200">OK</button>
@@ -567,11 +572,41 @@ async function startCam() {
     if ('BarcodeDetector' in window) { try { if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch {} }
     if (!detector) await loadJsQR();
     camOn = true; $('camWrap').classList.remove('hidden'); $('camBtn').textContent = '⏹ Tắt camera';
+    torchInit();
     scanLoop();
   } catch (e) { stopCam(); alert('Không bật được camera: ' + e.message); }
 }
+// Đèn flash: chỉ Android Chrome (và trình duyệt có torch) báo được; không hỗ trợ thì ẩn nút.
+// Nhớ lựa chọn lần trước (localStorage.omsTorch) để chỗ tối mở camera là đèn tự bật lại.
+let torchOn = false;
+function torchTrack() { return stream?.getVideoTracks()[0]; }
+async function torchSet(on) {
+  const tr = torchTrack(); if (!tr) return false;
+  try { await tr.applyConstraints({ advanced: [{ torch: !!on }] }); torchOn = !!on; }
+  catch { return false; }
+  const b = $('torchBtn'); b.classList.toggle('on', torchOn); b.textContent = torchOn ? '🔦 Tắt đèn' : '🔦 Bật đèn';
+  return true;
+}
+async function torchInit() {
+  torchOn = false;
+  const b = $('torchBtn'); b.classList.add('hidden'); b.classList.remove('on'); b.textContent = '🔦 Bật đèn';
+  // Một số máy chỉ báo torch sau khi khung hình đầu tiên chạy → thử lại vài lần
+  for (let i = 0; i < 5 && camOn; i++) {
+    if (torchTrack()?.getCapabilities?.().torch) {
+      b.classList.remove('hidden');
+      if (localStorage.omsTorch === '1') torchSet(true);
+      return;
+    }
+    await new Promise(r => setTimeout(r, 400));
+  }
+}
+$('torchBtn').onclick = async () => {
+  const want = !torchOn;
+  if (await torchSet(want)) localStorage.omsTorch = want ? '1' : '0';
+  else alert('Điện thoại / trình duyệt này không cho bật đèn từ trang web.');
+};
 function stopCam() {
-  camOn = false;
+  camOn = false; torchOn = false;
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
   $('camWrap').classList.add('hidden'); $('camBtn').textContent = '📷 Bật camera';
 }

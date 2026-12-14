@@ -2683,8 +2683,7 @@ async function whCamStart(){
       whCam.zx = new Z.MultiFormatReader(); whCam.zx.setHints(hints);
     }
     const tr = whCam.stream.getVideoTracks()[0];
-    document.getElementById('whCamTorch').classList.toggle('hidden', !(tr?.getCapabilities?.().torch));
-    whCam.on = true; whCam.last = ''; msg.textContent = 'Đưa mã vạch vào khung. Đọc được là tự gửi, quét tiếp mã khác được.';
+    whCam.on = true; whCamTorchInit(); whCam.last = ''; msg.textContent = 'Đưa mã vạch vào khung. Đọc được là tự gửi, quét tiếp mã khác được.';
     whCamLoop();
   } catch(e) { whCamStop(); alert('Không bật được camera: ' + e.message); }
 }
@@ -2694,10 +2693,31 @@ function whCamStop(){
   document.getElementById('whCamModal').classList.add('hidden');
   document.getElementById('whCamVideo').srcObject = null;
 }
+// Đèn flash (14/12/2026: chỗ tối quét không được). Nhớ lựa chọn (localStorage.omsTorch); không hỗ trợ thì ẩn nút.
+async function whCamTorchSet(on){
+  const tr = whCam.stream?.getVideoTracks()[0]; if (!tr) return false;
+  try { await tr.applyConstraints({ advanced: [{ torch: !!on }] }); whCam.torch = !!on; } catch(e) { return false; }
+  const b = document.getElementById('whCamTorch');
+  b.textContent = whCam.torch ? '🔦 Tắt đèn' : '🔦 Bật đèn';
+  b.style.background = whCam.torch ? '#facc15' : ''; b.style.color = whCam.torch ? '#111' : '';
+  return true;
+}
+async function whCamTorchInit(){
+  const b = document.getElementById('whCamTorch'); b.classList.add('hidden'); whCam.torch = false;
+  b.textContent = '🔦 Bật đèn'; b.style.background = ''; b.style.color = '';
+  for (let i = 0; i < 5 && whCam.on; i++) {
+    if (whCam.stream?.getVideoTracks()[0]?.getCapabilities?.().torch) {
+      b.classList.remove('hidden');
+      if (localStorage.omsTorch === '1') whCamTorchSet(true);
+      return;
+    }
+    await new Promise(r => setTimeout(r, 400));
+  }
+}
 async function whCamTorch(){
-  const tr = whCam.stream?.getVideoTracks()[0]; if (!tr) return;
-  whCam.torch = !whCam.torch;
-  try { await tr.applyConstraints({ advanced: [{ torch: whCam.torch }] }); } catch(e) {}
+  const want = !whCam.torch;
+  if (await whCamTorchSet(want)) localStorage.omsTorch = want ? '1' : '0';
+  else alert('Điện thoại / trình duyệt này không cho bật đèn từ trang web.');
 }
 // Đọc 1 khung hình: chỉ vùng giữa (khung trắng), thu nhỏ cho nhanh
 function whCamRead(v){
@@ -4253,7 +4273,7 @@ checkAuth();
 <div id="whCamModal" class="hidden fixed inset-0 bg-black flex flex-col" style="z-index:90">
   <div class="flex items-center gap-2 px-3 py-2 text-white" style="padding-top:calc(8px + env(safe-area-inset-top))">
     <span id="whCamTitle" class="font-semibold flex-1">📷 Quét mã</span>
-    <button type="button" id="whCamTorch" onclick="whCamTorch()" class="hidden px-3 py-1.5 rounded bg-white/20 text-sm">🔦</button>
+    <button type="button" id="whCamTorch" onclick="whCamTorch()" class="hidden px-3 py-1.5 rounded bg-white/20 text-sm font-semibold">🔦 Bật đèn</button>
     <button type="button" onclick="whCamStop()" class="px-3 py-1.5 rounded bg-white text-gray-900 text-sm font-semibold">✕ Đóng</button>
   </div>
   <div class="relative flex-1 overflow-hidden">
