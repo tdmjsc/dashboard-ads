@@ -54,7 +54,7 @@ test('luồng: PTSP giao → NV có camp đúng SP thành đã chạy, NV không
   const srv = app.listen(0); const base = 'http://127.0.0.1:' + srv.address().port;
   const post = (u, b) => fetch(base + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
   try {
-    let r = await post('/api/giao-viec/task', { action: 'add', tenSp: 'Vòng tập lực tay', linkWeb: 'https://tdmjsc.com/vongtapluc', linkDoc: 'https://docs.google.com/x', nhan: ['Lê Thị Ánh', 'Vũ Hà Giang'], ngayGiao: '2020-01-01' });
+    let r = await post('/api/giao-viec/task', { action: 'add', tenSp: 'Vòng tập lực tay', linkWeb: 'https://tdmjsc.com/vongtapluc', linkDoc: 'https://docs.google.com/x', nhan: ['Lê Thị Ánh'], ngayGiao: '2020-01-01' });
     assert.equal(r.ok, true);
     let s = JSON.parse(fs.readFileSync(path.join(dir, 'giao-viec.json'), 'utf8'));
     const t = s.tasks[0];
@@ -63,6 +63,10 @@ test('luồng: PTSP giao → NV có camp đúng SP thành đã chạy, NV không
     assert.match(r.message, /OMS/);
     const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
     assert.equal(t.ngayGiao, today, 'PTSP không chọn được ngày giao');
+    // PTSP không chọn NV: giao cho mọi NV; không thấy NV / trạng thái
+    assert.deepEqual(t.nhan.map(x => x.nv), ['Lê Thị Ánh', 'Vũ Hà Giang']);
+    const gp = await fetch(base + '/api/giao-viec').then(r => r.json());
+    assert.deepEqual(gp.tasks[0].nhan, []); assert.deepEqual(gp.nvList, []);
     // Giao trùng trong 7 ngày → hỏi lại
     r = await post('/api/giao-viec/task', { action: 'add', tenSp: 'vong tap luc tay', linkWeb: 'https://a.com/b', linkDoc: 'https://a.com/c', nhan: ['Vũ Hà Giang'] });
     assert.equal(r.trung, true);

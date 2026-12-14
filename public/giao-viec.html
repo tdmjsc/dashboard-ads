@@ -68,7 +68,7 @@
   .cfg{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;}
   .cfg .f{width:auto;} .cfg .f input{width:130px;}
 </style>
-<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script>
+<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script><script src="/cv-badge.js" defer></script>
 </head>
 <body>
 <header>
@@ -79,6 +79,7 @@
     </div>
     <a href="/" class="link" id="navHome">← Dashboard</a>
     <a href="/products.html" class="link" id="navProducts" style="display:none">Sản phẩm</a>
+    <a href="/cong-viec.html" class="link">✅ Công Việc<span data-cv-badge style="display:none;background:#ef4444;color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:12px;font-weight:700"></span></a>
     <span class="user-badge" id="userBadge"></span>
     <a href="/logout" class="link">Đăng xuất</a>
   </div>
@@ -94,7 +95,7 @@
       <div class="f"><label>Link Google Doc thông tin SP *</label><input id="fDoc" type="url" placeholder="https://docs.google.com/…"></div>
       <div class="f" id="fNgayWrap" style="display:none"><label>Ngày giao (admin)</label><input id="fNgay" type="date"></div>
       <div class="f full"><label>Ghi chú</label><textarea id="fNote" maxlength="1000" placeholder="Điểm chính, giá bán, đối tượng khách…"></textarea></div>
-      <div class="f full"><label>Giao cho nhân viên marketing * <a href="#" id="nvAll" style="color:#A8DADC;font-size:12px;margin-left:8px">Chọn tất cả</a> · <a href="#" id="nvNone" style="color:#A8DADC;font-size:12px">Bỏ chọn</a></label>
+      <div class="f full" id="nvWrap" style="display:none"><label>Giao cho nhân viên marketing * <a href="#" id="nvAll" style="color:#A8DADC;font-size:12px;margin-left:8px">Chọn tất cả</a> · <a href="#" id="nvNone" style="color:#A8DADC;font-size:12px">Bỏ chọn</a></label>
         <div class="nvs" id="nvBox"></div></div>
     </div>
     <div class="row" style="margin-top:12px">
@@ -150,11 +151,13 @@ async function load(){
   if(!j.ok){$('status').innerHTML='<span class="err">'+esc(j.message||'Không tải được')+'</span>';return;}
   D=j;
   $('userBadge').textContent=j.me.ten||j.me.user;
-  if(isPtsp()){$('navHome').style.display='none';$('navProducts').style.display='';}
+  if(isPtsp()){$('navHome').style.display='none';$('navProducts').style.display='';
+    // PTSP chỉ có phần giao việc: không chọn NV, không thấy trạng thái / phạt
+    TAB='all'; $('tabs').style.display='none'; $('hanHint').style.display='none';}
   if(isAdmin()||isPtsp()){
     $('formCard').style.display='';
     $('spList').innerHTML=(j.spList||[]).map(p=>'<option value="'+esc(p.ten)+'">'+(p.ma?esc(p.ma):'')+'</option>').join('');
-    if(!$('nvBox').children.length) renderNv(j.nvList);
+    if(isAdmin()){ $('nvWrap').style.display=''; if(!$('nvBox').children.length) renderNv(j.nvList); }
     $('fNgayWrap').style.display=isAdmin()?'':'none';
     if(!$('fNgay').value) $('fNgay').value=j.homNay;
     hanHint();
@@ -166,7 +169,8 @@ async function load(){
     $('lastRun').innerHTML=j.lastRun?('Kiểm tra lần cuối '+new Date(j.lastRun).toLocaleString('vi-VN')
       +(b?' · '+b.cho+' NV đang chờ · '+b.daChay+' vừa thấy chạy · '+b.phat+' vừa phạt'+(b.loiNgay&&b.loiNgay.length?' · <span class="warn" title="'+esc(b.loiNgay.join('\n'))+'">⚠️ '+b.loiNgay.length+' ngày dữ liệu Meta chưa đủ</span>':''):'')):'Chưa kiểm tra lần nào (tự kiểm tra sau khi hết ngày hạn của từng SP)';
   }
-  $('subTitle').textContent='Giao xong NV marketing phải có quảng cáo SP tiêu tiền trong '+j.cfg.soNgay+' ngày. Hết ngày hạn hệ thống kiểm tra: chưa có thì phạt '+vnd(j.cfg.phatTien)+'đ / NV / SP';
+  if(isPtsp()) $('subTitle').textContent='Giao sản phẩm mới cho bộ phận marketing chạy quảng cáo';
+  else $('subTitle').textContent='Giao xong NV marketing phải có quảng cáo SP tiêu tiền trong '+j.cfg.soNgay+' ngày. Hết ngày hạn hệ thống kiểm tra: chưa có thì phạt '+vnd(j.cfg.phatTien)+'đ / NV / SP';
   render();
 }
 function renderNv(list){
@@ -219,18 +223,18 @@ function render(){
   });
   const nCho=D.tasks.filter(t=>!t.huy&&t.nhan.some(r=>r.tt==='cho')).length, nPhat=D.tasks.filter(t=>t.nhan.some(r=>r.tt==='phat')).length;
   $('tabs').children[0].textContent='Đang chờ chạy ('+nCho+')'; $('tabs').children[1].textContent='Bị phạt ('+nPhat+')'; $('tabs').children[2].textContent='Tất cả ('+D.tasks.length+')';
-  $('status').textContent=ts.length?'':'';
-  if(!ts.length){$('list').innerHTML='<div class="empty">'+(TAB==='cho'?'Không có sản phẩm nào đang chờ chạy.':'Không có mục nào.')+'</div>';return;}
+  $('status').textContent=isPtsp()?(ts.length?'Sản phẩm bạn đã giao':''):'';
+  if(!ts.length){$('list').innerHTML='<div class="empty">'+(isPtsp()?'Bạn chưa giao sản phẩm nào.':TAB==='cho'?'Không có sản phẩm nào đang chờ chạy.':'Không có mục nào.')+'</div>';return;}
   $('list').innerHTML=ts.map(t=>{
     const rows=(TAB==='phat'?t.nhan.filter(r=>r.tt==='phat'):t.nhan).map(r=>'<tr><td><b>'+esc(r.nv)+'</b>'+(r.xemAt?' <span class="tag" title="'+esc(new Date(r.xemAt).toLocaleString('vi-VN'))+'">đã nhận</span>':'')+'</td><td>'+stOf(t,r)+'</td><td>'+chiTiet(t,r)+'</td><td style="text-align:right;white-space:nowrap">'+actions(t,r)+'</td></tr>').join('');
     const own=t.suaDuoc?'<button class="btn sm ghost" data-e="sua" data-id="'+t.id+'">✏️ Sửa</button> '
       +(t.huy?'<button class="btn sm ghost" data-e="mo" data-id="'+t.id+'">Mở lại</button>':'<button class="btn sm ghost" data-e="huy" data-id="'+t.id+'">Huỷ giao</button>')
       +(isAdmin()?' <button class="btn sm red" data-e="xoa" data-id="'+t.id+'">Xoá</button>':''):'';
     return '<div class="task'+(t.huy?' huy':'')+'"><div class="hd"><div class="ten">'+esc(t.tenSp)
-      +'<div class="meta">Giao '+dd(t.ngayGiao)+' bởi '+esc(t.byTen||t.by)+' · hạn hết ngày <b>'+dd(t.han)+'</b>'+(t.huy?' · <span class="warn">đã huỷ</span>':'')+'</div></div><div>'+own+'</div></div>'
+      +'<div class="meta">Giao '+dd(t.ngayGiao)+' bởi '+esc(t.byTen||t.by)+(isPtsp()?'':' · hạn hết ngày <b>'+dd(t.han)+'</b>')+(t.huy?' · <span class="warn">đã huỷ</span>':'')+'</div></div><div>'+own+'</div></div>'
       +'<div class="links"><a href="'+esc(t.linkWeb)+'" target="_blank" rel="noopener">🌐 '+esc(t.linkWeb)+'</a><a href="'+esc(t.linkDoc)+'" target="_blank" rel="noopener">📄 Thông tin SP (Google Doc)</a></div>'
       +(t.ghiChu?'<div class="note">'+esc(t.ghiChu)+'</div>':'')
-      +'<table><thead><tr><th>NV marketing</th><th>Trạng thái</th><th>Quảng cáo tìm thấy</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+      +(isPtsp()?'</div>':'<table><thead><tr><th>NV marketing</th><th>Trạng thái</th><th>Quảng cáo tìm thấy</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>');
   }).join('');
 }
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.t;[...$('tabs').children].forEach(x=>x.classList.toggle('on',x===b));render();};
@@ -250,7 +254,7 @@ $('list').onclick=async e=>{
   const ev=b.dataset.e;
   if(ev==='sua') return startEdit(t);
   if(ev==='xoa'&&!confirm('Xoá hẳn việc giao "'+t.tenSp+'"? Khoản phạt (nếu có) cũng mất.')) return;
-  if(ev==='huy'&&!confirm('Huỷ giao "'+t.tenSp+'"? NV chưa chạy sẽ không bị phạt.')) return;
+  if(ev==='huy'&&!confirm('Huỷ giao "'+t.tenSp+'"?'+(isPtsp()?'':' NV chưa chạy sẽ không bị phạt.'))) return;
   const j=await api('/api/giao-viec/task',{action:ev,id:t.id});
   toast(j.ok?'Đã lưu ✓':(j.message||'Lỗi'),!j.ok); load();
 };
@@ -278,7 +282,7 @@ $('saveBtn').onclick=async()=>{
     let j=await api('/api/giao-viec/task',body);
     if(!j.ok&&j.trung&&confirm(j.message)) j=await api('/api/giao-viec/task',{...body,boQuaTrung:true});
     if(!j.ok){toast(j.message||'Lỗi',true);return;}
-    toast(EDIT?'Đã lưu ✓':'Đã giao cho '+body.nhan.length+' NV marketing ✓'+(j.tg?' · đã nhắn Telegram '+j.tg+' người':''));
+    toast(EDIT?'Đã lưu ✓':(isPtsp()?'Đã giao cho marketing ✓':'Đã giao cho '+body.nhan.length+' NV marketing ✓')+(j.tg?' · đã nhắn Telegram '+j.tg+' người':''));
     resetForm(); load();
   }finally{$('saveBtn').disabled=false;}
 };

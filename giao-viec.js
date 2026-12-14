@@ -101,7 +101,8 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
   const nvCuaToi = me => me.role === 'viewer' ? (me.employees || []) : [];
   const tenMe = me => me.salaryName || me.manager || me.user || '';
   // Ai xem được việc nào: admin tất cả; PTSP tất cả (để thấy SP đã giao / trạng thái); MKT chỉ việc có tên mình / team
-  const xemDuoc = (me, t) => laAdmin(me) || laPtsp(me) || t.nhan.some(r => nvCuaToi(me).includes(r.nv));
+  // PTSP chỉ thấy SP mình giao, KHÔNG thấy NV nhận / trạng thái / phạt (người dùng yêu cầu 14/12/2026)
+  const xemDuoc = (me, t) => laAdmin(me) || (laPtsp(me) && t.by === me.user) || t.nhan.some(r => nvCuaToi(me).includes(r.nv));
   const suaDuoc = (me, t) => laAdmin(me) || (laPtsp(me) && t.by === me.user);
 
   const notify = async (nvs, text, opts) => {
@@ -213,14 +214,14 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
     const tasks = s.tasks.filter(t => xemDuoc(me, t)).map(t => ({
       ...t,
       // MKT chỉ thấy dòng của mình / team
-      nhan: laAdmin(me) || laPtsp(me) ? t.nhan : t.nhan.filter(r => mine.includes(r.nv)),
+      nhan: laAdmin(me) ? t.nhan : laPtsp(me) ? [] : t.nhan.filter(r => mine.includes(r.nv)),
       suaDuoc: suaDuoc(me, t),
     })).sort((a, b) => (b.ngayGiao + b.at).localeCompare(a.ngayGiao + a.at));
     let sp = [];
     if (laAdmin(me) || laPtsp(me)) sp = (await callG(global.__omsProductList)).filter(p => p.ten_sp).map(p => ({ id: String(p.id), ma: p.ma_sp || '', ten: p.ten_sp }));
     res.json({ ok: true, homNay: ngayVN(), cfg: s.cfg, lastRun: s.lastRun, lastBao: s.lastBao,
       me: { user: me.user, role: me.role, ten: tenMe(me), nv: mine },
-      nvList: laAdmin(me) || laPtsp(me) ? listMkt() : [], spList: sp, tasks });
+      nvList: laAdmin(me) ? listMkt() : [], spList: sp, tasks });
   });
 
   const docTask = (b, cfg, me, cu, prods) => {
@@ -238,7 +239,9 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
     t.ngayGiao = laAdmin(me) && laNgay(b.ngayGiao) ? b.ngayGiao : (cu ? cu.ngayGiao : ngayVN());
     t.han = congNgay(t.ngayGiao, cfg.soNgay);
     const all = listMkt();
-    const nhan = (Array.isArray(b.nhan) ? b.nhan : []).filter(n => all.includes(n));
+    // Chỉ admin chọn NV nhận; PTSP giao = mọi NV marketing, sửa thì giữ nguyên NV đã nhận
+    const nhan = laAdmin(me) ? (Array.isArray(b.nhan) ? b.nhan : []).filter(n => all.includes(n))
+      : cu ? cu.nhan.map(r => r.nv) : all;
     if (!nhan.length) return 'Chọn ít nhất 1 nhân viên marketing';
     t.nhanTen = [...new Set(nhan)];
     return t;
