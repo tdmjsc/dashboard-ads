@@ -2918,7 +2918,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
 
   // Công Việc: giao việc / gửi duyệt / nhắc hạn / báo cáo hằng ngày (oms-cong-viec.js, trang /cong-viec.html). Mọi tài khoản:
   // tài khoản OMS (sale, kho…) và dashboard (admin, marketing tự thành tài khoản OMS; PTSP không có ở OMS thì dùng tài khoản dashboard).
-  mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase: () => ensureTables(getPool()), getTeamLead,
+  mountCongViec(app, { db, getPool, jsonParser, jsonAnh: express.json({ limit: '5mb' }), wrap, ensureBase: () => ensureTables(getPool()), getTeamLead,
     push: (...a) => app._omsPush?.(...a),
     meOf: async req => {
       try { await autoSetOmsUser(req); } catch (e) {}

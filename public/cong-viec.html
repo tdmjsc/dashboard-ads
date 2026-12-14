@@ -63,6 +63,18 @@
   .tag { display:inline-block; font-size:11.5px; font-weight:600; border-radius:6px; padding:1px 7px; background:#eef1f6; color:#4b5468; }
   .st-moi { background:#eef1f6; color:#334155; } .st-dang_lam { background:var(--pril); color:var(--pri); }
   .st-cho_duyet { background:var(--warnl); color:var(--warn); } .st-tra_lai { background:var(--badl); color:var(--bad); }
+  .tag.dh { background:#fff1e6; color:#c2410c; }
+  .dat-r { display:flex; gap:10px; align-items:flex-start; background:var(--card, #fff); border:1px solid var(--bd, #e5e7eb); border-radius:10px; padding:10px; margin-bottom:8px; cursor:pointer; }
+  .dat-r .im { width:64px; height:64px; border-radius:8px; object-fit:cover; background:#f1f5f9; flex:0 0 64px; display:flex; align-items:center; justify-content:center; font-size:26px; }
+  .dat-r .nd { flex:1; min-width:0; }
+  .dat-r .nd b { display:block; }
+  .dat-r .nd .lk1 { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
+  .dat-r .nd .gc { font-size:12px; color:var(--mu); white-space:pre-wrap; max-height:3.2em; overflow:hidden; }
+  .dat-r .ac { display:flex; flex-direction:column; gap:4px; align-items:flex-end; }
+  .anh-ds { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .anh-ds .a { position:relative; }
+  .anh-ds img { width:96px; height:96px; object-fit:cover; border-radius:8px; border:1px solid var(--bd, #e5e7eb); cursor:zoom-in; }
+  .anh-ds .a button { position:absolute; top:2px; right:2px; border:0; border-radius:50%; width:22px; height:22px; background:rgba(0,0,0,.6); color:#fff; cursor:pointer; line-height:1; }
   .st-tam_dung { background:#f1f5f9; color:#64748b; } .st-xong { background:var(--okl); color:var(--ok); } .st-huy { background:#f1f5f9; color:#94a3b8; text-decoration:line-through; }
   .ut-3 { background:#fff1e6; color:#c2410c; } .ut-4 { background:#dc2626; color:#fff; }
   .late { color:var(--bad); font-weight:600; } .soon { color:var(--warn); font-weight:600; }
@@ -408,6 +420,7 @@
     <a class="lk" href="/" id="lkDash">Dashboard</a>
     <a class="lk" href="/oms-admin.html">OMS</a>
     <button class="btn" id="btnAi" onclick="moAi()" style="display:none">🤖 <span class="dai">Giao bằng câu</span><span class="ngan">AI</span></button>
+    <button class="btn" id="btnDat" onclick="moForm('dat_hang')" style="display:none">🛒 <span class="dai">Đề xuất đặt SP test</span><span class="ngan">Đặt SP</span></button>
     <button class="btn" onclick="moForm('de_xuat')">📨 <span class="dai">Đề xuất / xin duyệt</span><span class="ngan">Đề xuất</span></button>
     <button class="btn pri" onclick="moForm('giao')">＋ Giao việc</button>
   </div>
@@ -416,6 +429,7 @@
     <button data-t="dh" id="tabDh">🏢 Điều hành</button>
     <button data-t="tq" class="on">🏠 Tổng quan</button>
     <button data-t="toi">📝 Việc của tôi <span id="nTodo"></span></button>
+    <button data-t="dat" id="tabDat" class="hidden">🛒 Đặt SP test <span id="nDat"></span></button>
     <button data-t="ds">📋 Danh sách</button>
     <button data-t="kb">🗂 Kanban</button>
     <button data-t="lap" id="tabLap" class="hidden">🔁 Việc lặp lại</button>
@@ -489,6 +503,12 @@
   </section>
 
   <!-- DANH SÁCH -->
+  <!-- ĐẶT SP TEST: PTSP đề xuất từng SP (link 1688 + ghi chú + ảnh mẫu), admin bấm Đã đặt -->
+  <section id="v-dat" class="hidden">
+    <div class="filters" id="datLoc"></div>
+    <div id="datDs"></div>
+  </section>
+
   <section id="v-ds" class="hidden">
     <div class="filters">
       <select id="fPv">
@@ -670,13 +690,21 @@ const MAU = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '
 const mauOf = s => MAU[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % MAU.length];
 const chu = ten => String(ten || '?').trim().split(/\s+/).slice(-2).map(w => w[0]).join('').toUpperCase();
 const tenOf = u => u === '@admin' ? 'Admin' : ((ME?.nguoi || []).find(p => p.username === u) || {}).ten || u;
+// Đề xuất gửi lên (người làm = người gửi): xin duyệt + đặt SP test
+const laDx = l => l === 'de_xuat' || l === 'dat_hang';
+const TT_DAT = { cho_duyet: 'Chờ đặt', xong: 'Đã đặt', tra_lai: 'Không đặt', huy: 'Huỷ' };
+const ttOf = t => (t.loai === 'dat_hang' && TT_DAT[t.trang_thai]) || TT[t.trang_thai];
+const tagLoai = t => t.loai === 'de_xuat' ? '<span class="tag dx">Đề xuất</span>' : t.loai === 'dat_hang' ? '<span class="tag dh">🛒 Đặt SP test</span>' : '';
+const NUT_DAT = { duyet: ['✅ Đã đặt', 'ok'], tra_lai: ['✖ Không đặt', 'bad'] };
+const nutOf = (t, a) => (t.loai === 'dat_hang' && NUT_DAT[a]) || NUT[a];
+const laPtsp = () => ME?.me.role === 'product';
 
 function card(t, { acts = true, showLam = true } = {}) {
   const ck = t.ck_n ? ` · ☑ ${t.ck_x}/${t.ck_n}` : '';
   const btns = acts ? (t.nut || []).filter(a => ['nhan', 'duyet', 'tra_lai', 'xong', 'tiep_tuc'].includes(a)).map(a =>
-    `<button class="btn sm ${NUT[a][1]}" onclick="event.stopPropagation();nhanh(${t.id},'${a}')">${NUT[a][0]}</button>`).join('') : '';
+    `<button class="btn sm ${nutOf(t, a)[1]}" onclick="event.stopPropagation();nhanh(${t.id},'${a}')">${nutOf(t, a)[0]}</button>`).join('') : '';
   return `<div class="card" onclick="moViec(${t.id})" draggable="true" ondragstart="keo(event,${t.id})">
-    <div class="t1"><span class="tag st-${t.trang_thai}">${TT[t.trang_thai]}</span>${t.loai === 'de_xuat' ? '<span class="tag dx">Đề xuất</span>' : ''}
+    <div class="t1"><span class="tag st-${t.trang_thai}">${ttOf(t)}</span>${tagLoai(t)}
       ${t.uu_tien >= 3 ? `<span class="tag ut-${t.uu_tien}">${UT[t.uu_tien]}</span>` : ''}${t.nhom ? `<span class="tag">${esc(t.nhom)}</span>` : ''}
       ${t.ai_danh_gia === 'thieu' ? '<span class="tag" style="background:#fff4e0;color:#b45309">🤖 có thể thiếu</span>' : t.ai_danh_gia === 'dat' ? '<span class="tag" style="background:#e7f7ec;color:#16a34a">🤖 đạt</span>' : ''}
       <span style="margin-left:auto">#${t.id}</span></div>
@@ -692,6 +720,8 @@ async function init() {
   $('who').textContent = [ME.me.ten, ROLE[ME.me.role] || ME.me.role, ME.lead && 'Trưởng nhóm'].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ');
   if (!['admin', 'marketing', 'product', 'staff'].includes(ME.me.role)) $('lkDash').style.display = 'none';
   if (ME.ai && ME.giaoDuoc.length) $('btnAi').style.display = '';
+  if (laPtsp()) $('btnDat').style.display = '';
+  if (laPtsp() || ME.admin) $('tabDat').classList.remove('hidden');
   if (ME.admin || ME.lead) $('tabLap').classList.remove('hidden');
   if (!ME.admin && !ME.lead) { $('boxTeam').classList.add('hidden'); $('boxBaoNgay').classList.add('hidden'); [...$('fPv').options, ...$('kPv').options].forEach(o => { if (o.value === 'team') o.remove(); }); }
   if (!ME.admin) { $('btnChay').classList.add('hidden'); $('btnChayGui').classList.add('hidden'); }
@@ -706,7 +736,7 @@ async function init() {
   $('tkThang').onchange = taiTk;
   $('bnNgay').onchange = () => taiBn($('bnNgay').value);
   await taiDem();
-  tab(new URLSearchParams(location.search).get('tab') || ((ME.admin || ME.lead) ? 'dh' : 'tq'));
+  tab(new URLSearchParams(location.search).get('tab') || ((ME.admin || ME.lead || laPtsp()) ? 'dh' : 'tq'));
   const id = new URLSearchParams(location.search).get('id');
   if (id) moViec(Number(id));
   setInterval(() => { if (!document.hidden) { taiDem(); if (['tq', 'dh'].includes(cur) && $('modal').classList.contains('hidden')) ({ tq: taiTq, dh: taiDh })[cur](); } }, 120e3);
@@ -717,9 +747,9 @@ function tab(t) {
   cur = t;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'v-' + t));
-  ({ dh: taiDh, tq: taiTq, toi: taiTodo, ds: taiDs, kb: taiKb, lap: taiLap, bc: () => { taiTk(); if (ME.admin || ME.lead) taiBn(); }, cd: taiCd })[t]();
+  ({ dh: taiDh, tq: taiTq, toi: taiTodo, dat: taiDat, ds: taiDs, kb: taiKb, lap: taiLap, bc: () => { taiTk(); if (ME.admin || ME.lead) taiBn(); }, cd: taiCd })[t]();
 }
-function lamMoi() { taiDem(); ({ dh: taiDh, tq: taiTq, toi: taiTodo, ds: taiDs, kb: taiKb })[cur]?.(); }
+function lamMoi() { taiDem(); ({ dh: taiDh, tq: taiTq, toi: taiTodo, dat: taiDat, ds: taiDs, kb: taiKb })[cur]?.(); }
 
 
 // ---------- Điều hành ----------
@@ -732,7 +762,9 @@ function dhTang() {
   const by = Object.fromEntries(ME.nguoi.map(p => [p.username, p]));
   const sx = (a, b) => a.ten.localeCompare(b.ten, 'vi');
   const cay = ME.cay || {};
-  const t1 = ME.admin ? ME.nguoi.filter(p => p.role === 'admin' && !p.keToan && (p.username !== 'admin' || coViec.has('admin'))).sort(sx) : [];
+  // PTSP: thấy bàn "Admin" để bấm vào gửi đề xuất đặt SP test (người dùng yêu cầu 14/12/2026)
+  const t1 = ME.admin ? ME.nguoi.filter(p => p.role === 'admin' && !p.keToan && (p.username !== 'admin' || coViec.has('admin'))).sort(sx)
+    : laPtsp() ? [{ username: '@admin', ten: 'Admin', role: 'admin' }] : [];
   // Kế toán: không giao việc cho ai, ngồi ở tầng Quản lý (không có nhóm) để admin giao việc
   const kt = ME.admin ? ME.nguoi.filter(p => p.keToan).sort(sx) : [];
   const daXep = new Set([...t1, ...kt].map(p => p.username));
@@ -754,8 +786,10 @@ function dhNguoi() {
 const dhCanAnh = t => t.trang_thai === 'cho_duyet' && (t.nut || []).includes('duyet');
 const dhTre = t => t.han && msOf(t.han) < Date.now() && ['moi', 'dang_lam', 'tra_lai'].includes(t.trang_thai);
 const dhTreo = t => ['moi', 'dang_lam'].includes(t.trang_thai) && Date.now() - msOf(t.cap_nhat_at) > 48 * 3600e3;
+// Việc của 1 người trên sơ đồ; bàn "@admin" (PTSP xem) = SP test đang chờ admin đặt
+const dhCua = u => u === '@admin' ? DH.rows.filter(t => t.loai === 'dat_hang' && t.nguoi_duyet === '@admin') : DH.rows.filter(t => t.nguoi_lam === u);
 function dhTinh(u) {
-  const r = DH.rows.filter(t => t.nguoi_lam === u);
+  const r = dhCua(u);
   return { r, can: r.filter(dhCanAnh).length, lam: r.filter(t => ['moi', 'dang_lam', 'tra_lai', 'cho_duyet'].includes(t.trang_thai)).length,
     tre: r.filter(dhTre).length, dang: r.some(t => t.trang_thai === 'dang_lam') };
 }
@@ -768,6 +802,7 @@ function dhChon(u) { DH.chon = DH.chon === u ? '' : u; DH.loc = ''; dhVe(); }
 // Bấm vào người trong sơ đồ: chọn người đó + mở ngay bảng giao việc cho họ (nếu mình giao được)
 function dhBam(u) {
   DH.chon = u; DH.loc = ''; dhVe();
+  if (u === '@admin' && !ME.admin) return laPtsp() ? moForm('dat_hang') : undefined;
   if (ME.giaoDuoc.some(p => p.username === u)) moForm('giao', null, { nguoi_lam: [u] });
   else toast('Bạn không giao việc được cho ' + tenOf(u));
 }
@@ -775,7 +810,7 @@ function dhLoc(l) { DH.loc = DH.loc === l ? '' : l; dhVe(); }
 function dhVe() {
   const ng = dhNguoi();
   if (DH.chon && !ng.some(p => p.username === DH.chon)) DH.chon = '';
-  const pham = DH.chon ? DH.rows.filter(t => t.nguoi_lam === DH.chon) : DH.rows;
+  const pham = DH.chon ? dhCua(DH.chon) : DH.rows;
   // Trái: nhân sự
   const all = { can: DH.rows.filter(dhCanAnh).length, lam: DH.rows.filter(t => t.trang_thai === 'dang_lam').length };
   $('dhPeople').innerHTML = `<div class="dh-p${DH.chon ? '' : ' on'}" onclick="dhChon('')"><div class="dh-av" style="background:#334155">🏢</div><div><b>Cả đội</b><small>${all.lam} đang làm · ${all.can} chờ anh</small></div></div>` +
@@ -1148,8 +1183,8 @@ async function taiDs() {
   $('dsDem').textContent = d.rows.length + ' việc';
   if (!d.rows.length) { $('dsBody').innerHTML = '<div class="box empty">Không có việc nào.</div>'; return; }
   $('dsBody').innerHTML = `<table class="list"><thead><tr><th>#</th><th>Việc</th><th>Trạng thái</th><th>Người làm</th><th class="hide-m">Người giao</th><th>Hạn</th><th class="hide-m">Tiến độ</th><th></th></tr></thead><tbody>`
-    + d.rows.map(t => `<tr onclick="moViec(${t.id})"><td>${t.id}</td><td><b>${esc(t.tieu_de)}</b>${t.loai === 'de_xuat' ? ' <span class="tag dx">Đề xuất</span>' : ''}${t.uu_tien >= 3 ? ` <span class="tag ut-${t.uu_tien}">${UT[t.uu_tien]}</span>` : ''}${t.nhom ? ` <span class="tag">${esc(t.nhom)}</span>` : ''}</td>
-      <td><span class="tag st-${t.trang_thai}">${TT[t.trang_thai]}</span></td><td>${esc(t.nguoi_lam_ten)}</td><td class="hide-m">${esc(t.nguoi_giao_ten)}</td>
+    + d.rows.map(t => `<tr onclick="moViec(${t.id})"><td>${t.id}</td><td><b>${esc(t.tieu_de)}</b> ${tagLoai(t)}${t.uu_tien >= 3 ? ` <span class="tag ut-${t.uu_tien}">${UT[t.uu_tien]}</span>` : ''}${t.nhom ? ` <span class="tag">${esc(t.nhom)}</span>` : ''}</td>
+      <td><span class="tag st-${t.trang_thai}">${ttOf(t)}</span></td><td>${esc(t.nguoi_lam_ten)}</td><td class="hide-m">${esc(t.nguoi_giao_ten)}</td>
       <td>${hanHtml(t)}</td><td class="hide-m">${t.tien_do}%${t.ck_n ? ` · ☑ ${t.ck_x}/${t.ck_n}` : ''}</td>
       <td style="white-space:nowrap">${(t.nut || []).filter(a => ['nhan', 'duyet', 'tra_lai'].includes(a)).map(a => `<button class="btn sm ${NUT[a][1]}" onclick="event.stopPropagation();nhanh(${t.id},'${a}')">${NUT[a][0]}</button>`).join(' ')}</td></tr>`).join('')
     + '</tbody></table>';
@@ -1191,7 +1226,8 @@ async function nhanh(id, act) {
     if ((t.phuong_an || []).length > 1) return moViec(id);
   }
   if (act === 'huy' && !confirm('Huỷ việc này?')) return;
-  try { await api(`/oms/api/cv/viec/${id}/act`, { act }); toast({ nhan: '👍 Đã nhận việc', duyet: '✅ Đã duyệt', xong: '✅ Đã xong' }[act] || 'Đã cập nhật'); lamMoi(); }
+  const dat = [...DAT.rows, ...DH.rows].some(x => x.id === id && x.loai === 'dat_hang');
+  try { await api(`/oms/api/cv/viec/${id}/act`, { act }); toast({ nhan: '👍 Đã nhận việc', duyet: dat ? '✅ Đã đánh dấu đã đặt' : '✅ Đã duyệt', xong: '✅ Đã xong' }[act] || 'Đã cập nhật'); lamMoi(); }
   catch (e) { toast('❌ ' + e.message); }
 }
 
@@ -1206,20 +1242,24 @@ async function moViec(id, focus) {
   const pa = t.phuong_an || [];
   let h = `<button class="x" onclick="dong()">×</button>
     <h2>#${t.id} ${esc(t.tieu_de)}</h2>
-    <div class="row"><span class="tag st-${t.trang_thai}">${TT[t.trang_thai]}</span>${t.loai === 'de_xuat' ? '<span class="tag dx">Đề xuất</span>' : ''}
+    <div class="row"><span class="tag st-${t.trang_thai}">${ttOf(t)}</span>${tagLoai(t)}
       <span class="tag ${t.uu_tien >= 3 ? 'ut-' + t.uu_tien : ''}">Ưu tiên: ${UT[t.uu_tien]}</span>${t.nhom ? `<span class="tag">${esc(t.nhom)}</span>` : ''}
-      ${t.can_duyet ? '<span class="tag">Cần duyệt</span>' : '<span class="tag">Không cần duyệt</span>'}
+      ${t.loai === 'dat_hang' ? '' : t.can_duyet ? '<span class="tag">Cần duyệt</span>' : '<span class="tag">Không cần duyệt</span>'}
       ${d.sua ? `<button class="btn sm" style="margin-left:auto" onclick="moForm('${t.loai}', VIEC)">✏️ Sửa</button>` : ''}
       ${ME.admin ? `<button class="btn sm bad" onclick="xoaViec(${t.id})">🗑</button>` : ''}</div>
-    <div class="kv"><span>Người làm</span><b>${esc(t.nguoi_lam_ten)}</b><span>${t.loai === 'de_xuat' ? 'Gửi tới' : 'Người giao'}</span><b>${esc(t.loai === 'de_xuat' ? tenOf(t.nguoi_duyet) : t.nguoi_giao_ten)}</b>
+    <div class="kv"><span>${t.loai === 'dat_hang' ? 'Người đề xuất' : 'Người làm'}</span><b>${esc(t.nguoi_lam_ten)}</b><span>${laDx(t.loai) ? 'Gửi tới' : 'Người giao'}</span><b>${esc(laDx(t.loai) ? tenOf(t.nguoi_duyet) : t.nguoi_giao_ten)}</b>
       <span>Hạn</span><b>${t.han ? hanHtml(t) : 'Không hạn'}</b><span>Tạo lúc</span><span style="color:var(--tx)">${fmt(t.created_at)}${t.lap_id ? ' · tự động (việc lặp lại)' : ''}</span>
       ${t.gui_duyet_at ? `<span>Gửi duyệt</span><span style="color:var(--tx)">${fmt(t.gui_duyet_at)}</span>` : ''}${t.xong_at ? `<span>Xong lúc</span><span style="color:var(--tx)">${fmt(t.xong_at)}</span>` : ''}</div>`;
   if (t.mo_ta) h += `<div class="sec">Mô tả / yêu cầu</div><div class="pre">${esc(t.mo_ta)}</div>`;
   if (pa.length) h += `<div class="sec">Phương án${t.trang_thai === 'cho_duyet' && q.duyet && pa.length > 1 ? ' — chọn 1 để duyệt' : ''}</div>` + pa.map((p, i) =>
     `<label class="pa ${t.pa_chon === i ? 'on' : ''}">${t.trang_thai === 'cho_duyet' && q.duyet && pa.length > 1 ? `<input type="radio" name="paChon" value="${i}">` : ''}<div><b>PA${i + 1}.</b> ${esc(p)}${t.pa_chon === i ? ' <b style="color:var(--ok)">✓ đã chọn</b>' : ''}</div></label>`).join('');
-  if (t.ket_qua && t.loai === 'de_xuat') h += `<div class="sec">Nội dung đề xuất</div><div class="pre">${esc(t.ket_qua)}</div>`;
+  if (t.ket_qua && laDx(t.loai)) h += `<div class="sec">${t.loai === 'dat_hang' ? 'Ghi chú (số lượng, màu, mẫu…)' : 'Nội dung đề xuất'}</div><div class="pre">${esc(t.ket_qua)}</div>`;
+  if (t.loai === 'dat_hang' || (d.anh || []).length) {
+    h += `<div class="sec">Ảnh mẫu</div><div class="anh-ds">${(d.anh || []).map(a => `<div class="a"><a href="/oms/api/cv/anh/${a}" target="_blank"><img src="/oms/api/cv/anh/${a}" loading="lazy"></a>${d.suaAnh ? `<button title="Xoá ảnh" onclick="xoaAnh(${a}, ${t.id})">×</button>` : ''}</div>`).join('') || '<span class="empty" style="padding:0">Không có ảnh</span>'}</div>`
+      + (d.suaAnh ? `<div><button type="button" class="btn sm" style="margin-top:6px" onclick="this.nextElementSibling.click()">📷 Thêm ảnh</button><input type="file" accept="image/*" multiple hidden onchange="themAnhViec(${t.id}, this.files)"></div>` : '');
+  }
   // Checklist + tiến độ
-  if (d.checklist.length || coTheCapNhat) {
+  if (t.loai !== 'dat_hang' && (d.checklist.length || coTheCapNhat)) {
     h += `<div class="sec">Tiến độ: <span id="tdNum">${t.tien_do}</span>%</div>`;
     if (coTheCapNhat && !d.checklist.length) h += `<input type="range" min="0" max="100" step="5" value="${t.tien_do}" id="tdRange" oninput="$('tdNum').textContent=this.value">`;
     else h += `<div class="bar"><i style="width:${t.tien_do}%"></i></div>`;
@@ -1227,7 +1267,7 @@ async function moViec(id, focus) {
     if (coTheCapNhat) h += `<div class="row" style="margin-top:6px"><input id="tdGhi" placeholder="Ghi chú tiến độ (không bắt buộc)" style="flex:1"><button class="btn sm pri" onclick="luuTienDo()">Lưu tiến độ</button></div>`;
   }
   // Kết quả
-  if (t.loai !== 'de_xuat') {
+  if (!laDx(t.loai)) {
     const lk = t.lien_ket || [];
     if (q.lam && nut.includes('gui_duyet')) {
       h += `<div class="sec" id="secKq">Kết quả gửi duyệt</div><textarea id="kq" placeholder="Bạn đã làm gì, kết quả ra sao…">${esc(t.ket_qua || '')}</textarea>
@@ -1235,11 +1275,11 @@ async function moViec(id, focus) {
     } else if (t.ket_qua || lk.length) {
       h += `<div class="sec">Kết quả</div>${t.ket_qua ? `<div class="pre">${esc(t.ket_qua)}</div>` : ''}${lk.map(l => `<div><a href="${esc(/^https?:/.test(l) ? l : '#')}" target="_blank">${esc(l)}</a></div>`).join('')}`;
     }
-  } else if ((t.lien_ket || []).length) h += `<div class="sec">Liên kết</div>${t.lien_ket.map(l => `<div><a href="${esc(/^https?:/.test(l) ? l : '#')}" target="_blank">${esc(l)}</a></div>`).join('')}`;
+  } else if ((t.lien_ket || []).length) h += `<div class="sec">${t.loai === 'dat_hang' ? 'Link SP (1688…)' : 'Liên kết'}</div>${t.lien_ket.map(l => `<div><a href="${esc(/^https?:/.test(l) ? l : '#')}" target="_blank">${esc(l)}</a></div>`).join('')}`;
   if (t.ai_nhan_xet) h += `<div class="aibox">🤖 <b>AI nhận xét:</b> ${{ dat: '✅ Đạt yêu cầu', thieu: '⚠️ Có thể còn thiếu', khong_ro: '❔ Chưa đủ thông tin' }[t.ai_danh_gia] || ''}<div style="margin-top:4px;white-space:pre-wrap">${esc(t.ai_nhan_xet)}</div><div class="empty" style="padding:4px 0 0">AI chỉ gợi ý — người duyệt quyết định.</div></div>`;
   // Nút
-  if (nut.includes('tra_lai')) h += `<div class="sec">Duyệt</div><textarea id="lyDo" style="min-height:50px" placeholder="Lý do trả lại / việc cần sửa (bắt buộc khi trả lại)"></textarea>`;
-  h += `<div class="row" style="margin-top:12px">${nut.map(a => `<button class="btn ${NUT[a][1]}" onclick="hanhDong('${a}')">${NUT[a][0]}</button>`).join('')}</div>`;
+  if (nut.includes('tra_lai')) h += `<div class="sec">${t.loai === 'dat_hang' ? 'Đặt hàng' : 'Duyệt'}</div><textarea id="lyDo" style="min-height:50px" placeholder="${t.loai === 'dat_hang' ? 'Lý do không đặt (bắt buộc khi bấm Không đặt)' : 'Lý do trả lại / việc cần sửa (bắt buộc khi trả lại)'}"></textarea>`;
+  h += `<div class="row" style="margin-top:12px">${nut.map(a => `<button class="btn ${nutOf(t, a)[1]}" onclick="hanhDong('${a}')">${nutOf(t, a)[0]}</button>`).join('')}</div>`;
   // Lịch sử + bình luận
   h += `<div class="sec">Trao đổi & lịch sử</div><div class="tl">${d.bl.map(b => `<div class="it ${b.loai}"><div class="h">${esc(b.ten)} · ${fmt(b.at)}</div>${b.loai === 'ls' ? `<div>${esc(b.noi_dung)}</div>` : `<div class="b">${esc(b.noi_dung)}</div>`}</div>`).join('') || '<div class="empty">Chưa có</div>'}</div>
     <div class="row" style="margin-top:8px"><textarea id="blNd" style="min-height:44px;flex:1" placeholder="Viết bình luận… (người giao, người làm, người duyệt đều nhận thông báo)"></textarea><button class="btn pri" onclick="guiBl()">Gửi</button></div>`;
@@ -1276,7 +1316,7 @@ async function hanhDong(act) {
   try {
     if (document.querySelector('[data-ck]') && ['gui_duyet', 'xong'].includes(act) && (VIEC.quyen.lam || VIEC.quyen.quanLy) && !['xong', 'huy'].includes(t.trang_thai)) await luuTienDo(true);
     await api(`/oms/api/cv/viec/${t.id}/act`, body);
-    toast({ gui_duyet: '📤 Đã gửi duyệt', duyet: '✅ Đã duyệt', tra_lai: '↩ Đã trả lại', xong: '✅ Đã xong', nhan: '👍 Đã nhận' }[act] || 'Đã cập nhật');
+    toast(t.loai === 'dat_hang' && { duyet: '✅ Đã đánh dấu đã đặt', tra_lai: '✖ Đã báo không đặt' }[act] || { gui_duyet: '📤 Đã gửi duyệt', duyet: '✅ Đã duyệt', tra_lai: '↩ Đã trả lại', xong: '✅ Đã xong', nhan: '👍 Đã nhận' }[act] || 'Đã cập nhật');
     moViec(t.id); lamMoi();
   } catch (e) { toast('❌ ' + e.message); }
 }
@@ -1300,6 +1340,7 @@ function pickHtml(id, list, chon = [], radio = false) {
 }
 const chonPick = id => [...document.querySelectorAll(`#${id} input:checked`)].map(x => x.value);
 function moForm(loai, sua = null, mau = null) {
+  if (loai === 'dat_hang') return moFormDat(sua);
   const t = sua?.t || mau || {};
   const dx = loai === 'de_xuat';
   if (!dx && !ME.giaoDuoc.length) return toast('Bạn không giao việc được');
@@ -1350,6 +1391,123 @@ async function luuForm(loai, id) {
     toast(loai === 'de_xuat' ? '📨 Đã gửi đề xuất' : `📋 Đã giao ${r.ids.length} việc`);
     dong(); lamMoi();
   } catch (e) { toast('❌ ' + e.message); }
+}
+
+// ---------- Đặt SP test (PTSP → Admin), mỗi SP 1 việc ----------
+let DAT_ANH = []; // ảnh chờ gửi khi tạo mới: [{ url (dataURL) }]
+function moFormDat(sua = null) {
+  const t = sua?.t || {};
+  DAT_ANH = [];
+  $('mBody').innerHTML = `<button class="x" onclick="dong()">×</button><h2>${sua ? '✏️ Sửa đề xuất đặt SP' : '🛒 Đề xuất đặt SP test'}</h2>
+    ${sua ? '' : '<div class="empty" style="margin-top:-6px">Gửi Admin đặt mẫu về test. Mỗi sản phẩm 1 phiếu: Admin bấm <b>Đã đặt</b> thì bạn thấy ngay SP nào đã đặt, SP nào chưa.</div>'}
+    <div class="frm">
+    <div class="f full"><label>Tên sản phẩm *</label><input id="dTen" value="${esc(t.tieu_de || '')}" maxlength="255" placeholder="vd: Máy massage cổ cầm tay"></div>
+    <div class="f full"><label>Link 1688 / link SP (mỗi dòng 1 link)</label><textarea id="dLk" style="min-height:50px" placeholder="https://detail.1688.com/offer/…">${esc((t.lien_ket || []).join('\n'))}</textarea></div>
+    <div class="f full"><label>Ghi chú cho Admin (số lượng, màu, phân loại, giá…)</label><textarea id="dGc" style="min-height:70px">${esc(t.ket_qua || '')}</textarea></div>
+    ${sua ? '' : `<div class="f full"><label>Ảnh chụp mẫu cần đặt (chọn ảnh hoặc dán Ctrl+V)</label>
+      <div class="anh-ds" id="dAnh"></div>
+      <div><button type="button" class="btn sm" style="margin-top:6px" onclick="this.nextElementSibling.click()">📷 Chọn ảnh</button><input type="file" accept="image/*" multiple hidden onchange="datChonAnh(this.files);this.value=''"></div></div>`}
+    <div class="f"><label>Ưu tiên</label><select id="dUt">${[1, 2, 3, 4].map(n => `<option value="${n}" ${(t.uu_tien || 2) == n ? 'selected' : ''}>${UT[n]}</option>`).join('')}</select></div>
+    <div class="f full row">${sua ? `<button class="btn pri" onclick="luuDat(${t.id})">Lưu${t.trang_thai === 'tra_lai' ? ' & gửi lại' : ''}</button><button class="btn" onclick="moViec(${t.id})">Huỷ</button>`
+      : `<button class="btn pri" onclick="luuDat(0)">Gửi Admin</button><button class="btn" onclick="luuDat(0, true)">Gửi & thêm SP khác</button><button class="btn" onclick="dong()">Huỷ</button>`}</div></div>`;
+  $('modal').classList.remove('hidden');
+  $('dTen').focus();
+}
+// Thu ảnh về JPEG ≤ 1600px để gửi nhanh, dưới giới hạn 3 MB của máy chủ
+function nenAnh(file) {
+  return new Promise((ok, loi) => {
+    if (!/^image\//.test(file.type)) return loi(new Error('Không phải ảnh'));
+    const fr = new FileReader();
+    fr.onerror = () => loi(new Error('Không đọc được ảnh'));
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => loi(new Error('Ảnh hỏng'));
+      im.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(im.width, im.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        ok(c.toDataURL('image/jpeg', 0.85));
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+async function datChonAnh(files) {
+  for (const f of [...files]) {
+    if (DAT_ANH.length >= 8) { toast('Tối đa 8 ảnh'); break; }
+    try { DAT_ANH.push(await nenAnh(f)); } catch (e) { toast('❌ ' + e.message); }
+  }
+  veDatAnh();
+}
+function veDatAnh() {
+  if (!$('dAnh')) return;
+  $('dAnh').innerHTML = DAT_ANH.map((u, i) => `<div class="a"><img src="${u}"><button title="Bỏ ảnh" onclick="DAT_ANH.splice(${i},1);veDatAnh()">×</button></div>`).join('');
+}
+// Dán ảnh (Ctrl+V / ảnh chụp màn hình) khi form đặt SP đang mở
+document.addEventListener('paste', e => {
+  if (!$('dAnh')) return;
+  const fs = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file' && i.type.startsWith('image/')).map(i => i.getAsFile());
+  if (fs.length) { e.preventDefault(); datChonAnh(fs); }
+});
+async function guiAnh(id, ds) {
+  let loi = 0;
+  for (const u of ds) { try { await api(`/oms/api/cv/viec/${id}/anh`, { anh: u }); } catch (e) { loi++; toast('❌ Ảnh: ' + e.message); } }
+  return loi;
+}
+async function luuDat(id, them = false) {
+  const b = { tieu_de: $('dTen').value.trim(), lien_ket: dong_('dLk'), uu_tien: Number($('dUt').value) };
+  const gc = $('dGc').value;
+  if (!b.tieu_de) return toast('Nhập tên sản phẩm');
+  try {
+    if (id) {
+      await api(`/oms/api/cv/viec/${id}/sua`, { ...b, ket_qua: gc });
+      toast('Đã lưu'); moViec(id); lamMoi(); return;
+    }
+    if (!gc.trim() && !b.lien_ket.length && !DAT_ANH.length) return toast('Nhập link 1688, ghi chú hoặc ảnh mẫu');
+    const r = await api('/oms/api/cv/tao', { ...b, loai: 'dat_hang', ket_qua: gc, nhom: 'Sản phẩm', co_anh: DAT_ANH.length > 0 });
+    const loi = DAT_ANH.length ? await guiAnh(r.ids[0], DAT_ANH) : 0;
+    toast(loi ? `🛒 Đã gửi, ${loi} ảnh lỗi — mở phiếu để thêm lại` : '🛒 Đã gửi Admin');
+    if (them) moFormDat(); else dong();
+    lamMoi();
+  } catch (e) { toast('❌ ' + e.message); }
+}
+async function themAnhViec(id, files) {
+  const ds = [];
+  for (const f of [...files]) { try { ds.push(await nenAnh(f)); } catch (e) { toast('❌ ' + e.message); } }
+  if (ds.length) { await guiAnh(id, ds); moViec(id); lamMoi(); }
+}
+async function xoaAnh(a, id) {
+  if (!confirm('Xoá ảnh này?')) return;
+  try { await api(`/oms/api/cv/anh/${a}/xoa`, {}); moViec(id); lamMoi(); } catch (e) { toast('❌ ' + e.message); }
+}
+// Tab Đặt SP test: PTSP thấy SP mình gửi, Admin thấy tất cả + bấm Đã đặt
+let DAT = { loc: 'cho_duyet', rows: [] };
+async function taiDat() {
+  try { DAT.rows = (await api('/oms/api/cv/list?loai=dat_hang&xong=1')).rows || []; } catch (e) { return toast('❌ ' + e.message); }
+  veDat();
+}
+function datLoc(l) { DAT.loc = l; veDat(); }
+function veDat() {
+  const n = k => DAT.rows.filter(t => t.trang_thai === k).length;
+  $('nDat').textContent = n('cho_duyet') ? `(${n('cho_duyet')})` : '';
+  const locs = [['cho_duyet', '🟡 Chờ đặt'], ['xong', '✅ Đã đặt'], ['tra_lai', '✖ Không đặt'], ['', 'Tất cả']];
+  $('datLoc').innerHTML = locs.map(([k, ten]) => `<button class="btn sm ${DAT.loc === k ? 'pri' : ''}" onclick="datLoc('${k}')">${ten} (${k ? n(k) : DAT.rows.length})</button>`).join('')
+    + (laPtsp() ? '<button class="btn sm" style="margin-left:auto" onclick="moForm(\'dat_hang\')">＋ Đề xuất SP</button>' : '');
+  const ds = DAT.rows.filter(t => !DAT.loc || t.trang_thai === DAT.loc);
+  $('datDs').innerHTML = ds.map(t => {
+    const lk = (t.lien_ket || [])[0];
+    const nut = (t.nut || []).filter(a => ['duyet', 'tra_lai'].includes(a));
+    return `<div class="dat-r" onclick="moViec(${t.id})">
+      ${t.anh1 ? `<img class="im" src="/oms/api/cv/anh/${t.anh1}" loading="lazy">` : '<div class="im">📦</div>'}
+      <div class="nd"><b>${esc(t.tieu_de)}</b>
+        ${lk ? `<a class="lk1" href="${esc(/^https?:/.test(lk) ? lk : '#')}" target="_blank" onclick="event.stopPropagation()">${esc(lk)}</a>` : ''}
+        ${t.ket_qua ? `<div class="gc">${esc(t.ket_qua)}</div>` : ''}
+        <div class="meta" style="font-size:12px;color:var(--mu)">${ME.admin ? `👤 ${esc(t.nguoi_lam_ten)} · ` : ''}gửi ${fmt(t.created_at)}${t.xong_at && t.trang_thai === 'xong' ? ` · đặt ${fmt(t.xong_at)}` : ''}${t.anh_n > 1 ? ` · 📷 ${t.anh_n}` : ''}</div></div>
+      <div class="ac"><span class="tag st-${t.trang_thai}">${ttOf(t)}</span>${t.uu_tien >= 3 ? `<span class="tag ut-${t.uu_tien}">${UT[t.uu_tien]}</span>` : ''}
+        ${nut.map(a => `<button class="btn sm ${nutOf(t, a)[1]}" onclick="event.stopPropagation();nhanh(${t.id},'${a}')">${nutOf(t, a)[0]}</button>`).join('')}</div></div>`;
+  }).join('') || `<div class="empty">${DAT.loc === 'cho_duyet' ? 'Không có SP nào chờ đặt' : 'Chưa có'}</div>`;
 }
 
 // ---------- AI: giao bằng câu ----------

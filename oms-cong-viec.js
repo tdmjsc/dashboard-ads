@@ -18,6 +18,10 @@ export const MO = ['moi', 'dang_lam', 'tra_lai', 'tam_dung', 'cho_duyet']; // ch
 const CAN_LAM = ['moi', 'dang_lam', 'tra_lai'];
 export const UU_TIEN = { 1: 'Thấp', 2: 'Thường', 3: 'Cao', 4: 'Gấp' };
 export const ADMIN = '@admin'; // nguoi_duyet = bất kỳ admin nào
+// Đề xuất gửi lên (người làm = người gửi, chờ người duyệt): 'de_xuat' (xin duyệt) và 'dat_hang' (PTSP đề xuất SP test
+// cho admin đặt về; người dùng yêu cầu 14/12/2026: mỗi SP 1 việc, link 1688 + ghi chú + ảnh mẫu; admin bấm "Đã đặt" = duyệt
+// → Xong, "Không đặt" = trả lại kèm lý do). Trên trang: Chờ duyệt = "Chờ đặt", Xong = "Đã đặt", Bị trả lại = "Không đặt".
+export const laDx = loai => loai === 'de_xuat' || loai === 'dat_hang';
 
 // ---- Giờ ----
 export const utcStr = (d = new Date()) => new Date(d).toISOString().slice(0, 19).replace('T', ' ');
@@ -60,7 +64,7 @@ export function chuyen(t, act, q, body = {}) {
       if (!t.can_duyet) return no('Việc này không cần duyệt — bấm Xong');
       return CAN_LAM.includes(tt) ? { tt: 'cho_duyet' } : no();
     case 'xong':
-      if (t.loai === 'de_xuat') return no('Đề xuất phải được người duyệt duyệt');
+      if (laDx(t.loai)) return no(t.loai === 'dat_hang' ? 'Admin bấm Đã đặt' : 'Đề xuất phải được người duyệt duyệt');
       if (q.lam && !t.can_duyet && CAN_LAM.includes(tt)) return { tt: 'xong' };
       if ((q.duyet || q.quanLy) && MO.includes(tt)) return { tt: 'xong' };
       return no(q.lam && t.can_duyet ? 'Việc cần duyệt — bấm Gửi duyệt' : '');
@@ -240,7 +244,7 @@ export function khopNguoi(ten, nguoi) {
 }
 
 // =====================================================================
-export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase = async () => {}, meOf, getTeamLead = () => ({}), push = async () => {} }) {
+export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonParser, wrap, ensureBase = async () => {}, meOf, getTeamLead = () => ({}), push = async () => {} }) {
   const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.TG_ADS_PUBLIC_URL || 'https://ads.tdmjsc.com').replace(/\/+$/, '');
   let ready = null;
   const ensure = () => (ready ||= ensureNow().catch(e => { ready = null; throw e; }));
@@ -298,6 +302,11 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
       id INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(60) NOT NULL, noi_dung VARCHAR(500) NOT NULL, ghi_chu TEXT NULL,
       han VARCHAR(19) NOT NULL DEFAULT '', nhac TINYINT NOT NULL DEFAULT 0, sao TINYINT NOT NULL DEFAULT 0,
       xong_at VARCHAR(19) NOT NULL DEFAULT '', created_at VARCHAR(19) NOT NULL, KEY k_u (username, xong_at), KEY k_han (nhac, han)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // Ảnh đính kèm (ảnh mẫu SP của việc Đặt SP test): lưu trong MySQL (có trong backup DB, không như DATA_DIR)
+    await db(`CREATE TABLE IF NOT EXISTS oms_cv_anh (
+      id INT AUTO_INCREMENT PRIMARY KEY, cv_id INT NOT NULL, mime VARCHAR(40) NOT NULL, du_lieu MEDIUMBLOB NOT NULL,
+      username VARCHAR(60) NOT NULL DEFAULT '', at VARCHAR(19) NOT NULL, KEY k_cv (cv_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
     await db(`CREATE TABLE IF NOT EXISTS oms_cv_bao (
       ngay VARCHAR(10) PRIMARY KEY, at VARCHAR(19) NOT NULL, du_lieu MEDIUMTEXT NULL, van_ban MEDIUMTEXT NULL, ai MEDIUMTEXT NULL, loi TEXT NULL
@@ -446,8 +455,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     const pa = parseJson(t.phuong_an, []);
     const rows = [];
     if (pa.length > 1) rows.push(...pa.slice(0, 5).map((p, i) => [{ text: `✅ Chọn PA${i + 1}: ${String(p).slice(0, 40)}`, callback_data: `cv|pa|${t.id}|${i}` }]));
-    else rows.push([{ text: '✅ Duyệt', callback_data: `cv|ok|${t.id}` }]);
-    rows.push([{ text: '↩ Trả lại', callback_data: `cv|tl|${t.id}` }, ...nutMo(t.id)]);
+    else rows.push([{ text: t.loai === 'dat_hang' ? '✅ Đã đặt' : '✅ Duyệt', callback_data: `cv|ok|${t.id}` }]);
+    rows.push([{ text: t.loai === 'dat_hang' ? '✖ Không đặt' : '↩ Trả lại', callback_data: `cv|tl|${t.id}` }, ...nutMo(t.id)]);
     return rows;
   }
   const dongViec = t => `<b>#${t.id} ${esc(t.tieu_de)}</b>` + (t.han ? `\n⏰ Hạn: ${fmtVN(t.han)}` : '') + (t.uu_tien >= 3 ? ` · ${UU_TIEN[t.uu_tien]}` : '');
@@ -471,7 +480,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
   async function taoViec(me, ctx, b, { tuLap = null } = {}) {
     const tieuDe = String(b.tieu_de || '').trim().slice(0, 255);
     if (!tieuDe) return { err: 'Nhập tên việc' };
-    const loai = ['giao', 'de_xuat'].includes(b.loai) ? b.loai : 'giao';
+    const loai = ['giao', 'de_xuat', 'dat_hang'].includes(b.loai) ? b.loai : 'giao';
     const now = utcStr();
     const han = b.han ? (b.han.length === 19 && !b.han.includes('T') ? b.han : vnToUtc(b.han)) : '';
     if (b.han && !han) return { err: 'Hạn không hợp lệ' };
@@ -481,9 +490,10 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     const uuTien = [1, 2, 3, 4].includes(Number(b.uu_tien)) ? Number(b.uu_tien) : 2;
     const ten = u => (ctx.nguoi.find(p => p.username === u) || {}).ten || u;
     let ds, duyet, canDuyet, tt;
-    if (loai === 'de_xuat') {
-      // Đề xuất / xin duyệt: người làm = mình, người duyệt = admin hoặc lead của mình
-      duyet = b.nguoi_duyet === ADMIN || !b.nguoi_duyet ? ADMIN : String(b.nguoi_duyet);
+    if (loai === 'dat_hang' && !String(b.ket_qua || '').trim() && !lienKet.length && !b.co_anh) return { err: 'Nhập link 1688, ghi chú hoặc ảnh mẫu' };
+    if (laDx(loai)) {
+      // Đề xuất / xin duyệt: người làm = mình, người duyệt = admin hoặc lead của mình (đặt SP test: luôn admin)
+      duyet = loai === 'dat_hang' || b.nguoi_duyet === ADMIN || !b.nguoi_duyet ? ADMIN : String(b.nguoi_duyet);
       if (duyet !== ADMIN && !ctx.leads.includes(duyet)) return { err: 'Chỉ gửi đề xuất cho admin hoặc trưởng nhóm của bạn' };
       ds = [me.username]; canDuyet = 1; tt = 'cho_duyet';
     } else {
@@ -504,14 +514,18 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [tieuDe, String(b.mo_ta || '').slice(0, 20000), String(b.nhom || '').trim().slice(0, 60), uuTien, loai, tu ? 'dang_lam' : tt,
           me.username, String(me.ho_ten || ten(me.username)).slice(0, 120), u, ten(u).slice(0, 120),
-          duyet, tu ? 0 : canDuyet, han, loai === 'de_xuat' ? String(b.ket_qua || '').slice(0, 20000) : null,
-          JSON.stringify(lienKet), JSON.stringify(pa), tuLap, dot, now, now, loai === 'de_xuat' ? now : null]);
+          duyet, tu ? 0 : canDuyet, han, laDx(loai) ? String(b.ket_qua || '').slice(0, 20000) : null,
+          JSON.stringify(lienKet), JSON.stringify(pa), tuLap, dot, now, now, laDx(loai) ? now : null]);
       const id = r.insertId;
       ids.push(id);
       for (const [i, c] of checklist.entries()) await db('INSERT INTO oms_cv_check (cv_id, noi_dung, thu_tu) VALUES (?,?,?)', [id, c, i]);
-      await ghi(id, me, 'ls', loai === 'de_xuat' ? `Gửi đề xuất cho ${duyet === ADMIN ? 'Admin' : ten(duyet)}` : tuLap ? 'Tạo tự động (việc lặp lại)' : `Giao cho ${ten(u)}`);
+      await ghi(id, me, 'ls', loai === 'dat_hang' ? 'Đề xuất đặt SP test cho Admin' : loai === 'de_xuat' ? `Gửi đề xuất cho ${duyet === ADMIN ? 'Admin' : ten(duyet)}` : tuLap ? 'Tạo tự động (việc lặp lại)' : `Giao cho ${ten(u)}`);
       const t = await layViec(id);
-      if (loai === 'de_xuat') {
+      if (loai === 'dat_hang') {
+        thongBao(duyet, { title: `🛒 Đề xuất đặt SP test: ${tieuDe}`, body: `${ten(me.username)} gửi`, bo: me.username,
+          tg: { text: `🛒 <b>Đề xuất đặt SP test</b> từ ${esc(ten(me.username))}\n${dongViec(t)}` + (lienKet.length ? '\n' + lienKet.slice(0, 3).map(esc).join('\n') : '')
+            + (t.ket_qua ? `\n\n${esc(String(t.ket_qua).slice(0, 600))}` : ''), buttons: nutDuyet(t) } }).catch(() => {});
+      } else if (loai === 'de_xuat') {
         thongBao(duyet, { title: `🟡 Đề xuất chờ duyệt: ${tieuDe}`, body: `${ten(me.username)} gửi đề xuất`, bo: me.username,
           tg: { text: `🟡 <b>Đề xuất chờ duyệt</b> từ ${esc(ten(me.username))}\n${dongViec(t)}` + (pa.length ? '\n' + pa.map((p, i) => `PA${i + 1}: ${esc(p)}`).join('\n') : '') + (t.ket_qua ? `\n\n${esc(String(t.ket_qua).slice(0, 600))}` : ''), buttons: nutDuyet(t) } }).catch(() => {});
       } else if (!tu) {
@@ -550,7 +564,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     // Đổi trạng thái có điều kiện (2 người bấm cùng lúc → 1 người được)
     const u = await db(`UPDATE oms_cv SET ${set.join(', ')} WHERE id=? AND trang_thai=?`, [...p, id, t.trang_thai]);
     if (!u.affectedRows) return { err: 'Việc vừa được người khác cập nhật — tải lại', code: 409 };
-    const TEN_HD = { nhan: 'Nhận việc', gui_duyet: 'Gửi duyệt', xong: 'Đánh dấu xong', duyet: 'Duyệt', tra_lai: 'Trả lại', tam_dung: 'Tạm dừng', tiep_tuc: 'Tiếp tục', huy: 'Huỷ', mo_lai: 'Mở lại' };
+    const TEN_HD = t.loai === 'dat_hang' ? { gui_duyet: 'Gửi lại đề xuất', duyet: 'Đã đặt', tra_lai: 'Không đặt', huy: 'Huỷ', mo_lai: 'Mở lại', xong: 'Xong' } : { nhan: 'Nhận việc', gui_duyet: 'Gửi duyệt', xong: 'Đánh dấu xong', duyet: 'Duyệt', tra_lai: 'Trả lại', tam_dung: 'Tạm dừng', tiep_tuc: 'Tiếp tục', huy: 'Huỷ', mo_lai: 'Mở lại' };
     await ghi(id, me, 'ls', `${TEN_HD[act]}: ${TT[t.trang_thai]} → ${TT[r.tt]}${ghiChu}`);
     if (act === 'tra_lai') await ghi(id, me, 'bl', '↩ Trả lại: ' + String(body.ly_do).trim());
     const t2 = await layViec(id);
@@ -558,6 +572,12 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     // Thông báo
     if (act === 'gui_duyet') {
       sauGuiDuyet(t2, me).catch(e => console.error('[CV] gửi duyệt:', e.message));
+    } else if (t.loai === 'dat_hang' && act === 'duyet') {
+      thongBao(t.nguoi_lam, { title: `🛒 Đã đặt: ${t.tieu_de}`, body: `${ai} đã đặt SP này`, bo: me.username,
+        tg: { text: `🛒 <b>Đã đặt SP test</b> — ${esc(ai)}\n${dongViec(t2)}`, buttons: [nutMo(id)] } }).catch(() => {});
+    } else if (t.loai === 'dat_hang' && act === 'tra_lai') {
+      thongBao(t.nguoi_lam, { title: `✖ Không đặt: ${t.tieu_de}`, body: String(body.ly_do).trim(), bo: me.username,
+        tg: { text: `✖ <b>Không đặt SP này</b> — ${esc(ai)}\n${dongViec(t2)}\n\nLý do: ${esc(String(body.ly_do).trim())}`, buttons: [nutMo(id)] } }).catch(() => {});
     } else if (act === 'duyet' || (act === 'xong' && !q.lam)) {
       thongBao(t.nguoi_lam, { title: `✅ Đã duyệt: ${t.tieu_de}`, body: `${ai} đã duyệt${ghiChu}`, bo: me.username,
         tg: { text: `✅ <b>Đã duyệt</b> bởi ${esc(ai)}\n${dongViec(t2)}${esc(ghiChu)}`, buttons: [nutMo(id)] } }).catch(() => {});
@@ -816,20 +836,25 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     if (q.loc === 'nghi_treo') { w.push("trang_thai IN ('moi','dang_lam') AND cap_nhat_at<?"); p.push(utcStr(Date.now() - (Number(c.treo_gio) || 48) * 3600e3)); }
     if (q.nguoi) { w.push('nguoi_lam=?'); p.push(String(q.nguoi)); }
     if (q.nhom) { w.push('nhom=?'); p.push(String(q.nhom)); }
+    if (q.loai) { w.push('loai=?'); p.push(String(q.loai)); }
     if (q.q) { w.push('(tieu_de LIKE ? OR mo_ta LIKE ? OR id=?)'); const s = '%' + String(q.q).trim() + '%'; p.push(s, s, Number(String(q.q).replace(/\D/g, '')) || 0); }
     if (q.tu) { w.push('created_at>=?'); p.push(vnDayStartUtc(String(q.tu).slice(0, 10))); }
     if (q.den) { w.push('created_at<?'); p.push(vnDayStartUtc(addDays(String(q.den).slice(0, 10), 1))); }
     const rows = await db(`SELECT id, tieu_de, nhom, uu_tien, loai, trang_thai, nguoi_giao, nguoi_giao_ten, nguoi_lam, nguoi_lam_ten, nguoi_duyet,
-      can_duyet, han, tien_do, created_at, cap_nhat_at, gui_duyet_at, xong_at, so_tra_lai, ai_danh_gia, phuong_an, dot, lap_id
+      can_duyet, han, tien_do, created_at, cap_nhat_at, gui_duyet_at, xong_at, so_tra_lai, ai_danh_gia, phuong_an, dot, lap_id,
+      IF(loai='dat_hang', LEFT(ket_qua, 500), NULL) AS ket_qua, IF(loai='dat_hang', lien_ket, NULL) AS lien_ket
       FROM oms_cv WHERE ${w.join(' AND ')}
       ORDER BY FIELD(trang_thai,'cho_duyet','tra_lai','dang_lam','moi','tam_dung','xong','huy'), (han='') , han, id DESC LIMIT 1000`, p);
     const ids = rows.map(r => r.id);
     const ck = ids.length ? await db(`SELECT cv_id, COUNT(*) AS n, SUM(xong) AS x FROM oms_cv_check WHERE cv_id IN (${ids.map(() => '?').join(',')}) GROUP BY cv_id`, ids) : [];
     const bl = ids.length ? await db(`SELECT cv_id, COUNT(*) AS n FROM oms_cv_bl WHERE loai='bl' AND cv_id IN (${ids.map(() => '?').join(',')}) GROUP BY cv_id`, ids) : [];
     const ckm = Object.fromEntries(ck.map(r => [r.cv_id, r])), blm = Object.fromEntries(bl.map(r => [r.cv_id, Number(r.n)]));
+    const dh = rows.filter(r => r.loai === 'dat_hang').map(r => r.id);
+    const an = dh.length ? await db(`SELECT cv_id, MIN(id) AS a1, COUNT(*) AS n FROM oms_cv_anh WHERE cv_id IN (${dh.map(() => '?').join(',')}) GROUP BY cv_id`, dh) : [];
+    const anm = Object.fromEntries(an.map(r => [r.cv_id, r]));
     res.set('Cache-Control', 'no-store').json({ now: nowS, rows: rows.map(r => {
       const qq = quyen(r, me, ctx);
-      return { ...r, phuong_an: parseJson(r.phuong_an, []), ck_n: Number(ckm[r.id]?.n || 0), ck_x: Number(ckm[r.id]?.x || 0), bl_n: blm[r.id] || 0, nut: nutCho(r, qq) };
+      return { ...r, phuong_an: parseJson(r.phuong_an, []), lien_ket: parseJson(r.lien_ket, []), anh1: anm[r.id]?.a1 || null, anh_n: Number(anm[r.id]?.n || 0), ck_n: Number(ckm[r.id]?.n || 0), ck_x: Number(ckm[r.id]?.x || 0), bl_n: blm[r.id] || 0, nut: nutCho(r, qq) };
     }) });
   }));
 
@@ -842,7 +867,10 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     const checklist = await db('SELECT id, noi_dung, xong FROM oms_cv_check WHERE cv_id=? ORDER BY thu_tu, id', [t.id]);
     const bl = await db('SELECT id, at, username, ten, loai, noi_dung FROM oms_cv_bl WHERE cv_id=? ORDER BY id', [t.id]);
     res.set('Cache-Control', 'no-store').json({ t: { ...t, lien_ket: parseJson(t.lien_ket, []), phuong_an: parseJson(t.phuong_an, []) },
-      checklist, bl, quyen: q, nut: nutCho(t, q), sua: q.quanLy || (q.lam && t.loai === 'de_xuat' && t.trang_thai === 'tra_lai') });
+      checklist, bl, quyen: q, nut: nutCho(t, q), sua: q.quanLy || (q.lam && laDx(t.loai) && t.trang_thai === 'tra_lai'),
+      anh: (await db('SELECT id FROM oms_cv_anh WHERE cv_id=? ORDER BY id', [t.id])).map(r => r.id),
+      // Đặt SP test: người gửi thêm / xoá ảnh khi còn chờ đặt hoặc bị trả lại
+      suaAnh: t.loai === 'dat_hang' && (q.lam || me.role === 'admin') && ['cho_duyet', 'tra_lai'].includes(t.trang_thai) });
   }));
 
   app.post('/oms/api/cv/tao', auth, jsonParser, wrap(async (req, res) => {
@@ -858,7 +886,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     const t = await layViec(Number(req.params.id));
     if (!t) return res.status(404).json({ error: 'Không có việc này' });
     const q = quyen(t, me, ctx);
-    const deXuatLai = q.lam && t.loai === 'de_xuat' && t.trang_thai === 'tra_lai';
+    const deXuatLai = q.lam && laDx(t.loai) && t.trang_thai === 'tra_lai';
     if (!q.quanLy && !deXuatLai) return res.status(403).json({ error: 'Bạn không sửa được việc này' });
     const set = [], p = [], doi = [];
     const sua = (col, v, ten) => { if (v !== undefined && String(v) !== String(t[col] ?? '')) { set.push(col + '=?'); p.push(v); doi.push(ten); } };
@@ -873,8 +901,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     }
     if (b.lien_ket !== undefined && Array.isArray(b.lien_ket)) sua('lien_ket', JSON.stringify(b.lien_ket.map(x => String(x).trim().slice(0, 500)).filter(Boolean).slice(0, 20)), 'liên kết');
     if (b.phuong_an !== undefined && Array.isArray(b.phuong_an)) sua('phuong_an', JSON.stringify(b.phuong_an.map(x => String(x).trim().slice(0, 500)).filter(Boolean).slice(0, 5)), 'phương án');
-    if (b.ket_qua !== undefined && deXuatLai) sua('ket_qua', String(b.ket_qua).slice(0, 20000), 'nội dung đề xuất');
-    if (q.quanLy && t.loai !== 'de_xuat') {
+    if (b.ket_qua !== undefined && (deXuatLai || (t.loai === 'dat_hang' && q.lam && t.trang_thai === 'cho_duyet'))) sua('ket_qua', String(b.ket_qua).slice(0, 20000), t.loai === 'dat_hang' ? 'ghi chú' : 'nội dung đề xuất');
+    if (q.quanLy && !laDx(t.loai)) {
       if (b.can_duyet !== undefined) sua('can_duyet', b.can_duyet ? 1 : 0, 'cần duyệt');
       if (b.nguoi_lam && b.nguoi_lam !== t.nguoi_lam) {
         const ok = giaoDuocCho(me, ctx).find(x => x.username === b.nguoi_lam);
@@ -901,6 +929,42 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
       } else if (me.username !== t.nguoi_lam) thongBao(t.nguoi_lam, { title: `✏️ Việc được sửa: ${t.tieu_de}`, body: doi.join(', '), bo: me.username }).catch(() => {});
     }
     res.json({ ok: true, doi });
+  }));
+
+  // ---- Ảnh đính kèm (Đặt SP test) ----
+  // POST {anh: dataURL jpeg/png/webp ≤ 3 MB} — server.js bỏ qua express.json() chung cho đường này (giới hạn 100 KB)
+  const ANH_MAX = 8;
+  app.post('/oms/api/cv/viec/:id/anh', auth, jsonAnh, wrap(async (req, res) => {
+    const me = req.cvMe, ctx = await ctxOf(me);
+    const t = await layViec(Number(req.params.id));
+    if (!t) return res.status(404).json({ error: 'Không có việc này' });
+    const q = quyen(t, me, ctx);
+    if (!(q.lam || q.duyet || q.quanLy)) return res.status(403).json({ error: 'Bạn không thêm ảnh được cho việc này' });
+    const m = String((req.body || {}).anh || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return res.status(400).json({ error: 'Ảnh không hợp lệ (JPG / PNG / WEBP)' });
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 3 * 1024 * 1024) return res.status(400).json({ error: 'Ảnh quá 3 MB' });
+    const [{ n }] = await db('SELECT COUNT(*) AS n FROM oms_cv_anh WHERE cv_id=?', [t.id]);
+    if (Number(n) >= ANH_MAX) return res.status(400).json({ error: `Tối đa ${ANH_MAX} ảnh / việc` });
+    const r = await db('INSERT INTO oms_cv_anh (cv_id, mime, du_lieu, username, at) VALUES (?,?,?,?,?)', [t.id, m[1], buf, me.username, utcStr()]);
+    res.json({ ok: true, id: r.insertId });
+  }));
+  app.get('/oms/api/cv/anh/:id', auth, wrap(async (req, res) => {
+    const me = req.cvMe, ctx = await ctxOf(me);
+    const [a] = await db('SELECT a.id, a.cv_id, a.mime, a.du_lieu FROM oms_cv_anh a WHERE a.id=?', [Number(req.params.id)]);
+    const t = a && await layViec(a.cv_id);
+    if (!t || !quyen(t, me, ctx).xem) return res.status(404).json({ error: 'Không có ảnh' });
+    res.set('Cache-Control', 'private, max-age=86400').type(a.mime).send(a.du_lieu);
+  }));
+  app.post('/oms/api/cv/anh/:id/xoa', auth, wrap(async (req, res) => {
+    const me = req.cvMe, ctx = await ctxOf(me);
+    const [a] = await db('SELECT id, cv_id FROM oms_cv_anh WHERE id=?', [Number(req.params.id)]);
+    const t = a && await layViec(a.cv_id);
+    if (!t) return res.status(404).json({ error: 'Không có ảnh' });
+    const q = quyen(t, me, ctx);
+    if (!(me.role === 'admin' || (q.lam && ['cho_duyet', 'tra_lai'].includes(t.trang_thai)))) return res.status(403).json({ error: 'Không xoá được ảnh này' });
+    await db('DELETE FROM oms_cv_anh WHERE id=?', [a.id]);
+    res.json({ ok: true });
   }));
 
   app.post('/oms/api/cv/viec/:id/act', auth, jsonParser, wrap(async (req, res) => {
@@ -960,6 +1024,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     const id = Number(req.params.id);
     await db('DELETE FROM oms_cv_check WHERE cv_id=?', [id]);
     await db('DELETE FROM oms_cv_bl WHERE cv_id=?', [id]);
+    await db('DELETE FROM oms_cv_anh WHERE cv_id=?', [id]);
     await db('DELETE FROM oms_cv WHERE id=?', [id]);
     res.json({ ok: true });
   }));

@@ -109,3 +109,21 @@ test('AI: đọc JSON bọc ``` + khớp tên người', () => {
   assert.equal(khopNguoi('Ánh', ng)?.username, 'mkt.anh'); // tên gọi = chữ cuối, chỉ 1 người
   assert.equal(khopNguoi('Lan', ng), null);
 });
+
+test('đặt SP test: PTSP gửi admin, admin bấm Đã đặt / Không đặt, PTSP không tự đóng', () => {
+  const ptsp = { username: 'kien', role: 'product' };
+  let t = giao({ loai: 'dat_hang', trang_thai: 'cho_duyet', nguoi_giao: 'kien', nguoi_lam: 'kien', nguoi_duyet: ADMIN });
+  const qp = quyen(t, ptsp), qa = quyen(t, sep);
+  assert.equal(qp.xem, true);
+  assert.ok(chuyen(t, 'xong', qp).err);
+  assert.ok(chuyen(t, 'duyet', qp).err);
+  assert.deepEqual(nutCho(t, qp), ['huy']);
+  assert.deepEqual(nutCho(t, qa), ['duyet', 'tra_lai', 'huy']);
+  assert.equal(chuyen(t, 'duyet', qa).tt, 'xong');
+  assert.equal(chuyen(t, 'tra_lai', qa, { ly_do: 'hết hàng' }).tt, 'tra_lai');
+  // Không đặt → PTSP sửa / gửi lại
+  t = { ...t, trang_thai: 'tra_lai' };
+  assert.equal(chuyen(t, 'gui_duyet', quyen(t, ptsp)).tt, 'cho_duyet');
+  // Người ngoài không xem được
+  assert.equal(quyen(t, la).xem, false);
+});
