@@ -295,6 +295,38 @@
     #v-dh .vp-team-members { padding:12px 1px; min-height:260px; } #v-dh .vp-desk-role { font-size:8px; }
     #v-dh .vp-breadcrumb > span { display:none; } #v-dh .vp-search { width:220px; }
   }
+  /* Máy tính: thu gọn để cả sơ đồ nằm trong 1 màn hình (người dùng yêu cầu 15/12/2026) */
+  @media (min-width:761px) {
+    #v-dh .vp-toolbar { padding:7px 0; }
+    #v-dh .vp-search input { padding-top:6px; padding-bottom:6px; }
+    #v-dh .vp-heading { flex-direction:row; align-items:center; padding:8px 2px 8px; gap:14px; }
+    #v-dh .vp-heading h2 { font-size:21px; margin:0; letter-spacing:-.6px; line-height:1.2; }
+    #v-dh .vp-heading p { font-size:11px; }
+    #v-dh .vp-stat { padding:5px 10px; gap:7px; font-size:11px; } #v-dh .vp-stat b { font-size:14px; } #v-dh .vp-stat .vp-icon { width:17px; height:17px; }
+    #v-dh .dh-top { margin-bottom:8px; }
+    #v-dh .vp-floor { grid-template-columns:96px minmax(0,1fr); gap:10px; padding:7px 8px; border-radius:13px; margin-bottom:8px; }
+    #v-dh .vp-floor-label { padding:2px 8px 2px 4px; }
+    #v-dh .vp-floor-icon { width:24px; height:24px; border-radius:7px; margin-bottom:5px; } #v-dh .vp-floor-icon .vp-icon { width:15px; height:15px; }
+    #v-dh .vp-floor-label small { font-size:9px; } #v-dh .vp-floor-label h3 { font-size:16px; margin:2px 0; } #v-dh .vp-floor-label p { font-size:10px; }
+    #v-dh .vp-room, #v-dh .vp-floor-2 .vp-room { min-height:0; border-radius:10px; }
+    #v-dh .vp-room::after { height:14px; }
+    #v-dh .vp-room-tag { top:5px; left:8px; font-size:9px; padding:2px 6px; }
+    #v-dh .vp-desks { padding:12px 12px 4px; gap:6px; }
+    #v-dh .vp-managers { padding-top:10px; }
+    #v-dh .vp-desk { padding:0 2px 4px; }
+    #v-dh .vp-desk-art { max-width:82px; }
+    #v-dh .vp-avatar, #v-dh .vp-desks .vp-avatar { width:38px; height:38px; font-size:11px; border-width:2px; margin-bottom:-12px; }
+    #v-dh .vp-avatar::after { width:7px; height:7px; }
+    #v-dh .vp-desk-name, #v-dh .vp-desks .vp-desk-name { font-size:10px; padding:2px 5px; margin-top:-16px; border-radius:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:auto; max-width:96%; }
+    #v-dh .vp-desk-role { font-size:8px; }
+    #v-dh .vp-work-badge { margin-top:2px; }
+    #v-dh .vp-groups { gap:8px; }
+    #v-dh .vp-team { border-radius:10px; }
+    #v-dh .vp-team-head { padding:5px 9px; min-height:0; }
+    #v-dh .vp-team-head h4 { font-size:11px; line-height:1.3; } #v-dh .vp-team-head small { font-size:9px; } #v-dh .vp-team-head b { font-size:11px; }
+    #v-dh .vp-team-members { grid-template-columns:repeat(auto-fill,minmax(74px,1fr)); min-height:0; gap:4px 0; padding:6px 2px 6px; }
+    #v-dh .vp-legend { padding:0 6px; }
+  }
   @media (max-width:760px) {
     #v-dh { margin-top:-10px; margin-bottom:-50px; }
     #v-dh .dh { grid-template-columns:1fr; }
