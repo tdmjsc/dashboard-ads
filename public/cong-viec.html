@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Công Việc</title>
 <!-- Giao việc / gửi duyệt / nhắc hạn / báo cáo hằng ngày. Máy chủ: oms-cong-viec.js (/oms/api/cv/*). Mọi tài khoản dashboard + OMS. -->
 <link rel="stylesheet" href="/ui.css">
@@ -194,8 +194,32 @@
   .dh-k .bar { height:4px; background:rgba(255,255,255,.12); border-radius:4px; margin-top:8px; overflow:hidden; } .dh-k .bar i { display:block; height:100%; background:#34d399; }
   .dh-empty { color:#9fb0c8; font-size:13px; padding:8px 2px; }
   @media (max-width:1250px) { .dh { grid-template-columns:260px minmax(0,1fr); } .dh-r { grid-column:1 / -1; position:static; max-height:none; } }
-  @media (max-width:760px) { .dh { grid-template-columns:1fr; padding:10px; } .glass { position:static; max-height:none; } .dh-c { order:-2; } .dh-r { order:-1; } .dh-scene { overflow-x:auto; -webkit-overflow-scrolling:touch; } .dh-scene.zoom svg { min-width:860px; } .dh-zoom { display:inline-flex !important; } .dh-chips { flex-wrap:nowrap; overflow-x:auto; max-width:100%; } .dh-chips button { flex:none; } }
-  @media (max-width:760px) { .chips { flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; } .chip { flex:none; } .dh-upd { margin-left:0; } }
+  @media (max-width:760px) { .dh { grid-template-columns:1fr; padding:10px; } .glass { position:static; max-height:none; } .dh-c { order:-2; } .dh-r { order:-1; } .dh-zoom { display:inline-flex !important; } .dh-chips { flex-wrap:nowrap; overflow-x:auto; max-width:100%; } .dh-chips button { flex:none; } }
+  @media (max-width:760px) {
+    body { font-size:12.5px; }
+    header { padding:8px 10px 0; } .hrow { gap:6px; } .hrow h1 { font-size:16px; } .hrow .who, .hrow a.lk { font-size:11.5px; }
+    .btn { padding:4px 10px; font-size:12px; } .btn.sm { padding:2px 8px; font-size:11.5px; }
+    .chips { flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px; margin-top:8px; gap:6px; } .chip { flex:none; font-size:11.5px; padding:3px 9px 3px 4px; gap:5px; }
+    .chip b { min-width:19px; height:19px; font-size:11px; }
+    nav.tabs { margin-top:8px; } nav.tabs button { padding:6px 9px; font-size:12px; }
+    main { padding:10px 10px 50px; } .box { padding:10px; border-radius:12px; margin-bottom:10px; } .box h3 { font-size:11.5px; }
+    input, select, textarea { padding:5px 8px; font-size:14px; }
+    table.list { display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; } table.list th, table.list td { padding:6px 7px; font-size:12px; }
+    .card { padding:8px 10px; } .modal { padding:12px; }
+    .dh { gap:8px; } .glass { padding:10px; border-radius:14px; } .dh-upd { margin-left:0; font-size:11px; }
+    .dh-pill { padding:4px 10px; font-size:12px; } .dh-chips { gap:5px; } .dh-chips button { font-size:11.5px; padding:3px 9px 3px 4px; gap:5px; } .dh-chips b { min-width:19px; height:19px; font-size:11px; }
+    .dh-p { padding:6px 8px; margin-bottom:5px; gap:8px; } .dh-av { width:30px; height:30px; font-size:11.5px; border-radius:9px; } .dh-p b { font-size:13px; } .dh-p small { font-size:11px; }
+    .dh-p.lv3 .dh-av { width:26px; height:26px; font-size:10.5px; } .dh-p.lv3 { margin-left:12px; }
+    .dh-rh b { font-size:16px; } .dh-k { padding:9px; border-radius:12px; } .dh-k h4 { font-size:13.5px; } .dh-k .m { font-size:11.5px; }
+    .dh-k .acts button { padding:4px 10px; font-size:12px; } .dh-k select { padding:4px 10px; font-size:12px; }
+    .dh-cal, .dh-today { font-size:11.5px; }
+    .hrow h1 { font-size:15px; } .hrow .btn { padding:3px 9px; font-size:11.5px; }
+    .dai { display:none; } .ngan { display:inline !important; }
+    .filters { display:grid !important; grid-template-columns:1fr 1fr; gap:6px !important; } .filters > * { width:100% !important; min-width:0; }
+    select { font-size:13px; padding:4px 6px; }
+    .dh-scene svg { margin-top:4px; }
+  }
+  .ngan { display:none; }
   .pa.on { border-color:var(--ok); background:var(--okl); }
 </style>
 </head>
@@ -206,8 +230,8 @@
     <span class="who" id="who"></span>
     <a class="lk" href="/" id="lkDash">Dashboard</a>
     <a class="lk" href="/oms-admin.html">OMS</a>
-    <button class="btn" id="btnAi" onclick="moAi()" style="display:none">🤖 Giao bằng câu</button>
-    <button class="btn" onclick="moForm('de_xuat')">📨 Đề xuất / xin duyệt</button>
+    <button class="btn" id="btnAi" onclick="moAi()" style="display:none">🤖 <span class="dai">Giao bằng câu</span><span class="ngan">AI</span></button>
+    <button class="btn" onclick="moForm('de_xuat')">📨 <span class="dai">Đề xuất / xin duyệt</span><span class="ngan">Đề xuất</span></button>
     <button class="btn pri" onclick="moForm('giao')">＋ Giao việc</button>
   </div>
   <div class="chips" id="chips"></div>
@@ -240,7 +264,7 @@
           <span class="dh-pill" id="dhCrumb">🏢 Cả đội</span>
           <div class="dh-chips" id="dhChips"></div>
           <span class="dh-upd" id="dhUpd"></span>
-          <button class="dh-pill dh-zoom" style="display:none" onclick="$('dhScene').classList.toggle('zoom'); this.textContent = $('dhScene').classList.contains('zoom') ? '📱 Xếp dọc' : '🔍 Xem sơ đồ ngang'; dhScene()">🔍 Xem sơ đồ ngang</button>
+          <button class="dh-pill dh-zoom" style="display:none" onclick="$('dhScene').classList.toggle('doc'); this.textContent = $('dhScene').classList.contains('doc') ? '🗺 Xem cả sơ đồ' : '🔍 Phóng to (xếp dọc)'; dhScene()">🔍 Phóng to (xếp dọc)</button>
         </div>
         <div class="dh-scene" id="dhScene"></div>
       </div>
@@ -665,7 +689,7 @@ function dhBan(p, x, y, k = 1) {
     </g></g>`;
 }
 function dhScene() {
-  if (($('dhScene').clientWidth || innerWidth) < 700 && !$('dhScene').classList.contains('zoom')) return dhSceneHep();
+  if (($('dhScene').clientWidth || innerWidth) < 700 && $('dhScene').classList.contains('doc')) return dhSceneHep();
   const { t1, t2, le } = dhTang();
   // Cột tầng 3: mỗi quản lý 1 cụm; người chưa có quản lý 1 cụm riêng
   const cum = [...t2.map(g => ({ lead: g.lead, mem: g.mem })), ...(le.length ? [{ lead: null, mem: le }] : [])];
