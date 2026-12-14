@@ -132,6 +132,66 @@
   .td .x { background:none; border:0; color:var(--mu); font-size:16px; cursor:pointer; padding:0 4px; }
   #nTodo:not(:empty) { background:#ef4444; color:#fff; border-radius:999px; padding:0 6px; font-size:11.5px; margin-left:2px; }
   @media (max-width:640px) { .td-add { grid-template-columns:1fr auto; } .td-add #tdNd { grid-column:1 / -1; } }
+
+  /* ---------- Điều hành ---------- */
+  #v-dh { margin:-16px 0 -60px; width:100vw; position:relative; left:50%; transform:translateX(-50%); }
+  .dh { display:grid; grid-template-columns:300px minmax(0,1fr) 380px; gap:14px; padding:14px; min-height:calc(100vh - 150px);
+    background:radial-gradient(ellipse 70% 45% at 50% 95%, #1f8aa3 0%, #2a9cb3 45%, rgba(42,156,179,0) 75%),
+      radial-gradient(ellipse 40% 25% at 15% 40%, #4f9a4c 0%, rgba(79,154,76,0) 70%),
+      radial-gradient(ellipse 40% 25% at 85% 45%, #4c934a 0%, rgba(76,147,74,0) 70%),
+      linear-gradient(180deg,#a8d8f0 0%,#d6eef8 9%,#a9d39a 15%,#7dbb6c 30%,#68ad60 55%,#4f9e72 75%,#2f8a92 100%); }
+  .glass { background:rgba(22,33,52,.72); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid rgba(255,255,255,.14);
+    border-radius:18px; color:#e8eef8; padding:14px; box-shadow:0 10px 30px rgba(0,0,0,.25); align-self:start; max-height:calc(100vh - 120px); overflow:auto; position:sticky; top:10px; }
+  .dh-cap { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#9fb0c8; font-weight:700; margin:2px 2px 10px; }
+  .dh-p { display:flex; gap:10px; align-items:center; padding:9px 10px; border-radius:14px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.05); margin-bottom:8px; cursor:pointer; position:relative; }
+  .dh-p:hover { background:rgba(255,255,255,.1); } .dh-p.on { border-color:#7aa7ff; background:rgba(122,167,255,.18); }
+  .dh-av { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff; flex:none; font-size:14px; }
+  .dh-p b { display:block; font-size:14.5px; color:#fff; } .dh-p small { color:#9fb0c8; font-size:12.5px; }
+  .dh-p .dot { position:absolute; left:6px; top:6px; width:9px; height:9px; border-radius:9px; background:#ef4444; box-shadow:0 0 0 2px rgba(22,33,52,.9); }
+  .dh-add { width:100%; border:1px dashed rgba(255,255,255,.3); background:none; color:#cfd9ea; border-radius:14px; padding:10px; font-weight:600; }
+  .dh-add:hover { background:rgba(255,255,255,.06); }
+  .dh-today { background:rgba(10,18,32,.55); border-radius:14px; padding:10px 12px; font-size:13px; color:#cfd9ea; }
+  .dh-today div { padding:3px 0; } .dh-today .mu { color:#8193ad; font-size:12px; }
+  .dh-cal { margin-top:10px; background:rgba(10,18,32,.4); border-radius:14px; padding:10px; font-size:12.5px; }
+  .dh-cal .hd { display:flex; align-items:center; gap:6px; justify-content:center; margin-bottom:8px; font-weight:700; color:#fff; }
+  .dh-cal .hd button { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15); color:#fff; border-radius:8px; width:26px; height:26px; }
+  .dh-cal .g { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; text-align:center; }
+  .dh-cal .g span { padding:4px 0; border-radius:7px; color:#cfd9ea; position:relative; }
+  .dh-cal .g .w { color:#7f91aa; font-size:11px; } .dh-cal .g .td0 { background:#2563eb; color:#fff; font-weight:700; }
+  .dh-cal .g .co::after { content:''; position:absolute; left:50%; bottom:1px; width:4px; height:4px; margin-left:-2px; border-radius:4px; background:#fbbf24; }
+  .dh-cal .g .tre::after { background:#ef4444; }
+  .dh-cal .con { margin-top:8px; color:#9fb0c8; } .dh-cal .con b { color:#fbbf24; font-size:16px; }
+  .dh-c { min-width:0; display:flex; flex-direction:column; }
+  .dh-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .dh-pill { background:rgba(22,33,52,.72); color:#fff; border-radius:999px; padding:7px 14px; font-weight:600; border:1px solid rgba(255,255,255,.15); cursor:pointer; }
+  .dh-chips { display:flex; gap:8px; flex-wrap:wrap; }
+  .dh-chips button { display:flex; align-items:center; gap:8px; background:rgba(22,33,52,.72); color:#fff; border:1px solid rgba(255,255,255,.15); border-radius:999px; padding:5px 14px 5px 6px; font-size:13.5px; }
+  .dh-chips b { min-width:26px; height:26px; border-radius:99px; background:#0b1220; display:inline-flex; align-items:center; justify-content:center; padding:0 6px; }
+  .dh-chips .red b { background:#ef4444; } .dh-chips .on { outline:2px solid #7aa7ff; }
+  .dh-upd { margin-left:auto; color:#0f2a1f; font-size:12.5px; background:rgba(255,255,255,.6); border-radius:999px; padding:4px 10px; }
+  .dh-scene { flex:1; position:relative; margin-top:6px; }
+  .dh-scene svg { width:100%; height:auto; max-height:calc(100vh - 200px); display:block; overflow:visible; margin-top:10px; }
+  .dh-scene .desk { cursor:pointer; } .dh-scene .desk:hover .top { filter:brightness(1.06); }
+  .dh-scene .lbl { font:600 15px Inter,system-ui,sans-serif; fill:#fff; }
+  .dh-scene .bub circle { animation:dhb 1.4s infinite ease-in-out; } .dh-scene .bub circle:nth-child(3){animation-delay:.2s} .dh-scene .bub circle:nth-child(4){animation-delay:.4s}
+  @keyframes dhb { 0%,100%{ opacity:.35 } 50%{ opacity:1 } }
+  .dh-rh { display:flex; align-items:center; gap:8px; margin:0 2px 12px; } .dh-rh b { font-size:20px; color:#fff; }
+  .dh-badge:not(:empty) { margin-left:auto; background:#7f1d1d; color:#fecaca; border:1px solid #ef4444; border-radius:999px; padding:3px 10px; font-size:12.5px; font-weight:700; }
+  .dh-sec { display:flex; justify-content:space-between; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#9fb0c8; font-weight:700; margin:14px 2px 8px; }
+  .dh-k { background:rgba(10,18,32,.5); border:1px solid rgba(255,255,255,.12); border-radius:16px; padding:12px; margin-bottom:10px; }
+  .dh-k.late { border-color:#ef444499; } .dh-k.can { border-color:#fbbf2499; }
+  .dh-k .tg { display:inline-block; background:rgba(255,255,255,.1); border-radius:999px; padding:2px 9px; font-size:11.5px; color:#dfe7f4; margin-right:4px; }
+  .dh-k h4 { margin:6px 0 4px; font-size:15.5px; color:#fff; cursor:pointer; line-height:1.35; } .dh-k h4:hover { text-decoration:underline; }
+  .dh-k .m { color:#9fb0c8; font-size:12.5px; } .dh-k .m .r { color:#fca5a5; font-weight:600; }
+  .dh-k .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .dh-k .acts button { background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.16); border-radius:999px; padding:6px 13px; font-weight:600; font-size:13px; }
+  .dh-k .acts button:hover { background:rgba(255,255,255,.16); } .dh-k .acts .ok { background:#3b82f6; border-color:#3b82f6; } .dh-k .acts .bad { color:#fca5a5; }
+  .dh-k select { margin-top:8px; background:rgba(255,255,255,.08); color:#fff; border:1px solid rgba(255,255,255,.16); border-radius:999px; padding:6px 12px; width:auto; max-width:100%; }
+  .dh-k select option { color:#111; }
+  .dh-k .bar { height:4px; background:rgba(255,255,255,.12); border-radius:4px; margin-top:8px; overflow:hidden; } .dh-k .bar i { display:block; height:100%; background:#34d399; }
+  .dh-empty { color:#9fb0c8; font-size:13px; padding:8px 2px; }
+  @media (max-width:1250px) { .dh { grid-template-columns:260px minmax(0,1fr); } .dh-r { grid-column:1 / -1; position:static; max-height:none; } }
+  @media (max-width:760px) { .dh { grid-template-columns:1fr; padding:10px; } .glass { position:static; max-height:none; } .dh-c { order:-2; } .dh-r { order:-1; } .dh-upd { margin-left:0; } }
   .pa.on { border-color:var(--ok); background:var(--okl); }
 </style>
 </head>
@@ -148,6 +208,7 @@
   </div>
   <div class="chips" id="chips"></div>
   <nav class="tabs" id="tabs">
+    <button data-t="dh" id="tabDh">🏢 Điều hành</button>
     <button data-t="tq" class="on">🏠 Tổng quan</button>
     <button data-t="toi">📝 Việc của tôi <span id="nTodo"></span></button>
     <button data-t="ds">📋 Danh sách</button>
@@ -159,6 +220,33 @@
 </header>
 
 <main>
+  <!-- ĐIỀU HÀNH: văn phòng nhìn từ trên + nhân sự + việc cần anh -->
+  <section id="v-dh" class="hidden">
+    <div class="dh">
+      <aside class="dh-l glass">
+        <div class="dh-cap">Nhân sự</div>
+        <div id="dhPeople"></div>
+        <button class="dh-add" onclick="dhGiao()">＋ Giao việc</button>
+        <div class="dh-cap" style="margin-top:14px">Lịch · hôm nay</div>
+        <div class="dh-today" id="dhToday"></div>
+        <div class="dh-cal" id="dhCal"></div>
+      </aside>
+      <div class="dh-c">
+        <div class="dh-top">
+          <span class="dh-pill" id="dhCrumb">🏢 Cả đội</span>
+          <div class="dh-chips" id="dhChips"></div>
+          <span class="dh-upd" id="dhUpd"></span>
+        </div>
+        <div class="dh-scene" id="dhScene"></div>
+      </div>
+      <aside class="dh-r glass">
+        <div class="dh-cap">Công việc</div>
+        <div class="dh-rh"><b id="dhTen">Cả đội</b><span class="dh-badge" id="dhCanAnh"></span></div>
+        <div id="dhRight"></div>
+      </aside>
+    </div>
+  </section>
+
   <!-- TỔNG QUAN -->
   <section id="v-tq">
     <div class="grid2">
@@ -390,11 +478,11 @@ async function init() {
   $('tkThang').value = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
   $('tkThang').onchange = taiTk;
   $('bnNgay').onchange = () => taiBn($('bnNgay').value);
-  await Promise.all([taiDem(), taiTq()]);
+  await taiDem();
+  tab(new URLSearchParams(location.search).get('tab') || ((ME.admin || ME.lead) ? 'dh' : 'tq'));
   const id = new URLSearchParams(location.search).get('id');
   if (id) moViec(Number(id));
-  if (new URLSearchParams(location.search).get('tab') === 'toi') tab('toi');
-  setInterval(() => { if (!document.hidden) { taiDem(); if (cur === 'tq' && $('modal').classList.contains('hidden')) taiTq(); } }, 120e3);
+  setInterval(() => { if (!document.hidden) { taiDem(); if (['tq', 'dh'].includes(cur) && $('modal').classList.contains('hidden')) ({ tq: taiTq, dh: taiDh })[cur](); } }, 120e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) taiDem(); });
 }
 let cur = 'tq';
@@ -402,9 +490,203 @@ function tab(t) {
   cur = t;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'v-' + t));
-  ({ tq: taiTq, toi: taiTodo, ds: taiDs, kb: taiKb, lap: taiLap, bc: () => { taiTk(); if (ME.admin || ME.lead) taiBn(); }, cd: taiCd })[t]();
+  ({ dh: taiDh, tq: taiTq, toi: taiTodo, ds: taiDs, kb: taiKb, lap: taiLap, bc: () => { taiTk(); if (ME.admin || ME.lead) taiBn(); }, cd: taiCd })[t]();
 }
-function lamMoi() { taiDem(); ({ tq: taiTq, toi: taiTodo, ds: taiDs, kb: taiKb })[cur]?.(); }
+function lamMoi() { taiDem(); ({ dh: taiDh, tq: taiTq, toi: taiTodo, ds: taiDs, kb: taiKb })[cur]?.(); }
+
+
+// ---------- Điều hành ----------
+let DH = { rows: [], chon: '', loc: '', thang: null };
+const DH_MAU = ['#f59e0b', '#3b82f6', '#ec4899', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#84cc16', '#f97316', '#6366f1'];
+const dhMau = u => DH_MAU[[...String(u)].reduce((a, c) => a + c.charCodeAt(0), 0) % DH_MAU.length];
+function dhNguoi() {
+  // Người hiện trong văn phòng: admin = mọi người (trừ tài khoản admin không có việc), lead = team + mình, còn lại = mình
+  const coViec = new Set(DH.rows.map(t => t.nguoi_lam));
+  let ds = ME.nguoi.filter(p => ME.admin ? (p.role !== 'admin' || coViec.has(p.username)) : (p.username === ME.me.username || ME.team.includes(p.username)));
+  return ds.sort((a, b) => a.ten.localeCompare(b.ten, 'vi'));
+}
+const dhCanAnh = t => t.trang_thai === 'cho_duyet' && (t.nut || []).includes('duyet');
+const dhTre = t => t.han && msOf(t.han) < Date.now() && ['moi', 'dang_lam', 'tra_lai'].includes(t.trang_thai);
+const dhTreo = t => ['moi', 'dang_lam'].includes(t.trang_thai) && Date.now() - msOf(t.cap_nhat_at) > 48 * 3600e3;
+function dhTinh(u) {
+  const r = DH.rows.filter(t => t.nguoi_lam === u);
+  return { r, can: r.filter(dhCanAnh).length, lam: r.filter(t => ['moi', 'dang_lam', 'tra_lai', 'cho_duyet'].includes(t.trang_thai)).length,
+    tre: r.filter(dhTre).length, dang: r.some(t => t.trang_thai === 'dang_lam') };
+}
+async function taiDh() {
+  try { [DH.rows] = await Promise.all([api('/oms/api/cv/list').then(d => d.rows || []), taiTodo().catch(() => {})]); } catch (e) { return toast('❌ ' + e.message); }
+  $('dhUpd').textContent = '🟢 Cập nhật lúc ' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  dhVe();
+}
+function dhChon(u) { DH.chon = DH.chon === u ? '' : u; DH.loc = ''; dhVe(); }
+function dhLoc(l) { DH.loc = DH.loc === l ? '' : l; dhVe(); }
+function dhVe() {
+  const ng = dhNguoi();
+  if (DH.chon && !ng.some(p => p.username === DH.chon)) DH.chon = '';
+  const pham = DH.chon ? DH.rows.filter(t => t.nguoi_lam === DH.chon) : DH.rows;
+  // Trái: nhân sự
+  const all = { can: DH.rows.filter(dhCanAnh).length, lam: DH.rows.filter(t => t.trang_thai === 'dang_lam').length };
+  $('dhPeople').innerHTML = `<div class="dh-p${DH.chon ? '' : ' on'}" onclick="dhChon('')"><div class="dh-av" style="background:#334155">🏢</div><div><b>Cả đội</b><small>${all.lam} đang làm · ${all.can} chờ anh</small></div></div>` +
+    ng.map(p => {
+      const s = dhTinh(p.username);
+      const st = s.can ? `Cần anh · ${s.can}` : s.tre ? `Trễ hạn · ${s.tre}` : s.lam ? `Đang làm · ${s.lam} việc` : 'Nghỉ';
+      return `<div class="dh-p${DH.chon === p.username ? ' on' : ''}" onclick="dhChon('${esc(p.username)}')">${s.can ? '<i class="dot"></i>' : ''}
+        <div class="dh-av" style="background:${dhMau(p.username)}">${esc(chu(p.ten))}</div><div><b>${esc(p.ten)}</b><small>${st}</small></div></div>`;
+    }).join('');
+  // Giữa: chip + văn phòng
+  const ten = DH.chon ? tenOf(DH.chon) : 'Cả đội';
+  $('dhCrumb').textContent = DH.chon ? '← ' + ten : '🏢 Cả đội';
+  $('dhCrumb').onclick = () => dhChon('');
+  const n = { can: pham.filter(dhCanAnh).length, lam: pham.filter(t => t.trang_thai === 'dang_lam').length, tre: pham.filter(dhTre).length, treo: pham.filter(dhTreo).length };
+  const ch = (k, v, l, red) => `<button class="${v && red ? 'red' : ''}${DH.loc === k ? ' on' : ''}" onclick="dhLoc('${k}')"><b>${v}</b>${l}</button>`;
+  $('dhChips').innerHTML = ch('can', n.can, 'Chờ anh', 1) + ch('lam', n.lam, 'Đang làm') + ch('tre', n.tre, 'Trễ hạn', 1) + ch('treo', n.treo, 'Nghỉ treo', 1);
+  dhScene(ng);
+  // Phải
+  $('dhTen').textContent = ten;
+  $('dhCanAnh').textContent = n.can ? `Cần anh · ${n.can}` : '';
+  const loc = { can: dhCanAnh, lam: t => t.trang_thai === 'dang_lam', tre: dhTre, treo: dhTreo }[DH.loc];
+  const ds = loc ? pham.filter(loc) : pham;
+  const nhom = [
+    ['Cần anh', ds.filter(dhCanAnh)],
+    ['Trễ hạn', ds.filter(t => !dhCanAnh(t) && dhTre(t))],
+    ['Đang làm', ds.filter(t => !dhCanAnh(t) && !dhTre(t) && t.trang_thai === 'dang_lam')],
+    ['Bị trả lại', ds.filter(t => !dhCanAnh(t) && !dhTre(t) && t.trang_thai === 'tra_lai')],
+    ['Mới giao', ds.filter(t => !dhCanAnh(t) && !dhTre(t) && t.trang_thai === 'moi')],
+    ['Chờ người khác duyệt', ds.filter(t => t.trang_thai === 'cho_duyet' && !dhCanAnh(t))],
+    ['Tạm dừng', ds.filter(t => t.trang_thai === 'tam_dung')],
+  ].filter(x => x[1].length);
+  $('dhRight').innerHTML = nhom.length ? nhom.map(([l, r]) => `<div class="dh-sec"><span>${l}</span><span>${r.length}</span></div>` + r.map(dhCard).join('')).join('')
+    : '<div class="dh-empty">Không có việc nào đang mở 🎉</div>';
+  dhLich(pham);
+}
+function dhCard(t) {
+  const nut = t.nut || [];
+  const b = [];
+  const add = (a, l, cls = '') => b.push(`<button class="${cls}" onclick="nhanh(${t.id},'${a}')">${l}</button>`);
+  if (nut.includes('duyet')) add('duyet', 'Duyệt', 'ok');
+  if (nut.includes('nhan')) add('nhan', 'Nhận việc', 'ok');
+  if (nut.includes('xong')) add('xong', 'Xong');
+  if (nut.includes('tra_lai')) add('tra_lai', 'Trả lại');
+  if (nut.includes('tam_dung')) add('tam_dung', 'Giữ lại');
+  if (nut.includes('tiep_tuc')) add('tiep_tuc', 'Tiếp tục');
+  const quanLy = nut.includes('huy');
+  if (quanLy) b.push(`<button onclick="dhHan(${t.id})">Đặt hạn</button>`);
+  if (quanLy) add('huy', 'Huỷ', 'bad');
+  const sel = quanLy && t.loai !== 'de_xuat' && ME.giaoDuoc.length > 1
+    ? `<select onchange="dhChuyen(${t.id}, this.value, this)"><option value="">→ ${esc(t.nguoi_lam_ten)}</option>${ME.giaoDuoc.filter(p => p.username !== t.nguoi_lam).map(p => `<option value="${esc(p.username)}">→ ${esc(p.ten)}</option>`).join('')}</select>` : '';
+  const ck = t.ck_n ? `Xong ${t.ck_x}/${t.ck_n} phần` : `Tiến độ ${t.tien_do}%`;
+  const pa = (t.phuong_an || []).length > 1 ? ` · ${t.phuong_an.length} phương án, chờ anh chọn` : '';
+  const moc = t.trang_thai === 'cho_duyet' && t.gui_duyet_at ? `chờ từ ${fmt(t.gui_duyet_at)}` : `cập nhật ${fmt(t.cap_nhat_at)}`;
+  return `<div class="dh-k${dhCanAnh(t) ? ' can' : dhTre(t) ? ' late' : ''}">
+    <span class="tg">${esc(t.nguoi_lam_ten)}</span>${t.nhom ? `<span class="tg">${esc(t.nhom)}</span>` : ''}${t.loai === 'de_xuat' ? '<span class="tg">Đề xuất</span>' : ''}${t.uu_tien >= 3 ? `<span class="tg" style="background:#7f1d1d">${UT[t.uu_tien]}</span>` : ''}
+    <h4 onclick="moViec(${t.id})">${esc(t.tieu_de)}</h4>
+    <div class="m">#${t.id} · ${moc}${t.han ? ` · <span class="${dhTre(t) ? 'r' : ''}">hạn ${fmt(t.han)}${dhTre(t) ? ' (trễ)' : ''}</span>` : ''}</div>
+    <div class="m">${ck}${pa}${t.bl_n ? ` · 💬 ${t.bl_n}` : ''}${t.ai_danh_gia === 'thieu' ? ' · 🤖 có thể còn thiếu' : t.ai_danh_gia === 'dat' ? ' · 🤖 đạt' : ''}</div>
+    <div class="bar"><i style="width:${t.tien_do}%"></i></div>
+    ${b.length ? `<div class="acts">${b.join('')}</div>` : ''}${sel}</div>`;
+}
+function dhGiao() { if (!ME.giaoDuoc.length) return toast('Bạn không giao việc được'); moForm('giao', null, DH.chon ? { nguoi_lam: [DH.chon] } : null); }
+function dhHan(id) {
+  const t = DH.rows.find(x => x.id === id);
+  $('mBody').innerHTML = `<button class="x" onclick="dong()">×</button><h2>⏰ Đặt hạn</h2><div style="margin:6px 0 10px">${esc(t?.tieu_de || '')}</div>
+    <input id="dhHanV" type="datetime-local" value="${toInput(t?.han)}">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn sm" onclick="dhHanNhanh(0,17)">17:00 hôm nay</button><button class="btn sm" onclick="dhHanNhanh(1,17)">17:00 mai</button>
+      <button class="btn sm" onclick="dhHanNhanh(3,17)">+3 ngày</button><button class="btn sm" onclick="dhHanNhanh(7,17)">+1 tuần</button></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" onclick="dhLuuHan(${id}, true)">Bỏ hạn</button><button class="btn pri" onclick="dhLuuHan(${id})">Lưu</button></div>`;
+  $('modal').classList.remove('hidden');
+}
+function dhHanNhanh(ngay, gio) { const d = new Date(Date.now() + 7 * 3600e3); d.setUTCDate(d.getUTCDate() + ngay); d.setUTCHours(gio, 0, 0, 0); $('dhHanV').value = d.toISOString().slice(0, 16); }
+async function dhLuuHan(id, bo) {
+  try { await api(`/oms/api/cv/viec/${id}/sua`, { han: bo ? '' : $('dhHanV').value }); dong(); toast('⏰ Đã đặt hạn'); lamMoi(); } catch (e) { toast('❌ ' + e.message); }
+}
+async function dhChuyen(id, u, el) {
+  if (!u) return;
+  if (!confirm(`Chuyển việc #${id} cho ${tenOf(u)}?`)) { el.value = ''; return; }
+  try { await api(`/oms/api/cv/viec/${id}/sua`, { nguoi_lam: u }); toast('➡ Đã chuyển việc'); lamMoi(); } catch (e) { el.value = ''; toast('❌ ' + e.message); }
+}
+// Văn phòng nhìn từ trên (isometric): mỗi người 1 bàn
+function dhScene(ng) {
+  const n = Math.max(ng.length, 1), cols = Math.max(2, Math.ceil(Math.sqrt(n * 1.3))), rows = Math.ceil(n / cols);
+  const TW = 250, TH = 142;               // kích thước 1 ô (thoi)
+  const iso = (c, r) => [(c - r) * TW / 2, (c + r) * TH / 2];
+  const pad = 0.75;
+  const corner = [iso(-pad, -pad), iso(cols - 1 + pad, -pad), iso(cols - 1 + pad, rows - 1 + pad), iso(-pad, rows - 1 + pad)];
+  const xs = corner.map(p => p[0]), ys = corner.map(p => p[1]);
+  const minX = Math.min(...xs) - 60, maxX = Math.max(...xs) + 60, minY = Math.min(...ys) - 120, maxY = Math.max(...ys) + 90;
+  const pts = a => a.map(p => p.join(',')).join(' ');
+  const thick = 26;
+  let h = `<svg viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}" preserveAspectRatio="xMidYMid meet">
+    <defs><linearGradient id="dhSan" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6d9a8"/><stop offset="1" stop-color="#e9bf82"/></linearGradient>
+      <filter id="dhSh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0b3b4a" flood-opacity=".35"/></filter></defs>
+    <ellipse cx="${(minX + maxX) / 2}" cy="${corner[2][1] + 30}" rx="${(maxX - minX) / 2}" ry="${TH * 0.9}" fill="#2a8fa6" opacity=".55"/>
+    <g filter="url(#dhSh)">
+      <polygon points="${pts([corner[3], corner[2], [corner[2][0], corner[2][1] + thick], [corner[3][0], corner[3][1] + thick]])}" fill="#b98a55"/>
+      <polygon points="${pts([corner[2], corner[1], [corner[1][0], corner[1][1] + thick], [corner[2][0], corner[2][1] + thick]])}" fill="#a37744"/>
+      <polygon points="${pts(corner)}" fill="url(#dhSan)" stroke="#fff3" stroke-width="2"/>
+    </g>`;
+  // cây trang trí ở góc
+  const cay = (x, y, s = 1) => `<g transform="translate(${x},${y}) scale(${s})"><rect x="-4" y="-6" width="8" height="18" fill="#7c5a3a"/><circle cx="0" cy="-22" r="20" fill="#3f9b4f"/><circle cx="-10" cy="-14" r="13" fill="#4fae5c"/><circle cx="11" cy="-15" r="12" fill="#358a45"/></g>`;
+  h += cay(corner[0][0], corner[0][1] - 6, 1.2) + cay(corner[1][0] - 20, corner[1][1] - 4) + cay(corner[3][0] + 20, corner[3][1] - 4);
+  ng.forEach((p, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    const [x, y] = iso(c, r);
+    const s = dhTinh(p.username), mau = dhMau(p.username), on = DH.chon === p.username;
+    const dw = 70, dd = 40, dh = 22; // bàn: rộng, sâu, cao
+    const top = [[x, y - dd / 2 - dh], [x + dw / 2, y - dh], [x, y + dd / 2 - dh], [x - dw / 2, y - dh]];
+    const ten = p.ten.split(/\s+/).slice(-2).join(' ');
+    const cham = s.can ? '#ef4444' : s.tre ? '#f97316' : s.lam ? '#22c55e' : '#94a3b8';
+    h += `<g class="desk" onclick="dhChon('${esc(p.username)}')" transform="translate(${x},${y}) scale(1.3) translate(${-x},${-y})">
+      ${on ? `<ellipse cx="${x}" cy="${y + 8}" rx="80" ry="44" fill="#3b82f6" opacity=".22"/>` : ''}
+      <polygon points="${pts([[x - 82, y + 6], [x - 4, y - 38], [x + 4, y - 38], [x - 74, y + 6]])}" fill="#cfe3ea" opacity=".9"/>
+      <polygon points="${pts([[x - dw / 2, y - dh], [x, y + dd / 2 - dh], [x, y + dd / 2], [x - dw / 2, y]])}" fill="#e7e2d8"/>
+      <polygon points="${pts([[x, y + dd / 2 - dh], [x + dw / 2, y - dh], [x + dw / 2, y], [x, y + dd / 2]])}" fill="#d4cdbf"/>
+      <polygon class="top" points="${pts(top)}" fill="#fbf8f2" stroke="#e5dccb"/>
+      <polygon points="${pts([[x + 2, y - dh - 30], [x + 22, y - dh - 20], [x + 22, y - dh - 2], [x + 2, y - dh - 12]])}" fill="#334155"/>
+      <polygon points="${pts([[x + 4, y - dh - 27], [x + 20, y - dh - 19], [x + 20, y - dh - 5], [x + 4, y - dh - 13]])}" fill="${s.lam ? '#7dd3fc' : '#64748b'}"/>
+      <ellipse cx="${x - 20}" cy="${y - dh + 14}" rx="15" ry="9" fill="#00000018"/>
+      <path d="M${x - 34} ${y - dh + 12} q14 -26 28 0 z" fill="${mau}"/>
+      <circle cx="${x - 20}" cy="${y - dh - 22}" r="15" fill="#ffe0c2" stroke="#00000014"/>
+      <path d="M${x - 35} ${y - dh - 24} a15 15 0 0 1 30 -2 q-15 -8 -30 2z" fill="${s.lam || s.can ? '#3b2a1f' : '#5b4636'}"/>
+      ${s.lam || s.can ? `<circle cx="${x - 25}" cy="${y - dh - 20}" r="1.7" fill="#222"/><circle cx="${x - 15}" cy="${y - dh - 20}" r="1.7" fill="#222"/>` : `<path d="M${x - 28} ${y - dh - 20} h6 M${x - 18} ${y - dh - 20} h6" stroke="#222" stroke-width="1.6"/><text x="${x - 2}" y="${y - dh - 36}" font-size="12" fill="#64748b">z</text>`}
+      ${s.dang ? `<g class="bub" transform="translate(${x - 2},${y - dh - 54})"><rect x="-22" y="-11" width="44" height="22" rx="11" fill="#0f172a"/><circle cx="-10" cy="0" r="3.5" fill="#93c5fd"/><circle cx="0" cy="0" r="3.5" fill="#93c5fd"/><circle cx="10" cy="0" r="3.5" fill="#93c5fd"/></g>` : ''}
+      <g transform="translate(${x},${y + dd / 2 + 22})">
+        <rect x="${-(ten.length * 4.6 + 22)}" y="-13" width="${ten.length * 9.2 + 44}" height="26" rx="13" fill="#0f172a" opacity=".88"/>
+        <circle cx="${-(ten.length * 4.6 + 8)}" cy="0" r="4.5" fill="${cham}"/>
+        <text class="lbl" x="${-(ten.length * 4.6) + 2}" y="4.5">${esc(ten)}</text>
+        ${s.can ? `<g transform="translate(0,26)"><rect x="-40" y="-11" width="80" height="22" rx="11" fill="#fecaca"/><text x="0" y="4" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">Cần anh · ${s.can}</text></g>`
+          : s.tre ? `<g transform="translate(0,26)"><rect x="-38" y="-11" width="76" height="22" rx="11" fill="#fed7aa"/><text x="0" y="4" text-anchor="middle" font-size="12" font-weight="700" fill="#c2410c">Trễ hạn · ${s.tre}</text></g>` : ''}
+      </g></g>`;
+  });
+  if (!ng.length) h += `<text x="0" y="0" text-anchor="middle" fill="#fff" font-size="16">Chưa có ai</text>`;
+  $('dhScene').innerHTML = h + '</svg>';
+}
+// Lịch: hạn hôm nay + lịch tháng (chấm vàng = có hạn, đỏ = có việc trễ)
+function dhLich(rows) {
+  const vn = d => new Date(msOf(d) + 7 * 3600e3).toISOString().slice(0, 10);
+  const nay = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const hom = rows.filter(t => t.han && vn(t.han) === nay);
+  const tdo = (TODO.mo || []).filter(t => t.han && vn(t.han) === nay);
+  $('dhToday').innerHTML = (hom.length || tdo.length)
+    ? hom.map(t => `<div style="cursor:pointer" onclick="moViec(${t.id})">⏰ ${fmt(t.han, false)} · ${esc(t.tieu_de)} <span class="mu">(${esc(t.nguoi_lam_ten)})</span></div>`).join('')
+      + tdo.map(t => `<div style="cursor:pointer" onclick="tab('toi')">📝 ${fmt(t.han, false)} · ${esc(t.noi_dung)}</div>`).join('')
+    : '<div>Hôm nay không có việc tới hạn.</div><div class="mu">Hạn của việc + giờ hẹn ở "Việc của tôi"</div>';
+  const [y0, m0] = nay.split('-').map(Number);
+  DH.thang ||= [y0, m0];
+  const [y, m] = DH.thang;
+  const so = new Date(Date.UTC(y, m, 0)).getUTCDate(), dau = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+  const theoNgay = {};
+  rows.filter(t => t.han).forEach(t => { const k = vn(t.han); (theoNgay[k] ||= { n: 0, tre: 0 }); theoNgay[k].n++; if (dhTre(t)) theoNgay[k].tre++; });
+  let g = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(w => `<span class="w">${w}</span>`).join('') + '<span></span>'.repeat(dau);
+  for (let d = 1; d <= so; d++) {
+    const k = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, x = theoNgay[k];
+    g += `<span class="${k === nay ? 'td0' : ''}${x ? ' co' : ''}${x?.tre ? ' tre' : ''}" title="${x ? x.n + ' việc tới hạn' : ''}">${d}</span>`;
+  }
+  const con = (y === y0 && m === m0) ? so - Number(nay.slice(8)) : null;
+  $('dhCal').innerHTML = `<div class="hd"><button onclick="dhThang(-1)">‹</button>📅 Tháng ${m}/${y}<button onclick="dhThang(1)">›</button></div><div class="g">${g}</div>`
+    + (con !== null ? `<div class="con"><b>${con}</b> ngày nữa là hết tháng ${m}</div>` : '');
+}
+function dhThang(d) { let [y, m] = DH.thang; m += d; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } DH.thang = [y, m]; dhLich(DH.chon ? DH.rows.filter(t => t.nguoi_lam === DH.chon) : DH.rows); }
 
 // ---------- Việc của tôi ----------
 let TODO = { mo: [], xong: [] };
