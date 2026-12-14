@@ -50,6 +50,7 @@ test('luồng: PTSP giao → NV có camp đúng SP thành đã chạy, NV không
     express, DATA_DIR: dir, ...H, callG: async (f, ...a) => (typeof f === 'function' ? f(...a) : []),
     getCampaignsDay: async d => { goi++; return { camps: days[d] || [], complete: true }; },
     listMkt: () => ['Lê Thị Ánh', 'Vũ Hà Giang'],
+    loginsOfNV: nvs => nvs.includes('Vũ Hà Giang') ? ['mkt.giang'] : [],
   });
   const srv = app.listen(0); const base = 'http://127.0.0.1:' + srv.address().port;
   const post = (u, b) => fetch(base + u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
@@ -65,7 +66,18 @@ test('luồng: PTSP giao → NV có camp đúng SP thành đã chạy, NV không
     r = await post('/api/giao-viec/task', { action: 'add', tenSp: 'SP không có trên OMS', linkWeb: 'https://a.com/b', linkDoc: 'https://a.com/c', nhan: ['Vũ Hà Giang'] });
     assert.equal(r.ok, true);
     await new Promise(ok => setTimeout(ok, 20));
-    assert.equal(nhac.length, 1); assert.deepEqual(nhac[0].to, ['@admin', 'phamdung']); assert.match(nhac[0].m.title, /Sandbox \+ OMS/);
+    // Tin giao SP cho NV đi qua bot Công Việc (không phải bot cảnh báo Ads), tới tài khoản Dashboard của NV
+    const giao = nhac.filter(x => !x.to.includes('phamdung'));
+    assert.equal(giao.length, 1); assert.deepEqual(giao[0].to, ['mkt.giang']);
+    assert.match(giao[0].m.title, /Sản phẩm mới cần chạy quảng cáo/); assert.ok(!giao[0].m.tg.text.includes('Giao cho'));
+    assert.equal(r.tg, 1);
+    // Báo lại: chỉ NV còn chờ chạy, qua Công Việc
+    const bl = await post('/api/giao-viec/bao-lai', { id: r.id });
+    assert.equal(bl.ok, true); assert.equal(bl.soNv, 2); assert.equal(bl.tg, 1);
+    assert.match(nhac.at(-1).m.title, /^🔁/); assert.deepEqual(nhac.at(-1).to, ['mkt.giang']);
+    nhac.pop();
+    const nhacSp = nhac.filter(x => x.to.includes('phamdung'));
+    assert.equal(nhacSp.length, 1); assert.deepEqual(nhacSp[0].to, ['@admin', 'phamdung']); assert.match(nhacSp[0].m.title, /Sandbox \+ OMS/);
     const gm = await fetch(base + '/api/giao-viec').then(r => r.json());
     const tMoi = gm.tasks.find(x => x.tenSp === 'SP không có trên OMS');
     assert.equal(tMoi.productId, ''); assert.equal(tMoi.chuaOms, true);

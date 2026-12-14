@@ -262,7 +262,7 @@ function render(){
   $('list').innerHTML=ts.map(t=>{
     const rows=(TAB==='phat'?t.nhan.filter(r=>r.tt==='phat'):t.nhan).map(r=>'<tr><td><b>'+esc(r.nv)+'</b>'+(r.xemAt?' <span class="tag" title="'+esc(new Date(r.xemAt).toLocaleString('vi-VN'))+'">đã nhận</span>':'')+'</td><td>'+stOf(t,r)+'</td><td>'+chiTiet(t,r)+'</td><td style="text-align:right;white-space:nowrap">'+actions(t,r)+'</td></tr>').join('');
     const own=t.suaDuoc?'<button class="btn sm ghost" data-e="sua" data-id="'+t.id+'">✏️ Sửa</button> '
-      +(t.huy?'<button class="btn sm ghost" data-e="mo" data-id="'+t.id+'">Mở lại</button>':'<button class="btn sm ghost" data-e="huy" data-id="'+t.id+'">Huỷ giao</button>')
+      +(t.huy?'':'<button class="btn sm ghost" data-e="baolai" data-id="'+t.id+'" title="Gửi lại thông báo SP mới (bot Công Việc) cho NV chưa chạy">🔔 Báo lại</button> ')+(t.huy?'<button class="btn sm ghost" data-e="mo" data-id="'+t.id+'">Mở lại</button>':'<button class="btn sm ghost" data-e="huy" data-id="'+t.id+'">Huỷ giao</button>')
       +(isAdmin()?' <button class="btn sm red" data-e="xoa" data-id="'+t.id+'">Xoá</button>':''):'';
     return '<div class="task'+(t.huy?' huy':'')+'"><div class="hd"><div class="ten">'+esc(t.tenSp)
       +(t.chuaOms?' <span class="chip c-cho" title="Tên SP chưa có trong bảng Sản phẩm OMS. Tạo SP trên OMS đúng tên này (hoặc admin bấm Sửa chọn SP OMS). Chưa có trên OMS thì chưa phạt.">chưa có trên OMS</span>':'')+'<div class="meta">Giao '+dd(t.ngayGiao)+' bởi '+esc(t.byTen||t.by)+(isPtsp()?'':' · hạn hết ngày <b>'+dd(t.han)+'</b>')+(t.huy?' · <span class="warn">đã huỷ</span>':'')+'</div></div><div>'+own+'</div></div>'
@@ -288,6 +288,11 @@ $('list').onclick=async e=>{
   }
   const ev=b.dataset.e;
   if(ev==='sua') return startEdit(t);
+  if(ev==='baolai'){
+    if(!confirm('Gửi lại thông báo SP "'+t.tenSp+'" (bot Công Việc) cho NV marketing chưa chạy?')) return;
+    const j=await api('/api/giao-viec/bao-lai',{id:t.id});
+    return toast(j.ok?'Đã báo lại '+j.soNv+' NV · '+j.tg+' người nhận qua Công Việc':(j.message||'Lỗi'),!j.ok);
+  }
   if(ev==='xoa'&&!confirm('Xoá hẳn việc giao "'+t.tenSp+'"? Khoản phạt (nếu có) cũng mất.')) return;
   if(ev==='huy'&&!confirm('Huỷ giao "'+t.tenSp+'"?'+(isPtsp()?'':' NV chưa chạy sẽ không bị phạt.'))) return;
   const j=await api('/api/giao-viec/task',{action:ev,id:t.id});
@@ -318,7 +323,7 @@ $('saveBtn').onclick=async()=>{
     let j=await api('/api/giao-viec/task',body);
     if(!j.ok&&j.trung&&confirm(j.message)) j=await api('/api/giao-viec/task',{...body,boQuaTrung:true});
     if(!j.ok){toast(j.message||'Lỗi',true);return;}
-    toast(EDIT?'Đã lưu ✓':(isPtsp()?'Đã giao cho marketing ✓':'Đã giao cho '+body.nhan.length+' NV marketing ✓')+(j.themOms?' · đã thêm SP vào danh sách SP OMS':'')+(!EDIT&&!body.productId?' · đã nhắc admin tạo SP trên Sandbox':'')+(j.tg?' · đã nhắn Telegram '+j.tg+' người':''));
+    toast(EDIT?'Đã lưu ✓':(isPtsp()?'Đã giao cho marketing ✓':'Đã giao cho '+body.nhan.length+' NV marketing ✓')+(j.themOms?' · đã thêm SP vào danh sách SP OMS':'')+(!EDIT&&!body.productId?' · đã nhắc admin tạo SP trên Sandbox':'')+(j.tg?' · đã báo '+j.tg+' người qua Công Việc':''));
     resetForm(); load();
   }finally{$('saveBtn').disabled=false;}
 };

@@ -66,7 +66,7 @@ export function khopSp(t, c, a, { pats = [], orderSp = [], nt, linkNorm, pathOf 
   return '';
 }
 
-export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, linkNorm, pathOf, listMkt, callG }) {
+export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, linkNorm, pathOf, listMkt, callG, loginsOfNV = () => [] }) {
   const FILE = path.join(DATA_DIR, 'giao-viec.json');
   const BAK = FILE + '.bak';
   const parse = f => {
@@ -109,9 +109,24 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
   const xemDuoc = (me, t) => laAdmin(me) || (laPtsp(me) && t.by === me.user) || t.nhan.some(r => nvCuaToi(me).includes(r.nv));
   const suaDuoc = (me, t) => laAdmin(me) || (laPtsp(me) && t.by === me.user);
 
-  const notify = async (nvs, text, opts) => {
-    if (typeof global.__adsAlertNotifyNV !== 'function') return 0;
-    try { return await global.__adsAlertNotifyNV(nvs, text, opts); } catch (e) { console.error('[GIAOVIEC] Telegram:', e.message); return 0; }
+  // Báo NV marketing (+ lead của team; admin khi opts.admin) qua bot Công Việc (người dùng yêu cầu 14/12/2026: không dùng
+  // bot cảnh báo Ads): global.__cvThongBao (oms-cong-viec.js) = thông báo đẩy OMS + Telegram bot Công Việc, tới tài khoản
+  // Dashboard của NV (loginsOfNV, server.js). Không có Công Việc thì dùng bot cảnh báo Ads như cũ. Trả số người được báo.
+  const LINK_SPM = (process.env.PUBLIC_URL || process.env.TG_ADS_PUBLIC_URL || 'https://ads.tdmjsc.com').replace(/\/+$/, '') + '/cong-viec.html?tab=spm';
+  const notify = async (nvs, text, opts = {}) => {
+    try {
+      if (typeof global.__cvThongBao === 'function') {
+        const ds = [...new Set(loginsOfNV(nvs))].concat(opts.admin ? ['@admin'] : []);
+        if (!ds.length) return 0;
+        const tron = text.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+        const [title, ...rest] = tron.split('\n');
+        await global.__cvThongBao(ds, { title, body: rest.join(' · ').slice(0, 300),
+          tg: { text, buttons: [[{ text: '📦 Mở tab SP mới', url: LINK_SPM }]] } });
+        return ds.filter(u => u !== '@admin').length;
+      }
+      if (typeof global.__adsAlertNotifyNV !== 'function') return 0;
+      return await global.__adsAlertNotifyNV(nvs, text, opts);
+    } catch (e) { console.error('[GIAOVIEC] báo NV:', e.message); return 0; }
   };
   // Giao SP mới → nhắc admin + phamdung tạo SP trên Sandbox + OMS (người dùng yêu cầu 14/12/2026). Gửi qua Công Việc
   // (thông báo đẩy OMS + Telegram bot Công Việc, global.__cvThongBao trong oms-cong-viec.js); không có thì bot cảnh báo Ads.
@@ -329,7 +344,7 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
         return res.json({ ok: false, message: out });
       }
       let tg = 0;
-      if (moi && them.length) tg = await notify(them, tinGiao(moi) + `\nGiao cho: ${esc(them.join(', '))}`);
+      if (moi && them.length) tg = await notify(them, tinGiao(moi));   // không liệt kê NV nhận (người dùng 14/12/2026: tin quá dài)
       // SP chưa có trên OMS → tự thêm vào danh sách SP OMS (người dùng yêu cầu 14/12/2026), gắn id vào việc
       // Giá nhập / giá bán điền vào danh sách SP OMS khi ô đó trên OMS còn trống (0)
       let tuDong = false;
@@ -352,6 +367,20 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
   /* POST /api/giao-viec/nhan {id, nv, action, lyDo?}
      'xem'  — NV marketing (hoặc lead) bấm "Đã nhận"
      'da_chay' / 'cho' / 'mien' / 'bo_mien' — admin đánh dấu tay / miễn phạt / bỏ miễn */
+  // Báo lại SP mới (qua bot Công Việc) cho NV chưa chạy ('cho'); admin hoặc PTSP đã giao (người dùng yêu cầu 14/12/2026)
+  app.post('/api/giao-viec/bao-lai', express.json(), async (req, res) => {
+    const me = meOf(req);
+    if (me.chiXem) return res.status(403).json({ ok: false, message: 'Tài khoản chỉ xem' });
+    const t = read().tasks.find(x => x.id === (req.body || {}).id);
+    if (!t) return res.json({ ok: false, message: 'Không còn việc này' });
+    if (!suaDuoc(me, t)) return res.status(403).json({ ok: false, message: 'Chỉ người giao hoặc admin' });
+    if (t.huy) return res.json({ ok: false, message: 'Việc đã huỷ' });
+    const nvs = t.nhan.filter(r => r.tt === 'cho').map(r => r.nv);
+    if (!nvs.length) return res.json({ ok: false, message: 'Không còn NV nào chờ chạy SP này' });
+    const n = await notify(nvs, '🔁 ' + tinGiao(t));
+    res.json({ ok: true, tg: n, soNv: nvs.length });
+  });
+
   app.post('/api/giao-viec/nhan', express.json(), (req, res) => {
     const me = meOf(req);
     const b = req.body || {}, at = new Date().toISOString();

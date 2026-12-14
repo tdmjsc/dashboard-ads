@@ -5450,7 +5450,10 @@ app.post('/api/cash-flow/note', express.json(), (req, res) => {
     mountGiaoViec(app, { express, DATA_DIR, nt: _nt, linkNorm: _linkNorm, pathOf: _pathOf, callG: _callG,
       // Dữ liệu Ads 1 ngày; complete = đã nạp đủ mọi tài khoản (có trong cache) → mới được dùng để phạt
       getCampaignsDay: async d => { const camps = await getCampaigns(d, d, { bg: true }); return { camps: camps || [], complete: !!cachedCampaigns(d, d) }; },
-      listMkt: () => { refreshEmployees(); return EMPLOYEES.filter(e => e.active !== false).map(e => e.full); } });
+      listMkt: () => { refreshEmployees(); return EMPLOYEES.filter(e => e.active !== false).map(e => e.full); },
+      // Tài khoản Dashboard của NV marketing + lead có NV đó trong team (không admin / kế toán / tài khoản chỉ xem)
+      loginsOfNV: nvs => USERS.filter(u => u.role === 'viewer' && !u.chiXem && !u.khongBoGhim)
+        .filter(u => ((employeesOfLogin(u.user) || {}).employees || []).some(n => nvs.includes(n))).map(u => u.user) });
   } catch (e) {
     console.error('[GIAOVIEC] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);
   }
