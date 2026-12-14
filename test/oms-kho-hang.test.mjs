@@ -7,6 +7,8 @@ test('mã thùng ↔ id, nhận cả link trong QR', () => {
   assert.equal(idTuMa('T000123'), 123);
   assert.equal(idTuMa(' t123 '), 123);
   assert.equal(idTuMa('https://ads.tdmjsc.com/oms-kho-hang.html?thung=T000045'), 45);
+  assert.equal(idTuMa('HTTPS://ADS.TDMJSC.COM/OMS/T/144'), 144);
+  assert.equal(idTuMa('https://ads.tdmjsc.com/oms/t/00144/'), 144);
   assert.equal(idTuMa('DHLOG123'), 0);
   assert.equal(idTuMa('123'), 0);
   assert.equal(idTuMa(''), 0);

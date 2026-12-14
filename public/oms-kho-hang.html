@@ -93,7 +93,7 @@
           <!-- Đèn flash (người dùng yêu cầu 14/12/2026: chỗ tối quét không được). Chỉ hiện khi camera hỗ trợ torch. -->
           <button type="button" id="torchBtn" class="torchbtn hidden">🔦 Bật đèn</button></div>
         <div class="flex gap-2">
-          <input id="scanInput" class="flex-1 min-w-0" placeholder="Hoặc gõ / máy quét: T000123" autocomplete="off" enterkeyhint="go">
+          <input id="scanInput" class="flex-1 min-w-0" placeholder="Hoặc gõ số thùng: 144 (= T000144)" autocomplete="off" enterkeyhint="go" inputmode="numeric">
           <button id="scanGo" class="btn bg-gray-200">OK</button>
         </div>
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="askQty"> Hỏi số lượng sau mỗi lần quét (thùng đã mở luôn hỏi)</label>
@@ -461,7 +461,8 @@ async function submitScan(raw) {
     el.textContent = '✖ ' + e.message; beep(false);
   } finally { busy = false; }
 }
-$('scanGo').onclick = () => { submitScan($('scanInput').value); $('scanInput').value = ''; };
+// Gõ tay chỉ số (144) = thùng T000144 — nhanh hơn khi QR hỏng (14/12/2026)
+$('scanGo').onclick = () => { const v = $('scanInput').value.trim(); submitScan(/^\d{1,9}$/.test(v) ? 'T' + v.padStart(6, '0') : v); $('scanInput').value = ''; };
 $('scanInput').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('scanGo').click(); } };
 
 // ---- Gán tem trắng: SP + số lượng. Nhớ thùng trước để dãy thùng giống nhau chỉ cần bấm 1 nút ----
@@ -554,23 +555,74 @@ $('leBtn').onclick = () => {
   };
 };
 
-// ---- Camera: BarcodeDetector (Chrome Android) hoặc jsQR (iPhone / trình duyệt khác) ----
-let camOn = false, stream = null, detector = null, jsqrReady = null, canvas = null;
-function loadJsQR() {
-  if (!jsqrReady) jsqrReady = new Promise((ok, err) => {
-    const s = document.createElement('script'); s.src = '/oms/lib/jsQR.js';
-    s.onload = ok; s.onerror = () => { jsqrReady = null; err(new Error('Không tải được thư viện đọc QR')); }; document.head.appendChild(s);
-  });
-  return jsqrReady;
+// ---- Camera: BarcodeDetector (Chrome Android) + jsQR / ZXing (iPhone, và dự phòng) ----
+// 14/12/2026: tem in bị vệt trắng dọc (đầu in bẩn) quét mãi không ra. Thử với ảnh thật: đọc ở độ phân giải cao
+// thì hỏng, thu nhỏ / làm mờ nhẹ thì đọc được → mỗi khung hình thử 1–2 "biến thể" (vùng giữa, cỡ, độ mờ) xoay vòng,
+// mỗi biến thể chạy jsQR + ZXing (GlobalHistogramBinarizer).
+let camOn = false, stream = null, detector = null, jsqrReady = null, zxReady = null, zxReader = null, canvas = null, tmpCv = null, vIdx = 0;
+const VARIANTS = [ // crop = phần giữa khung hình, w = bề ngang sau khi thu, blur = thu nhỏ thêm rồi phóng lại (làm mờ)
+  { crop: 0.7, w: 480, blur: 0 }, { crop: 0.7, w: 450, blur: 2 }, { crop: 0.7, w: 300, blur: 0 }, { crop: 0.7, w: 600, blur: 2 },
+  { crop: 0.55, w: 400, blur: 2 }, { crop: 0.55, w: 450, blur: 3 }, { crop: 0.9, w: 600, blur: 0 }, { crop: 0.9, w: 700, blur: 2 },
+  { crop: 0.55, w: 300, blur: 0 }, { crop: 0.7, w: 500, blur: 3 },
+];
+function loadScript(src) {
+  return new Promise((ok, err) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => err(new Error('Không tải được ' + src)); document.head.appendChild(s); });
+}
+function loadJsQR() { return jsqrReady ||= loadScript('/oms/lib/jsQR.js').catch(e => { jsqrReady = null; throw e; }); }
+function loadZx() { return zxReady ||= loadScript('/oms/lib/zxing.min.js').catch(e => { zxReady = null; throw e; }); }
+function variantCanvas(v, o) {
+  const W = v.videoWidth, H = v.videoHeight; if (!W || !H) return null;
+  const side = Math.min(W, H) * o.crop, cw = Math.min(W, side * (W > H ? 1.2 : 1)), ch = Math.min(H, side * (H > W ? 1.2 : 1));
+  const sx = (W - cw) / 2, sy = (H - ch) / 2, w = Math.min(o.w, Math.round(cw)), h = Math.round(ch * w / cw);
+  canvas = canvas || document.createElement('canvas'); canvas.width = w; canvas.height = h;
+  const c = canvas.getContext('2d', { willReadFrequently: true });
+  if (o.blur) {
+    tmpCv = tmpCv || document.createElement('canvas');
+    tmpCv.width = Math.max(1, Math.round(w / o.blur * 1.5)); tmpCv.height = Math.max(1, Math.round(h / o.blur * 1.5));
+    tmpCv.getContext('2d').drawImage(v, sx, sy, cw, ch, 0, 0, tmpCv.width, tmpCv.height);
+    c.imageSmoothingQuality = 'high'; c.drawImage(tmpCv, 0, 0, w, h);
+  } else c.drawImage(v, sx, sy, cw, ch, 0, 0, w, h);
+  return { cv: canvas, c, w, h };
+}
+function readCanvas(x) {
+  if (window.jsQR) {
+    const r = window.jsQR(x.c.getImageData(0, 0, x.w, x.h).data, x.w, x.h, { inversionAttempts: 'dontInvert' });
+    if (r?.data) return r.data;
+  }
+  const Z = window.ZXing;
+  if (Z) {
+    if (!zxReader) { zxReader = new Z.QRCodeReader(); zxReader._h = new Map([[Z.DecodeHintType.TRY_HARDER, true]]); }
+    for (const B of [Z.GlobalHistogramBinarizer, Z.HybridBinarizer]) {
+      try { return zxReader.decode(new Z.BinaryBitmap(new B(new Z.HTMLCanvasElementLuminanceSource(x.cv))), zxReader._h).getText() || ''; }
+      catch {} finally { try { zxReader.reset(); } catch {} }
+    }
+  }
+  return '';
+}
+async function readFrame(v) {
+  if (detector) { // Android: đọc cả khung trước, không ra thì thử 1 biến thể bằng chính BarcodeDetector
+    const r = await detector.detect(v); if (r[0]?.rawValue) return r[0].rawValue;
+    const x = variantCanvas(v, VARIANTS[vIdx++ % VARIANTS.length]); if (!x) return '';
+    const r2 = await detector.detect(x.cv); if (r2[0]?.rawValue) return r2[0].rawValue;
+    return readCanvas(x);
+  }
+  for (let i = 0; i < 2; i++) { // iPhone: 2 biến thể / khung
+    const x = variantCanvas(v, VARIANTS[vIdx++ % VARIANTS.length]); if (!x) return '';
+    const code = readCanvas(x); if (code) return code;
+  }
+  return '';
 }
 async function startCam() {
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Trình duyệt không cho dùng camera (cần mở bằng https)');
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    const tr = stream.getVideoTracks()[0];
+    try { if (tr.getCapabilities?.().focusMode?.includes('continuous')) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
     const v = $('video'); v.srcObject = stream; await v.play();
     detector = null;
     if ('BarcodeDetector' in window) { try { if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch {} }
-    if (!detector) await loadJsQR();
+    await Promise.allSettled([loadJsQR(), loadZx()]);
+    if (!detector && !window.jsQR && !window.ZXing) throw new Error('Không tải được thư viện đọc QR');
     camOn = true; $('camWrap').classList.remove('hidden'); $('camBtn').textContent = '⏹ Tắt camera';
     torchInit();
     scanLoop();
@@ -615,20 +667,11 @@ async function scanLoop() {
   const v = $('video');
   try {
     if (v.readyState >= 2 && !busy && $('modal').classList.contains('hidden')) {
-      let code = '';
-      if (detector) { const r = await detector.detect(v); code = r[0]?.rawValue || ''; }
-      else {
-        canvas = canvas || document.createElement('canvas');
-        const w = v.videoWidth, h = v.videoHeight, s = Math.min(1, 800 / Math.max(w, h));
-        canvas.width = Math.round(w * s); canvas.height = Math.round(h * s);
-        const c = canvas.getContext('2d', { willReadFrequently: true }); c.drawImage(v, 0, 0, canvas.width, canvas.height);
-        const r = window.jsQR(c.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' });
-        code = r?.data || '';
-      }
+      const code = await readFrame(v);
       if (code) await submitScan(code);
     }
   } catch {}
-  setTimeout(scanLoop, detector ? 120 : 200);
+  setTimeout(scanLoop, detector ? 100 : 60);
 }
 $('camBtn').onclick = () => camOn ? stopCam() : startCam();
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCam(); });
@@ -682,12 +725,14 @@ $('temTest').onclick = () => printTem([{ id: 0, ma: 'T000000', ten_sp: 'TEM MẪ
 
 // QR dạng SVG tự vẽ (không phụ thuộc tuỳ chọn của thư viện)
 function qrSvg(text, sizeMm) {
-  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  // Nội dung chỉ chữ hoa / số / ":/." → chế độ Alphanumeric (ít ô hơn), mức sửa lỗi H (chịu ~30% hỏng: vệt đầu in, trầy)
+  const q = qrcode(0, 'H'); q.addData(text, /^[0-9A-Z $%*+\-./:]+$/.test(text) ? 'Alphanumeric' : 'Byte'); q.make();
   const n = q.getModuleCount(); let d = '';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${n + 4} ${n + 4}" width="${sizeMm}mm" height="${sizeMm}mm" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
-const qrText = ma => `${location.origin}/oms-kho-hang.html?thung=${ma}`;
+// Tem in từ 14/12/2026: HTTPS://ADS.TDMJSC.COM/OMS/T/144 (máy chủ chuyển sang ?thung=T000144). Tem cũ (link dài) vẫn đọc được.
+const qrText = ma => `${location.origin.toUpperCase()}/OMS/T/${Number(String(ma).replace(/\D/g, ''))}`;
 function temHtml(t, i, n, W, H) {
   if (t.trang_thai === 'trong') { // tem trắng: QR + mã + (tên SP chọn sẵn) + dòng kẻ để ghi tay
     const ten = t.product_id ? esc(t.ten_sp || spName(t.product_id)) : '';

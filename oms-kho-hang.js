@@ -16,7 +16,7 @@ export const TT_THUNG = { trong: 'Tem trắng (chưa gán)', nguyen: 'Nguyên th
 export const maThung = id => 'T' + String(id).padStart(6, '0');
 export function idTuMa(v) {
   const s = String(v || '').trim();
-  const m = s.match(/[?&#]thung=T?0*(\d{1,9})\b/i) || s.match(/^T0*(\d{1,9})$/i);
+  const m = s.match(/[?&#]thung=T?0*(\d{1,9})\b/i) || s.match(/\/oms\/T\/0*(\d{1,9})\/?$/i) || s.match(/^T0*(\d{1,9})$/i);
   return m ? Number(m[1]) : 0;
 }
 // Trạng thái thùng theo số còn lại
@@ -212,6 +212,8 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
 
   // ---- Tem thùng ----
   // Tạo n thùng giống nhau. nhap_ton = hàng mới nhập (cộng vào tồn); không tick = tem cho hàng đang có trong kho
+  // QR tem mới (ngắn, chữ hoa cho QR thưa hơn): /OMS/T/144 → trang thùng. Không cần đăng nhập (trang tự hỏi).
+  app.get(/^\/oms\/t\/(\d{1,9})\/?$/i, (req, res) => res.redirect(302, '/oms-kho-hang.html?thung=' + maThung(Number(req.params[0]))));
   app.post('/oms/api/kho-hang/thung', kho, jsonParser, wrap(async (req, res) => {
     const b = req.body || {};
     const productId = intOf(b.product_id), soLuong = intOf(b.so_luong), soThung = intOf(b.so_thung || 1);
