@@ -90,6 +90,7 @@
     <div id="tuan"></div>
     <div id="ngay"></div>
     <div id="spmoi"></div>
+    <div id="baoDuyet"></div>
     <details class="cfg" id="cfgBox">
       <summary>⚙️ Cài đặt quy tắc thưởng</summary>
       <div id="cfgForm"></div>
@@ -177,7 +178,7 @@ function render(){
   h='<h2>Thưởng tuần</h2>';
   if(!d.tuan.length) h+='<div class="note">Không có tuần nào (tuần tính vào tháng có ngày Chủ nhật, Thứ 2 từ ngày áp dụng).</div>';
   d.tuan.forEach(w=>{
-    h+='<div class="week"><div class="hd"><span><b>'+dm(w.tu)+' → '+dm(w.den)+'</b>'+(w.tamTinh?' <span class="tag tam">tạm tính</span>':'')+'</span><span>'
+    h+='<div class="week"><div class="hd"><span><b>'+dm(w.tu)+' → '+dm(w.den)+'</b>'+(w.tamTinh?' <span class="tag tam">tạm tính · chốt Thứ 5 '+dm(w.chotNgay||addDay(w.den,4))+'</span>':w.ghim?' <span class="tag">đã chốt</span>':'')+'</span><span>'
       +(w.nguoiThang?'🏆 <b>'+esc(w.nguoiThang)+'</b> · <span class="money">'+vnd(w.tien)+' đ</span>'+(w.tien?'':' <span class="muted">(chưa đủ số đơn chốt mức thấp nhất)</span>'):(w.hoa?'<span class="warn">Bằng điểm + bằng đơn chốt → không ai</span>':'<span class="muted">Chưa có người thắng</span>'))+'</span></div>';
     if(w.thieu&&w.thieu.length) h+='<div class="err" style="font-size:12px;margin-bottom:6px">Thiếu số ngày: '+w.thieu.map(dm).join(', ')+'</div>';
     h+='<div class="tblwrap"><table><thead><tr><th>Nhân viên</th><th>CPQC ('+(d.cfg.cpqcThue==='sau'?'sau':'trước')+' thuế)</th><th>Đơn phát sinh</th><th>CPA</th><th>Điểm CPA</th><th>Đơn chốt</th><th>Điểm tổng</th></tr></thead><tbody>';
@@ -206,6 +207,26 @@ function render(){
     :'<div class="note">Không có SP nào có Ngày đăng trong thời gian áp dụng (danh sách SP OMS, tab Sản phẩm).</div>';
   $('spmoi').innerHTML=h;
   renderCfg();
+  loadBao();
+}
+// Báo duyệt thưởng (Công Việc → nhóm Marketing)
+async function loadBao(){
+  let d; try{ d=await (await fetch('/api/salary/thuong-mkt/bao')).json(); }catch(e){ return; }
+  if(!d||!d.ok) return;
+  const lc=d.lanCuoi;
+  let h='<h2>Báo duyệt thưởng</h2><div class="note">Từ '+dm(d.baoTu)+': khoản thưởng ngày báo sau khi hết ngày, thưởng tuần báo vào Thứ 5 tuần sau → việc <b>💰 Thưởng</b> chờ duyệt trong <a href="/cong-viec.html" style="color:#7cc4ff">Công Việc</a> (admin + kế toán nhận tin). Duyệt → bot Công Việc gửi tin chúc mừng vào nhóm Marketing (cài nhóm: thêm bot vào nhóm, gõ <code>/nhommkt</code>). '
+    +(CFG&&CFG.baoDuyet===false?'<b class="warn">Đang tắt (Cài đặt).</b> ':'')
+    +(lc?'Lần chạy cuối '+new Date(lc.at).toLocaleString('vi-VN')+': '+lc.moi+' khoản mới'+(lc.loi&&lc.loi.length?' · <span class="err">lỗi: '+esc(lc.loi.join(' · '))+'</span>':''):'Chưa chạy lần nào.')
+    +' <button class="btn ghost" style="padding:3px 10px;font-size:12px" onclick="chayBao(this)">Chạy ngay</button></div>';
+  if(d.daBao.length) h+='<div class="tblwrap"><table><thead><tr><th class="l">Đã báo lúc</th><th class="l">Khoản thưởng</th><th>Việc</th></tr></thead><tbody>'
+    +d.daBao.map(x=>'<tr><td class="l">'+new Date(x.at).toLocaleString('vi-VN')+'</td><td class="l">'+esc(x.tieuDe||x.key)+'</td><td>'+(x.cv?'<a href="/cong-viec.html?id='+x.cv+'" style="color:#7cc4ff">#'+x.cv+'</a>':'–')+'</td></tr>').join('')+'</tbody></table></div>';
+  $('baoDuyet').innerHTML=h;
+}
+async function chayBao(b){
+  b.disabled=true; b.textContent='Đang chạy…';
+  const d=await (await fetch('/api/salary/thuong-mkt/bao',{method:'POST'})).json().catch(e=>({ok:false,message:e.message}));
+  alert(d.ok?('Xong: '+d.moi.length+' khoản mới'+(d.loi.length?'\nLỗi: '+d.loi.join('\n'):'')):(d.message||'Lỗi'));
+  loadBao();
 }
 const addDay=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*864e5).toISOString().slice(0,10);
 
@@ -224,7 +245,8 @@ function renderCfg(){
     +'<label>Áp dụng từ ngày <input type="date" id="cBatDau" value="'+esc(c.batDau)+'"></label>'
     +'<label><input type="checkbox" id="cDk40" '+(c.dk40?'checked':'')+'> Thưởng nóng + Daily Deals cần CPQC &lt; <input type="number" id="cTyLe" min="1" max="100" style="width:64px" value="'+c.tyLeQc+'">% DTT của ngày</label>'
     +'<label>SP mới áp dụng <input type="number" id="cSpThang" min="1" max="12" style="width:56px" value="'+c.spMoiThang+'"> tháng từ ngày đăng</label>'
-    +'<label><input type="checkbox" id="cMocRieng" '+(c.mocDonCongRieng?'checked':'')+'> Mốc đơn chốt cộng riêng (không tính là "chương trình khác")</label></div>'
+    +'<label><input type="checkbox" id="cMocRieng" '+(c.mocDonCongRieng?'checked':'')+'> Mốc đơn chốt cộng riêng (không tính là "chương trình khác")</label>'
+    +'<label><input type="checkbox" id="cBaoDuyet" '+(c.baoDuyet!==false?'checked':'')+'> Báo admin + kế toán duyệt khi NV đạt thưởng (duyệt → gửi nhóm Marketing)</label></div>'
     +'<div class="bangs">';
   BANG.forEach(B=>{
     h+='<div class="bang" data-k="'+B.k+'"><b>'+B.ten+'</b>';
@@ -247,7 +269,7 @@ function themDong(k){ const B=BANG.find(b=>b.k===k), el=document.querySelector('
 const so=v=>Number(String(v||'').replace(/\D/g,''))||0;
 async function luuCfg(macDinh){
   if(macDinh&&!confirm('Đưa mọi quy tắc về mặc định (theo bảng người dùng gửi 14/12/2026)?')) return;
-  const cfg={cpqcThue:$('cThue').value,batDau:$('cBatDau').value,dk40:$('cDk40').checked,tyLeQc:+$('cTyLe').value,spMoiThang:+$('cSpThang').value,mocDonCongRieng:$('cMocRieng').checked};
+  const cfg={cpqcThue:$('cThue').value,batDau:$('cBatDau').value,dk40:$('cDk40').checked,tyLeQc:+$('cTyLe').value,spMoiThang:+$('cSpThang').value,mocDonCongRieng:$('cMocRieng').checked,baoDuyet:$('cBaoDuyet').checked};
   cfg.mocDonDaNhan={}; document.querySelectorAll('.bang[data-k="daNhan"] .r').forEach(r=>{ const k=r.querySelector('[data-a]').value.trim(), v=so(r.querySelector('[data-b]').value); if(k&&v) cfg.mocDonDaNhan[k]=v; });
   BANG.forEach(B=>{ cfg[B.k]=[...document.querySelectorAll('.bang[data-k="'+B.k+'"] .r')].map(r=>({[B.a]:so(r.querySelector('[data-a]').value),[B.b]:so(r.querySelector('[data-b]').value)})); });
   const r=await fetch('/api/salary/thuong-mkt/cfg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(macDinh?{macDinh:true}:{cfg})});

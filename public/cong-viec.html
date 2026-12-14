@@ -619,6 +619,12 @@
     </div>
     <div id="cdAdmin" class="hidden">
       <div class="box">
+        <h3>💰 Nhóm Marketing (tin chúc mừng thưởng)</h3>
+        <div class="empty">Khi nhân viên đạt thưởng (trang Thưởng, Phạt), hệ thống tạo việc <b>💰 Thưởng</b> chờ admin / kế toán duyệt. Bấm Duyệt → bot Công Việc gửi tin chúc mừng vào nhóm này.
+          Cài nhóm: thêm bot Công Việc vào nhóm Telegram chung của Marketing, rồi một admin (đã kết nối Telegram ở trên) gõ <code>/nhommkt</code> trong nhóm.</div>
+        <div id="nhomBody" class="row" style="margin-top:8px"></div>
+      </div>
+      <div class="box">
         <h3>🤖 AI điều phối (Muse Spark của Meta)</h3>
         <div class="empty">AI đọc dữ liệu công việc để viết báo cáo sáng, nhận xét kết quả nhân viên gửi duyệt, và tách câu giao việc thành việc. AI chỉ gợi ý, người duyệt vẫn bấm duyệt.
           Dữ liệu việc (tên việc, mô tả, tên người, kết quả) được gửi tới nhà cung cấp AI. Lấy API key ở <a href="https://dev.meta.ai" target="_blank">dev.meta.ai</a>
@@ -699,10 +705,13 @@ const tenOf = u => u === '@admin' ? 'Admin' : ((ME?.nguoi || []).find(p => p.use
 // Đề xuất gửi lên (người làm = người gửi): xin duyệt + đặt SP test
 const laDx = l => l === 'de_xuat' || l === 'dat_hang';
 const TT_DAT = { cho_duyet: 'Chờ đặt', xong: 'Đã đặt', tra_lai: 'Không đặt', huy: 'Huỷ' };
-const ttOf = t => (t.loai === 'dat_hang' && TT_DAT[t.trang_thai]) || TT[t.trang_thai];
-const tagLoai = t => t.loai === 'de_xuat' ? '<span class="tag dx">Đề xuất</span>' : t.loai === 'dat_hang' ? '<span class="tag dh">🛒 Đặt SP test</span>' : '';
+// Thưởng marketing chờ duyệt (hệ thống tạo): duyệt → gửi tin chúc mừng vào nhóm Marketing
+const TT_THUONG = { cho_duyet: 'Chờ duyệt thưởng', xong: 'Đã duyệt', huy: 'Không duyệt' };
+const ttOf = t => (t.loai === 'dat_hang' && TT_DAT[t.trang_thai]) || (t.loai === 'thuong' && TT_THUONG[t.trang_thai]) || TT[t.trang_thai];
+const tagLoai = t => t.loai === 'de_xuat' ? '<span class="tag dx">Đề xuất</span>' : t.loai === 'dat_hang' ? '<span class="tag dh">🛒 Đặt SP test</span>' : t.loai === 'thuong' ? '<span class="tag dx">💰 Thưởng</span>' : '';
 const NUT_DAT = { duyet: ['✅ Đã đặt', 'ok'], tra_lai: ['✖ Không đặt', 'bad'] };
-const nutOf = (t, a) => (t.loai === 'dat_hang' && NUT_DAT[a]) || NUT[a];
+const NUT_THUONG = { duyet: ['✅ Duyệt & gửi nhóm Marketing', 'ok'], tra_lai: ['✖ Không duyệt', 'bad'], mo_lai: ['↺ Xét lại', ''] };
+const nutOf = (t, a) => (t.loai === 'dat_hang' && NUT_DAT[a]) || (t.loai === 'thuong' && NUT_THUONG[a]) || NUT[a];
 const laPtsp = () => ME?.me.role === 'product';
 
 function card(t, { acts = true, showLam = true } = {}) {
@@ -1275,6 +1284,12 @@ async function moViec(id, focus) {
   if (t.mo_ta) h += `<div class="sec">Mô tả / yêu cầu</div><div class="pre">${esc(t.mo_ta)}</div>`;
   if (pa.length) h += `<div class="sec">Phương án${t.trang_thai === 'cho_duyet' && q.duyet && pa.length > 1 ? ' — chọn 1 để duyệt' : ''}</div>` + pa.map((p, i) =>
     `<label class="pa ${t.pa_chon === i ? 'on' : ''}">${t.trang_thai === 'cho_duyet' && q.duyet && pa.length > 1 ? `<input type="radio" name="paChon" value="${i}">` : ''}<div><b>PA${i + 1}.</b> ${esc(p)}${t.pa_chon === i ? ' <b style="color:var(--ok)">✓ đã chọn</b>' : ''}</div></label>`).join('');
+  if (t.loai === 'thuong') {
+    const dl = (() => { try { return JSON.parse(t.du_lieu || '{}'); } catch { return {}; } })();
+    if (t.ket_qua) h += `<div class="sec">Chi tiết thưởng</div><div class="pre">${esc(t.ket_qua)}</div>`;
+    if (dl.nhom) h += `<div class="sec">Tin gửi nhóm Marketing khi duyệt</div><div class="pre">${esc(dl.nhom.replace(/<[^>]+>/g, ''))}</div>`
+      + (dl.gui_nhom ? `<div class="empty" style="padding:4px 0">📣 Đã gửi nhóm lúc ${fmt(dl.gui_nhom)}</div>` : dl.loi_nhom ? `<div class="late" style="padding:4px 0">⚠️ Chưa gửi nhóm: ${esc(dl.loi_nhom)}</div>` : '');
+  }
   if (t.ket_qua && laDx(t.loai)) h += `<div class="sec">${t.loai === 'dat_hang' ? 'Ghi chú (số lượng, màu, mẫu…)' : 'Nội dung đề xuất'}</div><div class="pre">${esc(t.ket_qua)}</div>`;
   if (t.loai === 'dat_hang' || (d.anh || []).length) {
     h += `<div class="sec">Ảnh mẫu</div><div class="anh-ds">${(d.anh || []).map(a => `<div class="a"><a href="/oms/api/cv/anh/${a}" target="_blank"><img src="/oms/api/cv/anh/${a}" loading="lazy"></a>${d.suaAnh ? `<button title="Xoá ảnh" onclick="xoaAnh(${a}, ${t.id})">×</button>` : ''}</div>`).join('') || '<span class="empty" style="padding:0">Không có ảnh</span>'}</div>`
@@ -1289,7 +1304,7 @@ async function moViec(id, focus) {
     if (coTheCapNhat) h += `<div class="row" style="margin-top:6px"><input id="tdGhi" placeholder="Ghi chú tiến độ (không bắt buộc)" style="flex:1"><button class="btn sm pri" onclick="luuTienDo()">Lưu tiến độ</button></div>`;
   }
   // Kết quả
-  if (!laDx(t.loai)) {
+  if (!laDx(t.loai) && t.loai !== 'thuong') {
     const lk = t.lien_ket || [];
     if (q.lam && nut.includes('gui_duyet')) {
       h += `<div class="sec" id="secKq">Kết quả gửi duyệt</div><textarea id="kq" placeholder="Bạn đã làm gì, kết quả ra sao…">${esc(t.ket_qua || '')}</textarea>
@@ -1300,7 +1315,7 @@ async function moViec(id, focus) {
   } else if ((t.lien_ket || []).length) h += `<div class="sec">${t.loai === 'dat_hang' ? 'Link SP (1688…)' : 'Liên kết'}</div>${t.lien_ket.map(l => `<div><a href="${esc(/^https?:/.test(l) ? l : '#')}" target="_blank">${esc(l)}</a></div>`).join('')}`;
   if (t.ai_nhan_xet) h += `<div class="aibox">🤖 <b>AI nhận xét:</b> ${{ dat: '✅ Đạt yêu cầu', thieu: '⚠️ Có thể còn thiếu', khong_ro: '❔ Chưa đủ thông tin' }[t.ai_danh_gia] || ''}<div style="margin-top:4px;white-space:pre-wrap">${esc(t.ai_nhan_xet)}</div><div class="empty" style="padding:4px 0 0">AI chỉ gợi ý — người duyệt quyết định.</div></div>`;
   // Nút
-  if (nut.includes('tra_lai')) h += `<div class="sec">${t.loai === 'dat_hang' ? 'Đặt hàng' : 'Duyệt'}</div><textarea id="lyDo" style="min-height:50px" placeholder="${t.loai === 'dat_hang' ? 'Lý do không đặt (bắt buộc khi bấm Không đặt)' : 'Lý do trả lại / việc cần sửa (bắt buộc khi trả lại)'}"></textarea>`;
+  if (nut.includes('tra_lai')) h += `<div class="sec">${t.loai === 'dat_hang' ? 'Đặt hàng' : 'Duyệt'}</div><textarea id="lyDo" style="min-height:50px" placeholder="${t.loai === 'dat_hang' ? 'Lý do không đặt (bắt buộc khi bấm Không đặt)' : t.loai === 'thuong' ? 'Lý do không duyệt (bắt buộc khi bấm Không duyệt)' : 'Lý do trả lại / việc cần sửa (bắt buộc khi trả lại)'}"></textarea>`;
   h += `<div class="row" style="margin-top:12px">${nut.map(a => `<button class="btn ${nutOf(t, a)[1]}" onclick="hanhDong('${a}')">${nutOf(t, a)[0]}</button>`).join('')}</div>`;
   // Lịch sử + bình luận
   h += `<div class="sec">Trao đổi & lịch sử</div><div class="tl">${d.bl.map(b => `<div class="it ${b.loai}"><div class="h">${esc(b.ten)} · ${fmt(b.at)}</div>${b.loai === 'ls' ? `<div>${esc(b.noi_dung)}</div>` : `<div class="b">${esc(b.noi_dung)}</div>`}</div>`).join('') || '<div class="empty">Chưa có</div>'}</div>
@@ -1650,6 +1665,9 @@ async function taiCd() {
   if (!ME.admin) return;
   $('cdAdmin').classList.remove('hidden');
   const c = await api('/oms/api/cv/cau-hinh');
+  const nm = c.nhom_mkt;
+  $('nhomBody').innerHTML = nm ? `✅ Nhóm <b>${esc(nm.ten || nm.id)}</b>${nm.lech ? ' <span class="late">(cài bằng bot khác — gõ lại /nhommkt)</span>' : ''}<button class="btn sm" onclick="nhomMkt('thu')">Gửi thử</button><button class="btn sm bad" onclick="nhomMkt('xoa')">Bỏ nhóm</button>`
+    : '<span class="empty" style="padding:0">Chưa cài nhóm.</span>';
   $('aiBat').checked = c.ai_bat === '1'; $('aiKiem').checked = c.ai_kiem === '1';
   $('aiBase').value = c.ai_base; $('aiModel').value = c.ai_model;
   $('aiKeyTt').textContent = c.co_key ? (c.key_env ? '(đang dùng key trong .env máy chủ)' : '(đã có key)') : '(chưa có)';
@@ -1676,6 +1694,11 @@ async function luuCfg() {
   const b = { ai_bat: $('aiBat').checked, ai_kiem: $('aiKiem').checked, ai_base: $('aiBase').value, ai_model: $('aiModel').value, ai_key: $('aiKey').value,
     bao_bat: $('baoBat').checked, bao_gio: $('baoGio').value, nhac_bat: $('nhacBat').checked, nhac_gio: $('nhacGio').value, nhac_truoc_gio: $('nhacTruoc').value, treo_gio: $('treoGio').value };
   try { await api('/oms/api/cv/cau-hinh', b); $('aiKey').value = ''; toast('Đã lưu'); taiCd(); } catch (e) { toast('❌ ' + e.message); }
+}
+async function nhomMkt(hd) {
+  if (hd === 'xoa' && !confirm('Bỏ nhóm Marketing? Duyệt thưởng sẽ không gửi tin vào nhóm.')) return;
+  try { const d = await api('/oms/api/cv/nhom-mkt', { [hd]: true }); toast(hd === 'thu' ? (d.ok ? 'Đã gửi — xem nhóm Telegram' : '❌ ' + d.error) : 'Đã bỏ nhóm'); taiCd(); }
+  catch (e) { toast('❌ ' + e.message); }
 }
 async function xoaKey() { if (!confirm('Xoá API key AI?')) return; await api('/oms/api/cv/cau-hinh', { xoa_key: true }); taiCd(); }
 async function thuAi() {

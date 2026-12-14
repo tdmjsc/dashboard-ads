@@ -22,6 +22,10 @@ export const ADMIN = '@admin'; // nguoi_duyet = bất kỳ admin nào
 // cho admin đặt về; người dùng yêu cầu 14/12/2026: mỗi SP 1 việc, link 1688 + ghi chú + ảnh mẫu; admin bấm "Đã đặt" = duyệt
 // → Xong, "Không đặt" = trả lại kèm lý do). Trên trang: Chờ duyệt = "Chờ đặt", Xong = "Đã đặt", Bị trả lại = "Không đặt".
 export const laDx = loai => loai === 'de_xuat' || loai === 'dat_hang';
+// 'thuong': khoản thưởng marketing chờ duyệt (thuong-mkt.js tạo, người dùng yêu cầu 14/12/2026). Người làm = THUONG (hệ thống),
+// người duyệt = @admin (admin + kế toán duyệt được: role admin). Duyệt → Xong + bot Công Việc gửi tin chúc mừng vào nhóm
+// Marketing (oms_config cv_nhom_mkt); Không duyệt (trả lại) → Huỷ.
+export const THUONG = '@thuong';
 
 // ---- Giờ ----
 export const utcStr = (d = new Date()) => new Date(d).toISOString().slice(0, 19).replace('T', ' ');
@@ -64,6 +68,7 @@ export function chuyen(t, act, q, body = {}) {
       if (!t.can_duyet) return no('Việc này không cần duyệt — bấm Xong');
       return CAN_LAM.includes(tt) ? { tt: 'cho_duyet' } : no();
     case 'xong':
+      if (t.loai === 'thuong') return no('Bấm Duyệt');
       if (laDx(t.loai)) return no(t.loai === 'dat_hang' ? 'Admin bấm Đã đặt' : 'Đề xuất phải được người duyệt duyệt');
       if (q.lam && !t.can_duyet && CAN_LAM.includes(tt)) return { tt: 'xong' };
       if ((q.duyet || q.quanLy) && MO.includes(tt)) return { tt: 'xong' };
@@ -78,12 +83,14 @@ export function chuyen(t, act, q, body = {}) {
     case 'tra_lai':
       if (!q.duyet) return no('Bạn không phải người duyệt việc này');
       if (tt !== 'cho_duyet') return no('Việc không ở trạng thái Chờ duyệt');
-      if (!String(body.ly_do || '').trim()) return no('Nhập lý do trả lại');
-      return { tt: 'tra_lai' };
-    case 'tam_dung': return q.quanLy && CAN_LAM.includes(tt) ? { tt: 'tam_dung' } : no();
+      if (!String(body.ly_do || '').trim()) return no(t.loai === 'thuong' ? 'Nhập lý do không duyệt' : 'Nhập lý do trả lại');
+      return { tt: t.loai === 'thuong' ? 'huy' : 'tra_lai' };
+    case 'tam_dung': return q.quanLy && CAN_LAM.includes(tt) && t.loai !== 'thuong' ? { tt: 'tam_dung' } : no();
     case 'tiep_tuc': return q.quanLy && tt === 'tam_dung' ? { tt: 'dang_lam' } : no();
     case 'huy': return q.quanLy && !['xong', 'huy'].includes(tt) ? { tt: 'huy' } : no();
-    case 'mo_lai': return q.quanLy && ['xong', 'huy'].includes(tt) ? { tt: 'dang_lam' } : no();
+    case 'mo_lai':
+      if (t.loai === 'thuong') return q.duyet && tt === 'huy' ? { tt: 'cho_duyet' } : no();   // đã duyệt (đã gửi nhóm) thì không mở lại
+      return q.quanLy && ['xong', 'huy'].includes(tt) ? { tt: 'dang_lam' } : no();
     default: return no('Hành động không hợp lệ');
   }
 }
@@ -291,6 +298,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
       at VARCHAR(19) NOT NULL, KEY k_tg (tg_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
     // bot = 'cv' (bot Công Việc riêng, TELEGRAM_CV_BOT_TOKEN) | 'ads' (dùng chung bot cảnh báo Ads)
+    // du_lieu: JSON riêng theo loại việc (thưởng: { nhom: tin gửi nhóm Marketing, key, gui_nhom })
+    await db('ALTER TABLE oms_cv ADD COLUMN du_lieu TEXT NULL').catch(() => {});
     await db("ALTER TABLE oms_cv_tg ADD COLUMN bot VARCHAR(10) NOT NULL DEFAULT 'ads'").catch(() => {});
     await db(`CREATE TABLE IF NOT EXISTS oms_cv_tg_ma (
       ma VARCHAR(40) PRIMARY KEY, username VARCHAR(60) NOT NULL, het VARCHAR(19) NOT NULL
@@ -356,6 +365,10 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
   }
   async function adminUsernames() {
     return (await nguoiAll()).filter(p => p.role === 'admin' && !p.keToan).map(p => p.username);
+  }
+  // Người duyệt thưởng: admin + kế toán
+  async function duyetThuongUsernames() {
+    return (await nguoiAll()).filter(p => p.role === 'admin').map(p => p.username);
   }
   // Team: { lead: Set(member) } — bảng oms_cv_team + team marketing ở trang Nhân viên (tên → username)
   async function teams(nguoi) {
@@ -456,7 +469,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     const rows = [];
     if (pa.length > 1) rows.push(...pa.slice(0, 5).map((p, i) => [{ text: `✅ Chọn PA${i + 1}: ${String(p).slice(0, 40)}`, callback_data: `cv|pa|${t.id}|${i}` }]));
     else rows.push([{ text: t.loai === 'dat_hang' ? '✅ Đã đặt' : '✅ Duyệt', callback_data: `cv|ok|${t.id}` }]);
-    rows.push([{ text: t.loai === 'dat_hang' ? '✖ Không đặt' : '↩ Trả lại', callback_data: `cv|tl|${t.id}` }, ...nutMo(t.id)]);
+    rows.push([{ text: t.loai === 'dat_hang' ? '✖ Không đặt' : t.loai === 'thuong' ? '✖ Không duyệt' : '↩ Trả lại', callback_data: `cv|tl|${t.id}` }, ...nutMo(t.id)]);
     return rows;
   }
   const dongViec = t => `<b>#${t.id} ${esc(t.tieu_de)}</b>` + (t.han ? `\n⏰ Hạn: ${fmtVN(t.han)}` : '') + (t.uu_tien >= 3 ? ` · ${UU_TIEN[t.uu_tien]}` : '');
@@ -564,12 +577,23 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     // Đổi trạng thái có điều kiện (2 người bấm cùng lúc → 1 người được)
     const u = await db(`UPDATE oms_cv SET ${set.join(', ')} WHERE id=? AND trang_thai=?`, [...p, id, t.trang_thai]);
     if (!u.affectedRows) return { err: 'Việc vừa được người khác cập nhật — tải lại', code: 409 };
-    const TEN_HD = t.loai === 'dat_hang' ? { gui_duyet: 'Gửi lại đề xuất', duyet: 'Đã đặt', tra_lai: 'Không đặt', huy: 'Huỷ', mo_lai: 'Mở lại', xong: 'Xong' } : { nhan: 'Nhận việc', gui_duyet: 'Gửi duyệt', xong: 'Đánh dấu xong', duyet: 'Duyệt', tra_lai: 'Trả lại', tam_dung: 'Tạm dừng', tiep_tuc: 'Tiếp tục', huy: 'Huỷ', mo_lai: 'Mở lại' };
+    const TEN_HD = t.loai === 'thuong' ? { duyet: 'Duyệt thưởng', tra_lai: 'Không duyệt', mo_lai: 'Mở lại', huy: 'Huỷ' } : t.loai === 'dat_hang' ? { gui_duyet: 'Gửi lại đề xuất', duyet: 'Đã đặt', tra_lai: 'Không đặt', huy: 'Huỷ', mo_lai: 'Mở lại', xong: 'Xong' } : { nhan: 'Nhận việc', gui_duyet: 'Gửi duyệt', xong: 'Đánh dấu xong', duyet: 'Duyệt', tra_lai: 'Trả lại', tam_dung: 'Tạm dừng', tiep_tuc: 'Tiếp tục', huy: 'Huỷ', mo_lai: 'Mở lại' };
     await ghi(id, me, 'ls', `${TEN_HD[act]}: ${TT[t.trang_thai]} → ${TT[r.tt]}${ghiChu}`);
     if (act === 'tra_lai') await ghi(id, me, 'bl', '↩ Trả lại: ' + String(body.ly_do).trim());
     const t2 = await layViec(id);
     const ai = me.ho_ten || me.username;
     // Thông báo
+    if (t.loai === 'thuong') {
+      if (act === 'duyet') {
+        const g = await guiNhomThuong(t2);
+        await ghi(id, me, 'ls', g.ok ? '📣 Đã gửi tin chúc mừng vào nhóm Marketing' : '⚠️ Chưa gửi nhóm Marketing: ' + g.error);
+      }
+      if (['duyet', 'tra_lai'].includes(act)) {
+        const to = (await duyetThuongUsernames()).filter(u => u !== me.username);
+        thongBao(to, { title: `${act === 'duyet' ? '✅ Đã duyệt' : '✖ Không duyệt'}: ${t.tieu_de}`, body: `${ai}${ghiChu}`, bo: me.username }).catch(() => {});
+      }
+      return { ok: true, t: await layViec(id) };
+    }
     if (act === 'gui_duyet') {
       sauGuiDuyet(t2, me).catch(e => console.error('[CV] gửi duyệt:', e.message));
     } else if (t.loai === 'dat_hang' && act === 'duyet') {
@@ -1137,7 +1161,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     const c = await cfg(), nguoi = await nguoiAll(), tm = await teams(nguoi);
     const tay = await db('SELECT lead, member FROM oms_cv_team');
     const { ai_key, ...rest } = c;
-    res.json({ ...rest, co_key: !!ai_key, key_env: !!(process.env.MUSE_AI_KEY || process.env.CV_AI_KEY),
+    const nm = await nhomMkt();
+    res.json({ ...rest, nhom_mkt: nm.id ? { ten: nm.ten, id: nm.id, lech: !!(nm.bot && nm.bot !== BOT) } : null, co_key: !!ai_key, key_env: !!(process.env.MUSE_AI_KEY || process.env.CV_AI_KEY),
       teams: Object.entries(tm).map(([lead, s]) => ({ lead, members: [...s], tay: tay.filter(r => r.lead === lead).map(r => r.member) })) });
   }));
   app.post('/oms/api/cv/cau-hinh', auth, jsonParser, wrap(async (req, res) => {
@@ -1267,6 +1292,66 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     return true;
   };
 
+  // ---- Thưởng marketing: tạo việc chờ duyệt (thuong-mkt.js gọi) + gửi nhóm Marketing khi duyệt ----
+  // Nhóm: admin thêm bot Công Việc vào nhóm Marketing rồi gõ /nhommkt trong nhóm (cv_nhom_mkt = chat id)
+  global.__cvThuongTao = async ({ tieu_de, ket_qua, nhom, key, lien_ket = [] }) => {
+    await ensure();
+    const now = utcStr();
+    const r = await db(`INSERT INTO oms_cv (tieu_de, mo_ta, nhom, uu_tien, loai, trang_thai, nguoi_giao, nguoi_giao_ten, nguoi_lam, nguoi_lam_ten,
+      nguoi_duyet, can_duyet, han, ket_qua, lien_ket, phuong_an, dot, created_at, cap_nhat_at, gui_duyet_at, du_lieu)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [String(tieu_de).slice(0, 255), '', 'Thưởng Marketing', 3, 'thuong', 'cho_duyet', THUONG, 'Hệ thống thưởng', THUONG, 'Hệ thống thưởng',
+        ADMIN, 1, '', String(ket_qua || '').slice(0, 20000), JSON.stringify(lien_ket.slice(0, 5)), '[]', '', now, now, now,
+        JSON.stringify({ nhom: String(nhom || '').slice(0, 3000), key: String(key || '') })]);
+    const id = r.insertId;
+    await ghi(id, { username: '', ho_ten: 'Hệ thống thưởng' }, 'ls', 'Nhân viên đạt thưởng — chờ admin / kế toán duyệt');
+    const t = await layViec(id);
+    thongBao(await duyetThuongUsernames(), { title: t.tieu_de, body: 'Chờ duyệt thưởng',
+      tg: { text: `💰 <b>Thưởng chờ duyệt</b>\n${dongViec(t)}\n\n${esc(String(ket_qua || '').slice(0, 1500))}`, buttons: nutDuyet(t) } })
+      .catch(e => console.error('[CV] báo thưởng lỗi:', e.message));
+    return { id };
+  };
+  async function nhomMkt() {
+    const rows = await db("SELECT config_key, config_value FROM oms_config WHERE config_key IN ('cv_nhom_mkt','cv_nhom_mkt_ten','cv_nhom_mkt_bot')");
+    const m = Object.fromEntries(rows.map(r => [r.config_key, r.config_value || '']));
+    return { id: m.cv_nhom_mkt || '', ten: m.cv_nhom_mkt_ten || '', bot: m.cv_nhom_mkt_bot || '' };
+  }
+  async function guiNhom(text) {
+    const n = await nhomMkt(), t = tgApi();
+    if (!n.id) return { ok: false, error: 'chưa cài nhóm Marketing (thêm bot Công Việc vào nhóm, gõ /nhommkt)' };
+    if (n.bot && n.bot !== BOT) return { ok: false, error: 'nhóm được cài bằng bot khác — gõ lại /nhommkt trong nhóm' };
+    if (!t || !t.say) return { ok: false, error: 'bot Telegram chưa bật' };
+    const r = await t.say(n.id, text);
+    return r && r.ok ? { ok: true } : { ok: false, error: (r && r.description) || 'Telegram lỗi' };
+  }
+  async function guiNhomThuong(t) {
+    const d = parseJson(t.du_lieu, {});
+    if (!d.nhom) return { ok: false, error: 'việc không có nội dung gửi nhóm' };
+    const g = await guiNhom(d.nhom);
+    await db('UPDATE oms_cv SET du_lieu=? WHERE id=?', [JSON.stringify({ ...d, gui_nhom: g.ok ? utcStr() : '', loi_nhom: g.ok ? '' : g.error }), t.id]);
+    return g;
+  }
+  // /nhommkt trong nhóm Telegram (bot = 'cv' | 'ads'): người gõ phải là admin đã kết nối Công Việc
+  global.__cvTgNhom = async (msg, t, bot = 'ads') => {
+    await ensure();
+    if (bot !== BOT) return;   // nhóm chỉ cài bằng bot đang gửi tin Công Việc
+    const username = await usernameTuTg(msg.from.id);
+    const me = username && await meTuUsername(username);
+    if (!me || me.role !== 'admin') return t.say(msg.chat.id, '❌ Chỉ admin đã kết nối Telegram ở trang Công Việc mới cài được nhóm này.');
+    const ten = String(msg.chat.title || '').slice(0, 120);
+    await setCfg('nhom_mkt', String(msg.chat.id)); await setCfg('nhom_mkt_ten', ten); await setCfg('nhom_mkt_bot', BOT);
+    return t.say(msg.chat.id, `✅ Đã cài nhóm <b>${esc(ten)}</b> làm nhóm Marketing: khi admin / kế toán duyệt thưởng, bot Công Việc sẽ gửi tin chúc mừng vào đây.`);
+  };
+  app.post('/oms/api/cv/nhom-mkt', auth, jsonParser, wrap(async (req, res) => {
+    if (req.cvMe.role !== 'admin') return res.status(403).json({ error: 'Chỉ admin' });
+    if (req.body?.xoa) { await setCfg('nhom_mkt', ''); await setCfg('nhom_mkt_ten', ''); return res.json({ ok: true }); }
+    if (req.body?.thu) {
+      const g = await guiNhom('🔔 Thử tin Công Việc: bot sẽ gửi tin chúc mừng thưởng vào nhóm này khi admin / kế toán duyệt.');
+      return res.json({ ok: g.ok, error: g.error || '' });
+    }
+    res.status(400).json({ error: 'Thiếu hành động' });
+  }));
+
   console.log('[CV] Module Công Việc đã gắn: /oms/api/cv/*');
   // ---- Bot Telegram riêng của Công Việc (TELEGRAM_CV_BOT_TOKEN): webhook /oms/cv/tg/webhook (dưới /oms nên không qua
   // middleware đăng nhập dashboard; tự kiểm tra secret_token). Chỉ nhận chat riêng với bot, không nhận tin trong nhóm.
@@ -1282,7 +1367,11 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
           return cvBot.tg('answerCallbackQuery', { callback_query_id: cq.id });
         }
         const msg = u.message;
-        if (!msg || !msg.chat || msg.chat.type !== 'private') return;
+        if (!msg || !msg.chat) return;
+        if (msg.chat.type !== 'private') {
+          if (/^\/nhommkt(@\w+)?\s*$/i.test(String(msg.text || '').trim())) return global.__cvTgNhom(msg, cvBot, 'cv');
+          return;
+        }
         const text = String(msg.text || '').trim();
         const st = text.match(/^\/start(?:\s+([A-Za-z0-9_-]{8,64}))?$/);
         if (st && st[1] && st[1].startsWith('cv')) return cvBot.say(msg.chat.id, await global.__cvTgStart(st[1], msg, 'cv'));

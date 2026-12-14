@@ -758,6 +758,8 @@ export function mountAdsAlert(app, {
   }
 
   async function onMessage(msg) {
+    // Cài nhóm Marketing cho tin thưởng Công Việc (khi Công Việc dùng chung bot này)
+    if (msg.chat && msg.chat.type !== 'private' && /^\/nhommkt(@\w+)?\s*$/i.test(String(msg.text || '').trim()) && global.__cvTgNhom) return global.__cvTgNhom(msg, global.__tgAds, 'ads');
     if (!msg.chat || msg.chat.type !== 'private') return;
     const chatId = String(msg.chat.id);
     const text = String(msg.text || '').trim();

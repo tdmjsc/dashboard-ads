@@ -2181,14 +2181,14 @@ app.get('/api/marketing/check-ngay-chot', async (req, res) => {
 /* Số liệu trang Marketing theo NV (chưa lọc quyền): Sandbox (NgayTaoContact + không giới hạn ngày chốt)
    + chi tiêu Meta sau thuế + đơn Thái + đơn OMS chi nhánh được tick. Dùng cho /api/marketing/report và
    trang Thưởng, Phạt (thuong-mkt.js, gọi từng ngày). Lỗi Sandbox → { ok:false, message }. */
-async function marketingRowsRaw(since, until) {
+async function marketingRowsRaw(since, until, opts = {}) {
     // Chạy song song: Sandbox report + Meta spend + đơn Thái
     const [rp, metaSpend, thaiCounts, omsMkt] = await Promise.all([
       sandboxReport(since, until),
       (async () => {
         try {
           // Tổng hợp chi tiêu Meta theo nhân viên (dùng lại getCampaigns đã có)
-          const campaigns = await getCampaigns(since, until);
+          const campaigns = await getCampaigns(since, until, opts.bg ? { bg: true } : {});
           const norm = s => String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
           const spend = {};
           for (const c of campaigns) {
@@ -5508,8 +5508,8 @@ app.post('/api/cash-flow/note', express.json(), (req, res) => {
     const { mountThuongMkt } = await import('./thuong-mkt.js');
     mountThuongMkt(app, { express, DATA_DIR, nt: _nt,
       // Số trang Marketing của 1 ngày; full = chi tiêu Meta đọc đủ mọi TK + Sandbox nhận "không giới hạn ngày chốt"
-      layNgay: async d => {
-        const raw = await marketingRowsRaw(d, d);
+      layNgay: async (d, o = {}) => {
+        const raw = await marketingRowsRaw(d, d, { bg: !!o.bg });
         if (!raw.ok) throw new Error(raw.message || 'Lỗi báo cáo Sandbox');
         return { full: !!cachedCampaigns(d, d) && !!raw.rp.khongGioiHan,
           rows: raw.rows.map(r => ({ nv: r.name, id: r.id || null, contact: +r.contact || 0, tongDon: +r.tongDon || 0,

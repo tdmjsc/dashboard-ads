@@ -127,3 +127,17 @@ test('đặt SP test: PTSP gửi admin, admin bấm Đã đặt / Không đặt,
   // Người ngoài không xem được
   assert.equal(quyen(t, la).xem, false);
 });
+
+test('thưởng: admin duyệt → Xong, không duyệt → Huỷ (bắt buộc lý do), xét lại → Chờ duyệt', () => {
+  const t = { loai: 'thuong', trang_thai: 'cho_duyet', nguoi_lam: '@thuong', nguoi_giao: '@thuong', nguoi_duyet: ADMIN, can_duyet: 1, phuong_an: '[]' };
+  const ad = quyen(t, { username: 'kt', role: 'admin' });
+  assert.equal(chuyen(t, 'duyet', ad).tt, 'xong');
+  assert.ok(chuyen(t, 'tra_lai', ad).err);
+  assert.equal(chuyen(t, 'tra_lai', ad, { ly_do: 'sai số' }).tt, 'huy');
+  assert.ok(chuyen(t, 'xong', ad).err);
+  assert.equal(chuyen({ ...t, trang_thai: 'huy' }, 'mo_lai', ad).tt, 'cho_duyet');
+  assert.ok(chuyen({ ...t, trang_thai: 'xong' }, 'mo_lai', ad).err);
+  const nv = quyen(t, { username: 'nv', role: 'marketing' });
+  assert.equal(nv.xem, false);
+  assert.deepEqual(nutCho(t, ad), ['duyet', 'tra_lai', 'huy']);
+});

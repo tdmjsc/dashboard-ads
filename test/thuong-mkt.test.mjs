@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CFG_MAC_DINH, chuanCfg, diemCPA, tienTuan, tinhThuong, congThang, thuHai, dtSp, canSp, khopTen } from '../thuong-mkt.js';
+import { CFG_MAC_DINH, chuanCfg, diemCPA, tienTuan, tinhThuong, congThang, thuHai, dtSp, canSp, khopTen, ngayChotTuan, thuongCanBao, noiDungThuong } from '../thuong-mkt.js';
 
 const cfg = () => chuanCfg({ ...CFG_MAC_DINH(), batDau: '2026-12-07', mocDonDaNhan: {} });
 // dòng SP 1 ngày: không tiền nhập → DTT = DT
@@ -110,4 +110,44 @@ test('thưởng nóng SP mới: trong 1 tháng từ ngày đăng, mỗi mốc 1 
   assert.deepEqual(canSp(ngay['2026-12-21'], '2026-12-21', spMoi, c), ['A']);
   assert.deepEqual(canSp({ rows: [row('A', { doanhThu: 14e6 })] }, '2026-12-21', spMoi, c), []);
   assert.equal(dtSp([{ ten: 'Gel', doanhSo: 5 }], 'Máy massage cổ'), 0);
+});
+
+test('thưởng tuần chốt vào Thứ 5 tuần sau; tuần đã ghim giữ số cũ; báo duyệt từ baoTu', () => {
+  assert.equal(ngayChotTuan('2026-12-13'), '2026-12-17');
+  const ngay = { '2026-12-08': { rows: [row('B', { tongDon: 200, chot: 180, chiTieu: 22.2e6, chiTieuGoc: 20e6 })] } };
+  const c = cfg();
+  const tam = tinhThuong({ thang: '2026-12', homNay: '2026-12-16', ngay, spMoi: [], cfg: c });
+  const w = tam.tuan.find(x => x.tu === '2026-12-07');
+  assert.equal(w.tamTinh, true);           // Thứ 4 vẫn tạm tính
+  assert.equal(w.chotNgay, '2026-12-17');
+  assert.ok(!thuongCanBao(tam, '2026-12-14').some(a => a.loai === 'tuan'));
+  const chot = tinhThuong({ thang: '2026-12', homNay: '2026-12-17', ngay, spMoi: [], cfg: c });
+  const bao = thuongCanBao(chot, '2026-12-14').filter(a => a.loai === 'tuan');
+  assert.equal(bao.length, 1);
+  assert.equal(bao[0].key, 't|2026-12-13');
+  assert.equal(bao[0].tien, 200000);
+  // tuần 30/11–6/12 chốt Thứ 5 10/12 < baoTu → không báo
+  assert.ok(!thuongCanBao(chot, '2026-12-14').some(a => a.key === 't|2026-12-06'));
+  // ghim: số ngày đổi sau đó không đổi người thắng
+  const ghim = { '2026-12-13': { tu: '2026-12-07', den: '2026-12-13', nvs: w.nvs, nguoiThang: 'B', hoa: false, tien: 200000, thieu: [] } };
+  const ngay2 = { '2026-12-08': { rows: [row('B', { tongDon: 200, chot: 180, chiTieuGoc: 20e6 }), row('C', { tongDon: 300, chot: 900, chiTieuGoc: 9e6 })] } };
+  const sau = tinhThuong({ thang: '2026-12', homNay: '2026-12-20', ngay: ngay2, spMoi: [], cfg: c, tuanChot: ghim });
+  const w2 = sau.tuan.find(x => x.tu === '2026-12-07');
+  assert.equal(w2.nguoiThang, 'B');
+  assert.equal(w2.ghim, true);
+  assert.equal(sau.tong.B.tuan, 200000);
+  assert.ok(!sau.tong.C || !sau.tong.C.tuan);
+});
+
+test('báo duyệt khoản thưởng ngày: chỉ ngày đã qua ≥ baoTu; nội dung tin', () => {
+  const c = { ...cfg(), batDau: '2026-12-01', dk40: false };
+  const ngay = { '2026-12-13': { rows: [row('A', { chot: 20 })] }, '2026-12-14': { rows: [row('B', { chot: 55 })] }, '2026-12-15': { rows: [row('C', { chot: 15 })] } };
+  const kq = tinhThuong({ thang: '2026-12', homNay: '2026-12-15', ngay, spMoi: [], cfg: c });
+  const ds = thuongCanBao(kq, '2026-12-14');
+  assert.deepEqual(ds.map(a => a.nv), ['B']);   // 13/12 trước baoTu, 15/12 là hôm nay (tạm tính)
+  assert.equal(ds[0].key, 'n|2026-12-14|B|mocDon|50|');
+  const nd = noiDungThuong(ds[0]);
+  assert.match(nd.tieuDe, /B — mốc 50 đơn chốt ngày 14\/12 — 500\.000đ/);
+  assert.match(nd.nhom, /Chúc mừng B<\/b> đạt mốc 50 đơn chốt ngày 14\/12/);
+  assert.match(noiDungThuong({ ...ds[0], nv: '<x>' }).nhom, /&lt;x&gt;/);
 });
