@@ -1200,6 +1200,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     return t?.loginOfTg ? t.loginOfTg(tgId) : null;
   }
   // /start cv… (ads-alert.js chuyển sang). Trả câu trả lời.
+  // Cho module khác (giao-viec.js) gửi thông báo tới username / '@admin' (đẩy OMS + Telegram)
+  global.__cvThongBao = (to, msg) => thongBao(to, msg);
   global.__cvTgStart = async (ma, msg, bot = 'ads') => {
     await ensure();
     const [r] = await db('SELECT username, het FROM oms_cv_tg_ma WHERE ma=?', [ma]);

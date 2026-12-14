@@ -5,7 +5,8 @@
 // hết hạn mà chưa có quảng cáo nào của SP tiêu tiền → phạt `phatTien` (200k) / NV / SP.
 //
 // Dữ liệu: DATA_DIR/giao-viec.json
-//   { cfg: {soNgay, phatTien}, lastRun, lastBao, tasks: [{ id, tenSp, productId (id SP OMS), linkWeb, linkDoc, ghiChu,
+//   { cfg: {soNgay, phatTien}, lastRun, lastBao, tasks: [{ id, tenSp, productId (id SP OMS), linkWeb, linkDoc, ghiChu, giaNhap, giaBan (đ, 0 = chưa điền; giá nhập
+//       không trả cho NV marketing),
 //       ngayGiao 'YYYY-MM-DD' (giờ VN), han = ngayGiao + soNgay, by, byTen, at, sua?, huy?: {at, by},
 //       nhan: [{ nv, tt: 'cho'|'da_chay'|'phat'|'mien', xemAt?, chay?: {ngay, camp, nhom, chiTieu, theo},
 //                phat?: {tien, thang, at, daTinh?: {at, by}}, mien?: {at, by, lyDo}, tay?: {at, by} }] }] }
@@ -14,7 +15,8 @@
 //
 // Kiểm tra (`kiemTra`) 1 lần sau khi HẾT ngày hạn (người dùng chọn 14/12/2026, không theo dõi mỗi 30 phút): với mỗi
 // NV còn 'cho' của SP đã hết hạn, xét từng ngày từ ngày giao tới hạn — dữ liệu Ads theo ngày (`getCampaignsDay`: ngày đã qua lấy cache file, hôm nay cache RAM).
-// Mỗi việc gắn 1 SP OMS (`productId`, chọn từ bảng Sản phẩm OMS). Mọi link NV marketing chạy đều phải khai ở
+// Mỗi việc gắn 1 SP OMS (`productId`; SP mới chưa có trên OMS thì productId trống, ghép theo tên lúc kiểm tra;
+// vẫn chưa có trên OMS thì không phạt). Mọi link NV marketing chạy đều phải khai ở
 // "Đăng ký link" OMS kèm SP (người dùng xác nhận 14/12/2026) → camp của NV (tên NV từ tên camp, như trang Ads), từng
 // nhóm có chi tiêu > 0 (không có nhóm thì cả camp) được coi là chạy SP khi: trang đích quảng cáo = 1 link đã đăng ký
 // cho SP đó (so như OMS: bỏ http/www/?query/`/` cuối, khác tên miền thì so đường dẫn; KHÔNG ghép chuỗi con), hoặc
@@ -25,6 +27,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const CFG_DEFAULT = { soNgay: 5, phatTien: 200000 };
+// Số tiền nhập tay: bỏ ký tự không phải số ("215.000" → 215000); 0 = chưa điền
+const tien = v => Math.min(1e10, parseInt(String(v == null ? '' : v).replace(/[^\d]/g, ''), 10) || 0);
 const laNgay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const str = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const ngayVN = (t = Date.now()) => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
@@ -109,8 +113,26 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
     if (typeof global.__adsAlertNotifyNV !== 'function') return 0;
     try { return await global.__adsAlertNotifyNV(nvs, text, opts); } catch (e) { console.error('[GIAOVIEC] Telegram:', e.message); return 0; }
   };
+  // Giao SP mới → nhắc admin + phamdung tạo SP trên Sandbox + OMS (người dùng yêu cầu 14/12/2026). Gửi qua Công Việc
+  // (thông báo đẩy OMS + Telegram bot Công Việc, global.__cvThongBao trong oms-cong-viec.js); không có thì bot cảnh báo Ads.
+  const NHAC_TAO_SP = ['@admin', 'phamdung'];
+  // tuDong = vừa tự thêm vào danh sách SP OMS (global.__omsAddProduct) → chỉ còn tạo trên Sandbox + điền giá nhập
+  async function nhacTaoSp(t, prods, tuDong) {
+    const coOms = !!t.productId || prods.some(p => nt(p.ten_sp) === nt(t.tenSp));
+    const title = `🆕 SP mới: ${t.tenSp} — tạo trên Sandbox${coOms ? '' : ' + OMS'}`;
+    const body = `${t.byTen || t.by} vừa giao SP mới "${t.tenSp}" cho marketing. `
+      + (tuDong ? 'Đã tự thêm vào danh sách SP OMS; nhớ tạo tên SP trên Sandbox' + (t.giaNhap ? '.' : ' và điền giá nhập ở danh sách SP OMS.')
+        : coOms ? 'OMS đã có SP này; kiểm tra / tạo tên SP trên Sandbox.' : 'Nhớ tạo tên SP này trên Sandbox và bảng Sản phẩm OMS (đúng tên) để marketing đăng ký link.');
+    const text = `🆕 <b>Nhắc tạo sản phẩm mới</b>\n<b>${esc(t.tenSp)}</b>\nPTSP: ${esc(t.byTen || t.by)}\n`
+      + `OMS: ${tuDong ? '✅ đã tự thêm vào danh sách SP' + (t.giaNhap ? '' : ' (chưa có giá nhập)') : coOms ? '✅ đã có' : '❌ <b>chưa có</b> — tạo ở bảng Sản phẩm OMS (đúng tên)'}\nSandbox: kiểm tra / tạo tên SP\n`
+      + `Giá nhập: ${t.giaNhap ? vnd(t.giaNhap) + 'đ' : 'chưa điền'} · Giá bán: ${t.giaBan ? vnd(t.giaBan) + 'đ' : 'chưa điền'}\n`
+      + `🌐 ${esc(t.linkWeb)}\n📄 ${esc(t.linkDoc)}`;
+    if (typeof global.__cvThongBao === 'function') return global.__cvThongBao(NHAC_TAO_SP, { title, body, tg: { text } });
+    return notify([], text, { admin: true });
+  }
   const tinGiao = t => `🆕 <b>Sản phẩm mới cần chạy quảng cáo</b>\n<b>${esc(t.tenSp)}</b>\n`
     + `🌐 ${esc(t.linkWeb)}\n📄 ${esc(t.linkDoc)}\n`
+    + (t.giaBan ? `💰 Giá bán: ${vnd(t.giaBan)}đ\n` : '')
     + `Người giao: ${esc(t.byTen || t.by)} · ngày ${fmtNgay(t.ngayGiao)}\n`
     + `⏰ Hạn có quảng cáo tiêu tiền: hết ngày <b>${fmtNgay(t.han)}</b> (quá hạn phạt ${vnd(read().cfg.phatTien)}đ)`
     + (t.ghiChu ? `\n📝 ${esc(t.ghiChu)}` : '');
@@ -144,6 +166,9 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
       const idOf = t => t.productId || (omsProds.find(p => nt(p.ten_sp) === nt(t.tenSp)) || {}).id;
       const patsOf = t => { const id = String(idOf(t) || ''); return id ? links.filter(l => String(l.product_id) === id).map(l => linkNorm(l.url_pattern)).filter(Boolean) : []; };
       if (!links.length) bao.loiNgay.push('Không đọc được Đăng ký link OMS');
+      // SP chưa có trên OMS (chưa có link đăng ký của SP) → không phạt, chờ tạo SP trên OMS
+      const chuaOms = [...new Set(pend.filter(({ t }) => !idOf(t)).map(({ t }) => t.tenSp))];
+      if (chuaOms.length && omsProds.length) bao.loiNgay.push('SP chưa có trên OMS (chưa phạt): ' + chuaOms.join(', '));
       for (const d of days) {
         let camps = [], complete = false;
         try { ({ camps, complete } = await getCampaignsDay(d)); } catch (e) { bao.loiNgay.push(d + ': ' + e.message); }
@@ -181,7 +206,7 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
           for (const r of t.nhan) {
             if (r.tt !== 'cho') continue;
             const f = found[t.id + '|' + r.nv];
-            const tt = !links.length && !f ? 'cho' : quyetDinh(t, f, dayOk, today);
+            const tt = (!links.length || !omsProds.length || !idOf(t)) && !f ? 'cho' : quyetDinh(t, f, dayOk, today);
             if (tt === 'da_chay') { r.tt = 'da_chay'; r.chay = f; bao.daChay++; }
             else if (tt === 'phat') {
               r.tt = 'phat'; r.phat = { tien: s.cfg.phatTien, thang: t.han.slice(0, 7), at: new Date().toISOString() };
@@ -216,9 +241,16 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
       // MKT chỉ thấy dòng của mình / team
       nhan: laAdmin(me) ? t.nhan : laPtsp(me) ? [] : t.nhan.filter(r => mine.includes(r.nv)),
       suaDuoc: suaDuoc(me, t),
+      // Giá nhập chỉ admin / PTSP xem (người dùng yêu cầu 14/12/2026: marketing không xem được)
+      giaNhap: laAdmin(me) || laPtsp(me) ? t.giaNhap || 0 : undefined,
     })).sort((a, b) => (b.ngayGiao + b.at).localeCompare(a.ngayGiao + a.at));
     let sp = [];
     if (laAdmin(me) || laPtsp(me)) sp = (await callG(global.__omsProductList)).filter(p => p.ten_sp).map(p => ({ id: String(p.id), ma: p.ma_sp || '', ten: p.ten_sp }));
+    // SP chưa có trên OMS (chỉ biết khi đọc được bảng SP: admin / PTSP)
+    if (sp.length) for (const t of tasks) {
+      const p = sp.find(x => x.id === String(t.productId)) || sp.find(x => nt(x.ten) === nt(t.tenSp));
+      if (p) t.productId = p.id; else t.chuaOms = true;
+    }
     res.json({ ok: true, homNay: ngayVN(), cfg: s.cfg, lastRun: s.lastRun, lastBao: s.lastBao,
       me: { user: me.user, role: me.role, ten: tenMe(me), nv: mine },
       nvList: laAdmin(me) ? listMkt() : [], spList: sp, tasks });
@@ -226,12 +258,12 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
 
   const docTask = (b, cfg, me, cu, prods) => {
     const ten = str(b.tenSp, 200);
-    if (!ten) return 'Chọn sản phẩm';
-    if (!prods.length) return 'Không đọc được danh sách sản phẩm OMS, thử lại sau';
+    if (!ten) return 'Nhập tên sản phẩm';
+    // SP mới có thể chưa có trên OMS (người dùng yêu cầu 14/12/2026): lưu tên, productId trống; lúc kiểm tra ghép theo tên
     const sp = prods.find(p => String(p.id) === String(b.productId)) || prods.find(p => nt(p.ten_sp) === nt(ten));
-    if (!sp) return 'Chọn sản phẩm có trong OMS (SP mới thì tạo ở bảng Sản phẩm OMS trước, để NV marketing chọn được khi đăng ký link)';
     const t = {
-      tenSp: sp.ten_sp, productId: String(sp.id), linkWeb: str(b.linkWeb, 600), linkDoc: str(b.linkDoc, 600), ghiChu: str(b.ghiChu, 1000),
+      tenSp: sp ? sp.ten_sp : ten, productId: sp ? String(sp.id) : '', linkWeb: str(b.linkWeb, 600), linkDoc: str(b.linkDoc, 600), ghiChu: str(b.ghiChu, 1000),
+      giaNhap: tien(b.giaNhap), giaBan: tien(b.giaBan),
     };
     if (!laLink(t.linkWeb)) return 'Link web sản phẩm phải bắt đầu bằng http:// hoặc https://';
     if (!laLink(t.linkDoc)) return 'Link Google Doc phải bắt đầu bằng http:// hoặc https://';
@@ -261,9 +293,9 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
         if (action === 'add') {
           const t = docTask(b, s.cfg, me, null, prods);
           if (typeof t === 'string') return t;
-          const dup = s.tasks.find(x => !x.huy && (x.productId ? x.productId === t.productId : nt(x.tenSp) === nt(t.tenSp)) && x.ngayGiao >= congNgay(t.ngayGiao, -7));
+          const dup = s.tasks.find(x => !x.huy && (x.productId && t.productId ? x.productId === t.productId : nt(x.tenSp) === nt(t.tenSp)) && x.ngayGiao >= congNgay(t.ngayGiao, -7));
           if (dup && !b.boQuaTrung) return 'TRUNG:' + dup.ngayGiao;
-          moi = { id: crypto.randomUUID(), tenSp: t.tenSp, productId: t.productId, linkWeb: t.linkWeb, linkDoc: t.linkDoc, ghiChu: t.ghiChu,
+          moi = { id: crypto.randomUUID(), tenSp: t.tenSp, productId: t.productId, linkWeb: t.linkWeb, linkDoc: t.linkDoc, ghiChu: t.ghiChu, giaNhap: t.giaNhap, giaBan: t.giaBan,
             ngayGiao: t.ngayGiao, han: t.han, by: me.user, byTen: tenMe(me), at, nhan: t.nhanTen.map(nv => ({ nv, tt: 'cho' })) };
           s.tasks.push(moi); them = t.nhanTen;
           return true;
@@ -275,7 +307,7 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
           const v = docTask(b, s.cfg, me, t, prods);
           if (typeof v === 'string') return v;
           const doiNgay = v.ngayGiao !== t.ngayGiao;
-          Object.assign(t, { tenSp: v.tenSp, productId: v.productId, linkWeb: v.linkWeb, linkDoc: v.linkDoc, ghiChu: v.ghiChu, ngayGiao: v.ngayGiao,
+          Object.assign(t, { tenSp: v.tenSp, productId: v.productId, linkWeb: v.linkWeb, linkDoc: v.linkDoc, ghiChu: v.ghiChu, giaNhap: v.giaNhap, giaBan: v.giaBan, ngayGiao: v.ngayGiao,
             han: doiNgay ? v.han : t.han, sua: { at, by: me.user } });
           const cu = new Map(t.nhan.map(r => [r.nv, r]));
           // NV bỏ ra: giữ dòng đã bị phạt / miễn (còn số liệu lương), bỏ dòng khác
@@ -298,7 +330,22 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
       }
       let tg = 0;
       if (moi && them.length) tg = await notify(them, tinGiao(moi) + `\nGiao cho: ${esc(them.join(', '))}`);
-      res.json({ ok: true, id: moi && moi.id, tg, phatTien: cfg.phatTien });
+      // SP chưa có trên OMS → tự thêm vào danh sách SP OMS (người dùng yêu cầu 14/12/2026), gắn id vào việc
+      // Giá nhập / giá bán điền vào danh sách SP OMS khi ô đó trên OMS còn trống (0)
+      let tuDong = false;
+      if ((action === 'add' || action === 'update') && moi && (!moi.productId || moi.giaNhap || moi.giaBan) && typeof global.__omsAddProduct === 'function') {
+        try {
+          const sp = await global.__omsAddProduct({ id: moi.productId, ten: moi.tenSp, quanLy: laAdmin(me) ? 'Admin' : tenMe(me),
+            ngayDang: moi.ngayGiao, giaNhap: moi.giaNhap || 0, giaBan: moi.giaBan || 0, themMoi: action === 'add' });
+          if (sp && sp.id && !moi.productId) {
+            tuDong = sp.moi;
+            commit(s => { const x = s.tasks.find(y => y.id === moi.id); if (x && !x.productId) x.productId = String(sp.id); });
+            moi.productId = String(sp.id);
+          }
+        } catch (e) { console.error('[GIAOVIEC] thêm SP vào OMS:', e.message); }
+      }
+      if (action === 'add' && moi) nhacTaoSp(moi, prods, tuDong).catch(e => console.error('[GIAOVIEC] nhắc tạo SP:', e.message));
+      res.json({ ok: true, id: moi && moi.id, tg, phatTien: cfg.phatTien, themOms: tuDong });
     } catch (e) { res.json({ ok: false, message: e.message }); }
   });
 

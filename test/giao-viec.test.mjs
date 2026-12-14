@@ -59,8 +59,44 @@ test('luồng: PTSP giao → NV có camp đúng SP thành đã chạy, NV không
     let s = JSON.parse(fs.readFileSync(path.join(dir, 'giao-viec.json'), 'utf8'));
     const t = s.tasks[0];
     assert.equal(t.productId, '7');
+    const today0 = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    // SP mới chưa có trên OMS vẫn giao được (productId trống), nhắc admin + phamdung tạo SP trên Sandbox + OMS
+    const nhac = []; global.__cvThongBao = async (to, m) => { nhac.push({ to, m }); };
     r = await post('/api/giao-viec/task', { action: 'add', tenSp: 'SP không có trên OMS', linkWeb: 'https://a.com/b', linkDoc: 'https://a.com/c', nhan: ['Vũ Hà Giang'] });
-    assert.match(r.message, /OMS/);
+    assert.equal(r.ok, true);
+    await new Promise(ok => setTimeout(ok, 20));
+    assert.equal(nhac.length, 1); assert.deepEqual(nhac[0].to, ['@admin', 'phamdung']); assert.match(nhac[0].m.title, /Sandbox \+ OMS/);
+    const gm = await fetch(base + '/api/giao-viec').then(r => r.json());
+    const tMoi = gm.tasks.find(x => x.tenSp === 'SP không có trên OMS');
+    assert.equal(tMoi.productId, ''); assert.equal(tMoi.chuaOms, true);
+    assert.equal(gm.tasks.find(x => x.tenSp === 'Vòng tập lực tay').chuaOms, undefined);
+    assert.equal((await post('/api/giao-viec/task', { action: 'xoa', id: tMoi.id })).ok, false, 'PTSP không xoá được');
+    user = { user: 'tdmjsc', role: 'admin' };
+    assert.equal((await post('/api/giao-viec/task', { action: 'xoa', id: tMoi.id })).ok, true);
+    user = { user: 'kien', role: 'product', manager: 'Đào Trung Kiên' };
+    // Có OMS: SP mới tự thêm vào danh sách SP OMS (quản lý = PTSP, ngày đăng = ngày giao), việc gắn id SP đó
+    const themSp = []; global.__omsAddProduct = async a => { themSp.push(a); return { id: 99, moi: true }; };
+    r = await post('/api/giao-viec/task', { action: 'add', tenSp: 'SP mới tinh', linkWeb: 'https://a.com/m', linkDoc: 'https://a.com/n', giaNhap: '215.000', giaBan: '399000' });
+    assert.equal(r.ok, true); assert.equal(r.themOms, true);
+    await new Promise(ok => setTimeout(ok, 20));
+    assert.deepEqual(themSp, [{ id: '', ten: 'SP mới tinh', quanLy: 'Đào Trung Kiên', ngayDang: today0, giaNhap: 215000, giaBan: 399000, themMoi: true }]);
+    // Giá nhập: PTSP / admin thấy, marketing không
+    const gPt = await fetch(base + '/api/giao-viec').then(r => r.json());
+    assert.equal(gPt.tasks.find(x => x.tenSp === 'SP mới tinh').giaNhap, 215000);
+    user = { user: 'mkt.anh', role: 'viewer', employees: ['Lê Thị Ánh'] };
+    const gMk = await fetch(base + '/api/giao-viec').then(r => r.text());
+    const tMk = JSON.parse(gMk).tasks.find(x => x.tenSp === 'SP mới tinh');
+    assert.equal(tMk.giaBan, 399000); assert.equal(tMk.giaNhap, undefined); assert.ok(!gMk.includes('215000'));
+    user = { user: 'kien', role: 'product', manager: 'Đào Trung Kiên' };
+    s = JSON.parse(fs.readFileSync(path.join(dir, 'giao-viec.json'), 'utf8'));
+    const tTinh = s.tasks.find(x => x.tenSp === 'SP mới tinh');
+    assert.equal(tTinh.productId, '99');
+    assert.match(nhac.at(-1).m.body, /Đã tự thêm vào danh sách SP OMS/);
+    delete global.__omsAddProduct;
+    user = { user: 'tdmjsc', role: 'admin' };
+    assert.equal((await post('/api/giao-viec/task', { action: 'xoa', id: tTinh.id })).ok, true);
+    user = { user: 'kien', role: 'product', manager: 'Đào Trung Kiên' };
+    delete global.__cvThongBao;
     const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
     assert.equal(t.ngayGiao, today, 'PTSP không chọn được ngày giao');
     // PTSP không chọn NV: giao cho mọi NV; không thấy NV / trạng thái

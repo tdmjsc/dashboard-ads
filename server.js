@@ -3155,8 +3155,29 @@ function parseCSV(text) {
   return rows;
 }
 
-let OWNERS = {}, OWNERS_AT = 0; const OWNERS_TTL = 5 * 60 * 1000;
+let OWNERS = {}, OWNERS_AT = 0, OWNERS_NGUON = ''; const OWNERS_TTL = 5 * 60 * 1000;
+// Danh sách SP OMS thay Google Sheet (người dùng yêu cầu 14/12/2026): sau khi admin bấm "Nhập từ Google Sheet" ở tab
+// Sản phẩm OMS (oms_config.sp_nguon_oms), quản lý / giá nhập / ngày đăng / giá Thái đọc từ oms_products
+// (global.__omsOwnerList, oms.js). Chưa nhập hoặc không đọc được OMS thì đọc sheet như cũ.
+async function loadOwnersOms() {
+  if (typeof global.__omsOwnerList !== 'function') return null;
+  const rows = await global.__omsOwnerList();
+  if (!rows || !rows.length) return null;
+  const map = {};
+  for (const r of rows) {
+    const praw = String(r.ten_sp || '').trim(), m = String(r.quan_ly || '').trim(), giaNhap = Number(r.gia_nhap) || 0;
+    const p = normProd(praw);
+    if (p && (m || giaNhap)) map[p] = { manager: m, productRaw: praw, giaNhap, giaThai: Number(r.gia_thai) || 0,
+      maSPThai: String(r.ma_sp_thai || '').trim().toUpperCase(), ngayDang: r.ngay_dang || null };
+  }
+  return Object.keys(map).length ? map : null;
+}
 async function loadOwners(force) {
+  if (!force && Object.keys(OWNERS).length && Date.now() - OWNERS_AT < (OWNERS_NGUON === 'oms' ? 60e3 : OWNERS_TTL)) return OWNERS;
+  try {
+    const m = await loadOwnersOms();
+    if (m) { OWNERS = m; OWNERS_AT = Date.now(); OWNERS_NGUON = 'oms'; return OWNERS; }
+  } catch (e) { console.error('[OWNERS] đọc danh sách SP OMS lỗi, dùng Google Sheet:', e.message); }
   if (!SHEET_CSV_URL) return OWNERS;
   if (!force && Object.keys(OWNERS).length && Date.now() - OWNERS_AT < OWNERS_TTL) return OWNERS;
   try {
@@ -3199,7 +3220,7 @@ async function loadOwners(force) {
       const p = normProd(praw);
       if (p && (m || giaNhap)) map[p] = { manager: m, productRaw: praw, giaNhap, giaThai, maSPThai, ngayDang };
     }
-    if (Object.keys(map).length) { OWNERS = map; OWNERS_AT = Date.now(); }
+    if (Object.keys(map).length) { OWNERS = map; OWNERS_AT = Date.now(); OWNERS_NGUON = 'sheet'; }
   } catch (e) { /* giữ bản cũ nếu lỗi */ }
   return OWNERS;
 }
@@ -3447,6 +3468,9 @@ app.get('/api/products/probe', async (req, res) => {
 
 // Kiểm tra Google Sheet đọc được không. Mở /api/products/owners
 app.get('/api/products/owners', async (req, res) => {
+  const om = await loadOwnersOms().catch(() => null);
+  if (om) return res.json({ ok: true, nguon: 'Danh sách sản phẩm OMS', soSanPham: Object.keys(om).length,
+    sample: Object.values(om).slice(0, 8).map(x => ({ sanPham: x.productRaw, quanLy: x.manager })) });
   if (!SHEET_CSV_URL) return res.json({ ok: false, message: 'Chưa khai SHEET_CSV_URL trên máy chủ.' });
   try {
     const r = await fetch(SHEET_CSV_URL, { redirect: 'follow' });

@@ -47,6 +47,18 @@ const TINH_TP = [
 // ---- Hàm tách địa chỉ Việt Nam ----
 // Input: "123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, TP Hồ Chí Minh"
 // Output: { tinh, quan, phuong, diaChi }
+// Ngày đăng SP: 'YYYY-MM-DD' hoặc 'DD/MM/YYYY' (như sheet) → 'YYYY-MM-DD'; trống / sai → null
+export function spNgay(v) {
+  const t = String(v == null ? '' : v).trim();
+  let y, m, d, k;
+  if ((k = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) [, y, m, d] = k;
+  else if ((k = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/))) { [, d, m, y] = k; if (y.length === 2) y = '20' + y; }
+  else return null;
+  const dt = new Date(Date.UTC(+y, +m - 1, +d));
+  if (isNaN(dt) || dt.getUTCDate() !== +d || dt.getUTCMonth() !== +m - 1) return null;
+  return dt.toISOString().slice(0, 10);
+}
+
 function parseAddress(raw) {
   if (!raw) return { tinh: '', quan: '', phuong: '', diaChi: '' };
   const s = raw.trim();
@@ -415,6 +427,15 @@ async function ensureTablesNow(pool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
+  // Danh sách SP thay Google Sheet "Danh sách sản phẩm" (người dùng yêu cầu 14/12/2026): quản lý (PTSP), ngày đăng,
+  // giá Thái, mã SP Thái. Lương PTSP / giá vốn / giá Thái đọc từ đây (global.__omsOwnerList) sau lần nhập sheet đầu tiên.
+  for (const col of ["quan_ly VARCHAR(120) NOT NULL DEFAULT ''", 'ngay_dang DATE NULL', 'gia_thai BIGINT NOT NULL DEFAULT 0',
+    "ma_sp_thai VARCHAR(60) NOT NULL DEFAULT ''"]) {
+    try { await pool.query(`ALTER TABLE oms_products ADD COLUMN ${col}`); } catch(e) {}
+  }
+  // Đồng bộ sheet cũ ghi quản lý vào mô tả dạng "QL: <tên>"
+  try { await pool.query("UPDATE oms_products SET quan_ly=TRIM(SUBSTRING(mo_ta,5)) WHERE quan_ly='' AND mo_ta LIKE 'QL: %'"); } catch(e) {}
+
   // Bảng đăng ký link: NV Marketing khai báo link → sản phẩm + NV
   await pool.query(`
     CREATE TABLE IF NOT EXISTS oms_link_registry (
@@ -763,6 +784,32 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
 
   // Cho bot cảnh báo (ads-alert.js): ngưỡng riêng theo sản phẩm. Danh sách SP, link đăng ký → SP,
   // và SP của đơn đã ra chiến dịch / nhóm trong 7 ngày tới `day` (nhận ra SP của nhóm khi trang đích chưa đăng ký link).
+  // Danh sách SP cho lương PTSP / giá vốn / giá Thái (loadOwners trong server.js). null = chưa nhập sheet vào OMS
+  // (chưa có oms_config.sp_nguon_oms) → server.js vẫn đọc Google Sheet.
+  global.__omsOwnerList = async () => {
+    if (!getPool()) return null;
+    const on = await db("SELECT config_value FROM oms_config WHERE config_key='sp_nguon_oms'");
+    if (!on.length || !on[0].config_value) return null;
+    return db("SELECT ten_sp, quan_ly, gia_nhap, gia_thai, ma_sp_thai, DATE_FORMAT(ngay_dang,'%Y-%m-%d') AS ngay_dang FROM oms_products");
+  };
+  // Giao SP mới (giao-viec.js): SP chưa có thì thêm vào danh sách (quản lý = PTSP giao, ngày đăng = ngày giao).
+  // Trả { id, moi } ; đã có SP cùng tên (không phân biệt hoa thường) thì trả SP đó.
+  // giaNhap / giaBan > 0 điền vào SP khi ô đó còn 0 (không ghi đè giá admin đã sửa). themMoi=false (sửa việc): không thêm SP.
+  global.__omsAddProduct = async ({ id, ten, quanLy, ngayDang, giaNhap = 0, giaBan = 0, themMoi = true }) => {
+    if (!getPool()) return null;
+    ten = String(ten || '').trim().slice(0, 255);
+    let co = id ? await db('SELECT id FROM oms_products WHERE id=?', [id]) : [];
+    if (!co.length && ten) co = await db('SELECT id FROM oms_products WHERE LOWER(TRIM(ten_sp))=LOWER(?) LIMIT 1', [ten]);
+    if (co.length) {
+      if (+giaNhap > 0) await db('UPDATE oms_products SET gia_nhap=? WHERE id=? AND gia_nhap=0', [+giaNhap, co[0].id]);
+      if (+giaBan > 0) await db('UPDATE oms_products SET gia_ban=? WHERE id=? AND gia_ban=0', [+giaBan, co[0].id]);
+      return { id: co[0].id, moi: false };
+    }
+    if (!ten || !themMoi) return null;
+    const r = await db("INSERT INTO oms_products (ma_sp, ten_sp, quan_ly, ngay_dang, gia_nhap, gia_ban, mo_ta) VALUES ('',?,?,?,?,?,'')",
+      [ten, String(quanLy || '').slice(0, 120), spNgay(ngayDang), +giaNhap || 0, +giaBan || 0]);
+    return { id: r.insertId, moi: true };
+  };
   global.__omsProductList = async () => {
     if (!getPool()) return [];
     return db('SELECT id, ma_sp, ten_sp FROM oms_products WHERE active=1 ORDER BY ten_sp');
@@ -3419,22 +3466,34 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (q) { where.push('(ten_sp LIKE ? OR ma_sp LIKE ?)'); params.push(`%${q}%`, `%${q}%`); }
     if (danh_muc) { where.push('danh_muc = ?'); params.push(danh_muc); }
     if (active !== undefined) { where.push('active = ?'); params.push(active); }
-    const rows = await db(`SELECT * FROM oms_products WHERE ${where.join(' AND ')} ORDER BY ten_sp`, params);
+    const rows = await db(`SELECT *, DATE_FORMAT(ngay_dang,'%Y-%m-%d') AS ngay_dang FROM oms_products WHERE ${where.join(' AND ')} ORDER BY ten_sp`, params);
     res.json(rows);
   }));
 
   app.post('/oms/api/products', requireRole('admin'), jsonParser, wrap(async (req, res) => {
     const d = req.body;
     if (!d.ten_sp) return res.status(400).json({ error: 'Thiếu tên sản phẩm' });
-    const result = await db(`INSERT INTO oms_products (ma_sp, ten_sp, gia_ban, gia_nhap, mo_ta, hinh_anh, danh_muc)
-      VALUES (?,?,?,?,?,?,?)`,
-      [d.ma_sp||'', d.ten_sp, d.gia_ban||0, d.gia_nhap||0, d.mo_ta||'', d.hinh_anh||'', d.danh_muc||'']);
+    const ten = String(d.ten_sp).trim();
+    const trung = await db('SELECT id FROM oms_products WHERE LOWER(TRIM(ten_sp))=LOWER(?) LIMIT 1', [ten]);
+    if (trung.length) return res.status(400).json({ error: 'Đã có SP cùng tên (#' + trung[0].id + ')' });
+    const result = await db(`INSERT INTO oms_products (ma_sp, ten_sp, gia_ban, gia_nhap, mo_ta, hinh_anh, danh_muc, quan_ly, ngay_dang, gia_thai, ma_sp_thai)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [d.ma_sp||'', ten, d.gia_ban||0, d.gia_nhap||0, d.mo_ta||'', d.hinh_anh||'', d.danh_muc||'',
+        String(d.quan_ly||'').trim().slice(0, 120), spNgay(d.ngay_dang), d.gia_thai||0, String(d.ma_sp_thai||'').trim().toUpperCase().slice(0, 60)]);
     res.json({ ok: true, id: result.insertId });
   }));
 
   app.put('/oms/api/products/:id', requireRole('admin'), jsonParser, wrap(async (req, res) => {
     const d = req.body;
-    const fields = ['ma_sp','ten_sp','gia_ban','gia_nhap','mo_ta','hinh_anh','danh_muc','active'];
+    const fields = ['ma_sp','ten_sp','gia_ban','gia_nhap','mo_ta','hinh_anh','danh_muc','active','quan_ly','ngay_dang','gia_thai','ma_sp_thai'];
+    if (d.ngay_dang !== undefined) d.ngay_dang = spNgay(d.ngay_dang);
+    if (d.ma_sp_thai !== undefined) d.ma_sp_thai = String(d.ma_sp_thai || '').trim().toUpperCase().slice(0, 60);
+    if (d.ten_sp !== undefined) {
+      d.ten_sp = String(d.ten_sp || '').trim();
+      if (!d.ten_sp) return res.status(400).json({ error: 'Thiếu tên sản phẩm' });
+      const trung = await db('SELECT id FROM oms_products WHERE LOWER(TRIM(ten_sp))=LOWER(?) AND id<>? LIMIT 1', [d.ten_sp, req.params.id]);
+      if (trung.length) return res.status(400).json({ error: 'Đã có SP cùng tên (#' + trung[0].id + ')' });
+    }
     const sets = []; const vals = [];
     for (const f of fields) { if (d[f] !== undefined) { sets.push(`${f}=?`); vals.push(d[f]); } }
     if (!sets.length) return res.status(400).json({ error: 'Không có gì' });
@@ -3515,6 +3574,9 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const colDanhMuc = find(['danh mục', 'danh muc', 'loại', 'loai', 'category']);
     const colMaSP = find(['mã sp', 'ma sp', 'masp', 'sku', 'code']);
     const colGiaBan = find(['giá bán', 'gia ban', 'giaban', 'price', 'selling']);
+    const colNgay = find(['ngày đăng', 'ngay dang', 'ngaydang', 'ngày tạo', 'ngay tao', 'ngày lên', 'ngay len']);
+    const colMaThai = find(['mã sp thái', 'ma sp thai', 'mã thái', 'ma thai', 'thai code']);
+    const colGiaThai = find(['giá thái', 'gia thai', 'giathai', 'giá thb', 'gia thb']);
 
     if (colSP < 0) return res.status(400).json({
       error: 'Không tìm thấy cột "Sản phẩm" trong Sheet. Header: ' + rows[0].join(' | '),
@@ -3541,7 +3603,10 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       const giaBan = colGiaBan >= 0 ? toNum(r[colGiaBan]) : 0;
       const quanLy = colQuanLy >= 0 ? (r[colQuanLy] || '').trim() : '';
       const danhMuc = colDanhMuc >= 0 ? (r[colDanhMuc] || '').trim() : '';
-      const maSP = colMaSP >= 0 ? (r[colMaSP] || '').trim() : '';
+      const maSP = colMaSP >= 0 && colMaSP !== colMaThai ? (r[colMaSP] || '').trim() : '';
+      const ngayDang = colNgay >= 0 ? spNgay(r[colNgay]) : null;
+      const giaThai = colGiaThai >= 0 ? toNum(r[colGiaThai]) : 0;
+      const maThai = colMaThai >= 0 ? String(r[colMaThai] || '').trim().toUpperCase() : '';
 
       const key = tenSP.toLowerCase();
 
@@ -3552,23 +3617,29 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
         if (giaBan) { sets.push('gia_ban=?'); vals.push(giaBan); }
         if (danhMuc) { sets.push('danh_muc=?'); vals.push(danhMuc); }
         if (maSP) { sets.push('ma_sp=?'); vals.push(maSP); }
+        if (quanLy) { sets.push('quan_ly=?'); vals.push(quanLy); }
+        if (ngayDang) { sets.push('ngay_dang=?'); vals.push(ngayDang); }
+        sets.push('gia_thai=?', 'ma_sp_thai=?'); vals.push(giaThai, maThai);
         vals.push(existMap[key]);
         await db(`UPDATE oms_products SET ${sets.join(',')} WHERE id=?`, vals);
         updated++;
       } else {
         // Thêm mới
         try {
-          await db(`INSERT INTO oms_products (ma_sp, ten_sp, gia_ban, gia_nhap, danh_muc, mo_ta)
-            VALUES (?,?,?,?,?,?)`, [maSP, tenSP, giaBan, giaNhap, danhMuc, quanLy ? 'QL: ' + quanLy : '']);
+          await db(`INSERT INTO oms_products (ma_sp, ten_sp, gia_ban, gia_nhap, danh_muc, mo_ta, quan_ly, ngay_dang, gia_thai, ma_sp_thai)
+            VALUES (?,?,?,?,?,?,?,?,?,?)`, [maSP, tenSP, giaBan, giaNhap, danhMuc, '', quanLy, ngayDang, giaThai, maThai]);
           existMap[key] = true; // tránh duplicate trong cùng lần sync
           added++;
         } catch(e) { skipped++; }
       }
     }
 
+    // Từ giờ lương PTSP / giá vốn / giá Thái đọc danh sách SP OMS (global.__omsOwnerList), không đọc sheet nữa
+    const at = utcStr();
+    await db(`INSERT INTO oms_config (config_key, config_value) VALUES ('sp_nguon_oms',?) ON DUPLICATE KEY UPDATE config_value=?`, [at, at]);
     res.json({
       ok: true,
-      message: `Đồng bộ xong: ${added} SP mới, ${updated} cập nhật, ${skipped} bỏ qua`,
+      message: `Nhập xong: ${added} SP mới, ${updated} cập nhật, ${skipped} bỏ qua. Từ giờ lương PTSP / giá vốn / giá Thái lấy từ danh sách SP OMS.`,
       added, updated, skipped,
       sheetRows: rows.length - 1,
       columns: { sp: colSP, giaNhap: colGiaNhap, giaBan: colGiaBan, danhMuc: colDanhMuc, quanLy: colQuanLy, maSP: colMaSP },

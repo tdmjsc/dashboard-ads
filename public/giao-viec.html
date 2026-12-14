@@ -119,12 +119,16 @@ else { document.documentElement.classList.add('nhung'); document.documentElement
   <div class="card" id="formCard" style="display:none">
     <h2 id="formTitle">➕ Giao sản phẩm mới</h2>
     <div class="grid">
-      <div class="f full"><label>Sản phẩm (trên OMS) *</label><input id="fTen" list="spList" maxlength="200" placeholder="Gõ để tìm SP trong bảng Sản phẩm OMS…" autocomplete="off"><datalist id="spList"></datalist>
-        <div class="hint">Chọn đúng SP OMS: NV marketing khai link ở "Đăng ký link" OMS kèm SP này, hệ thống dựa vào đó nhận ra quảng cáo của SP. SP mới chưa có thì tạo ở bảng Sản phẩm OMS trước.</div></div>
+      <div class="f full"><label>Tên sản phẩm *</label><input id="fTen" list="spList" maxlength="200" placeholder="Gõ tên SP mới, hoặc chọn SP đã có trên OMS…" autocomplete="off"><datalist id="spList"></datalist>
+        <div class="hint" id="spHint">SP chưa có trên OMS thì cứ gõ tên mới: hệ thống tự thêm vào danh sách SP OMS (quản lý = người giao, ngày đăng = hôm nay) và nhắc admin + phamdung tạo SP trên Sandbox. NV marketing khai link ở "Đăng ký link" OMS kèm SP này để hệ thống nhận ra quảng cáo của SP.</div></div>
       <div class="f"><label>Link web sản phẩm *</label><input id="fWeb" type="url" placeholder="https://…"></div>
       <div class="f"><label>Link Google Doc thông tin SP *</label><input id="fDoc" type="url" placeholder="https://docs.google.com/…"></div>
       <div class="f" id="fNgayWrap" style="display:none"><label>Ngày giao (admin)</label><input id="fNgay" type="date"></div>
-      <div class="f full"><label>Ghi chú</label><textarea id="fNote" maxlength="1000" placeholder="Điểm chính, giá bán, đối tượng khách…"></textarea></div>
+      <div class="f"><label>Giá nhập (đ)</label><input id="fGiaNhap" inputmode="numeric" placeholder="vd 215.000">
+        <div class="hint">Chỉ admin + PTSP xem, marketing không thấy.</div></div>
+      <div class="f"><label>Giá bán (đ)</label><input id="fGiaBan" inputmode="numeric" placeholder="vd 399.000">
+        <div class="hint">Marketing thấy giá bán. Hai giá được điền vào danh sách SP OMS nếu ở đó còn trống.</div></div>
+      <div class="f full"><label>Ghi chú</label><textarea id="fNote" maxlength="1000" placeholder="Điểm chính, đối tượng khách…"></textarea></div>
       <div class="f full" id="nvWrap" style="display:none"><label>Giao cho nhân viên marketing * <a href="#" id="nvAll" style="color:#A8DADC;font-size:12px;margin-left:8px">Chọn tất cả</a> · <a href="#" id="nvNone" style="color:#A8DADC;font-size:12px">Bỏ chọn</a></label>
         <div class="nvs" id="nvBox"></div></div>
     </div>
@@ -261,8 +265,9 @@ function render(){
       +(t.huy?'<button class="btn sm ghost" data-e="mo" data-id="'+t.id+'">Mở lại</button>':'<button class="btn sm ghost" data-e="huy" data-id="'+t.id+'">Huỷ giao</button>')
       +(isAdmin()?' <button class="btn sm red" data-e="xoa" data-id="'+t.id+'">Xoá</button>':''):'';
     return '<div class="task'+(t.huy?' huy':'')+'"><div class="hd"><div class="ten">'+esc(t.tenSp)
-      +'<div class="meta">Giao '+dd(t.ngayGiao)+' bởi '+esc(t.byTen||t.by)+(isPtsp()?'':' · hạn hết ngày <b>'+dd(t.han)+'</b>')+(t.huy?' · <span class="warn">đã huỷ</span>':'')+'</div></div><div>'+own+'</div></div>'
+      +(t.chuaOms?' <span class="chip c-cho" title="Tên SP chưa có trong bảng Sản phẩm OMS. Tạo SP trên OMS đúng tên này (hoặc admin bấm Sửa chọn SP OMS). Chưa có trên OMS thì chưa phạt.">chưa có trên OMS</span>':'')+'<div class="meta">Giao '+dd(t.ngayGiao)+' bởi '+esc(t.byTen||t.by)+(isPtsp()?'':' · hạn hết ngày <b>'+dd(t.han)+'</b>')+(t.huy?' · <span class="warn">đã huỷ</span>':'')+'</div></div><div>'+own+'</div></div>'
       +'<div class="links"><a href="'+esc(t.linkWeb)+'" target="_blank" rel="noopener">🌐 '+esc(t.linkWeb)+'</a><a href="'+esc(t.linkDoc)+'" target="_blank" rel="noopener">📄 Thông tin SP (Google Doc)</a></div>'
+      +((t.giaNhap||t.giaBan)?'<div class="meta" style="margin:2px 0 6px">'+(t.giaNhap?'Giá nhập: <b>'+vnd(t.giaNhap)+'đ</b>':'')+(t.giaNhap&&t.giaBan?' · ':'')+(t.giaBan?'Giá bán: <b>'+vnd(t.giaBan)+'đ</b>':'')+'</div>':'')
       +(t.ghiChu?'<div class="note">'+esc(t.ghiChu)+'</div>':'')
       +(isPtsp()?'</div>':'<table><thead><tr><th>NV marketing</th><th>Trạng thái</th><th>Quảng cáo tìm thấy</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>');
   }).join('');
@@ -292,7 +297,7 @@ $('list').onclick=async e=>{
 function startEdit(t){
   EDIT=t;
   $('formTitle').textContent='✏️ Sửa: '+t.tenSp;
-  $('fTen').value=t.tenSp;$('fWeb').value=t.linkWeb;$('fDoc').value=t.linkDoc;$('fNote').value=t.ghiChu||'';$('fNgay').value=t.ngayGiao;
+  $('fTen').value=t.tenSp;$('fWeb').value=t.linkWeb;$('fDoc').value=t.linkDoc;$('fNote').value=t.ghiChu||'';$('fGiaNhap').value=t.giaNhap?vnd(t.giaNhap):'';$('fGiaBan').value=t.giaBan?vnd(t.giaBan):'';$('fNgay').value=t.ngayGiao;
   const set=new Set(t.nhan.map(r=>r.nv));
   $('nvBox').querySelectorAll('input').forEach(i=>{i.checked=set.has(i.value);i.parentNode.classList.toggle('on',i.checked);});
   $('saveBtn').textContent='Lưu thay đổi';$('cancelEdit').style.display='';
@@ -300,19 +305,20 @@ function startEdit(t){
 }
 function resetForm(){
   EDIT=null;$('formTitle').textContent='➕ Giao sản phẩm mới';
-  ['fTen','fWeb','fDoc','fNote'].forEach(id=>$(id).value='');$('fNgay').value=D.homNay;setAll(true);
+  ['fTen','fWeb','fDoc','fNote','fGiaNhap','fGiaBan'].forEach(id=>$(id).value='');$('fNgay').value=D.homNay;setAll(true);
   $('saveBtn').textContent='Giao việc';$('cancelEdit').style.display='none';hanHint();
 }
+['fGiaNhap','fGiaBan'].forEach(id=>$(id).addEventListener('input',e=>{const n=e.target.value.replace(/[^\d]/g,'');e.target.value=n?vnd(+n):'';}));
 $('cancelEdit').onclick=resetForm;
 $('saveBtn').onclick=async()=>{
   const body={action:EDIT?'update':'add',id:EDIT&&EDIT.id,tenSp:$('fTen').value,linkWeb:$('fWeb').value.trim(),linkDoc:$('fDoc').value.trim(),
-    productId:((D.spList||[]).find(p=>p.ten===$('fTen').value)||{}).id||'',ghiChu:$('fNote').value,ngayGiao:$('fNgay').value,nhan:[...$('nvBox').querySelectorAll('input:checked')].map(i=>i.value)};
+    productId:((D.spList||[]).find(p=>p.ten===$('fTen').value)||{}).id||'',ghiChu:$('fNote').value,giaNhap:$('fGiaNhap').value,giaBan:$('fGiaBan').value,ngayGiao:$('fNgay').value,nhan:[...$('nvBox').querySelectorAll('input:checked')].map(i=>i.value)};
   $('saveBtn').disabled=true;
   try{
     let j=await api('/api/giao-viec/task',body);
     if(!j.ok&&j.trung&&confirm(j.message)) j=await api('/api/giao-viec/task',{...body,boQuaTrung:true});
     if(!j.ok){toast(j.message||'Lỗi',true);return;}
-    toast(EDIT?'Đã lưu ✓':(isPtsp()?'Đã giao cho marketing ✓':'Đã giao cho '+body.nhan.length+' NV marketing ✓')+(j.tg?' · đã nhắn Telegram '+j.tg+' người':''));
+    toast(EDIT?'Đã lưu ✓':(isPtsp()?'Đã giao cho marketing ✓':'Đã giao cho '+body.nhan.length+' NV marketing ✓')+(j.themOms?' · đã thêm SP vào danh sách SP OMS':'')+(!EDIT&&!body.productId?' · đã nhắc admin tạo SP trên Sandbox':'')+(j.tg?' · đã nhắn Telegram '+j.tg+' người':''));
     resetForm(); load();
   }finally{$('saveBtn').disabled=false;}
 };

@@ -656,26 +656,31 @@
 <!-- ============================================================ -->
 <!-- TAB 7: SẢN PHẨM -->
 <!-- ============================================================ -->
-<div id="tab-products" class="tab-content p-4 max-w-5xl mx-auto hidden">
-  <div class="flex justify-between items-center mb-4">
-    <h2 class="text-lg font-semibold">Quản lý sản phẩm</h2>
-    <div class="flex gap-2">
+<div id="tab-products" class="tab-content p-4 max-w-7xl mx-auto hidden">
+  <div class="flex justify-between items-center mb-2 flex-wrap gap-2">
+    <h2 class="text-lg font-semibold">Danh sách sản phẩm</h2>
+    <div class="flex gap-2 flex-wrap">
       <a href="/oms-zalo.html" class="bg-[#0068ff] text-white px-4 py-1.5 rounded-lg text-sm font-medium" title="Đưa SP lên Zalo Mini App, QR cho khách, gửi khuyến mại qua Zalo OA">💬 Zalo Mini App</a>
-      <button onclick="syncSheet(this)" class="bg-yellow-500 text-white px-4 py-1.5 rounded-lg text-sm font-medium">🔄 Đồng bộ Google Sheet</button>
+      <button onclick="syncSheet(this)" class="bg-yellow-500 text-white px-4 py-1.5 rounded-lg text-sm font-medium" title="Nhập / cập nhật từ Google Sheet Danh sách sản phẩm (mã, tên, quản lý, giá nhập, ngày đăng, giá Thái, mã SP Thái)">📥 Nhập từ Google Sheet</button>
       <button onclick="openAddProduct()" class="bg-green-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">+ Thêm SP</button>
       <button onclick="openImportProducts()" class="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">📥 Import</button>
     </div>
   </div>
-  <div class="flex gap-3 mb-4">
-    <input type="text" id="pSearch" placeholder="🔍 Tìm sản phẩm..." class="text-sm flex-1" onkeyup="if(event.key==='Enter')loadProducts()">
-    <button onclick="loadProducts()" class="bg-gray-200 px-3 py-1 rounded text-sm">Lọc</button>
+  <p id="pNguon" class="text-xs text-gray-500 mb-3">Thay cho Google Sheet "Danh sách sản phẩm": lương PTSP (quản lý, ngày đăng), giá vốn (giá nhập) và giá Thái lấy từ danh sách này. SP mới PTSP giao cho marketing (tab SP mới ở Công Việc) tự được thêm vào đây.</p>
+  <div class="flex gap-2 mb-4 flex-wrap">
+    <input type="text" id="pSearch" placeholder="🔍 Tìm tên / mã SP..." class="text-sm flex-1 min-w-[200px]" oninput="renderProducts()">
+    <select id="pQuanLy" class="text-sm" onchange="renderProducts()"><option value="">Mọi người quản lý</option></select>
+    <select id="pLocKhac" class="text-sm" onchange="renderProducts()">
+      <option value="">Tất cả</option><option value="thieu_gia">Chưa có giá nhập</option><option value="an">Đang ẩn</option>
+    </select>
   </div>
   <div class="bg-white rounded-xl shadow-sm overflow-x-auto">
     <table class="w-full text-sm">
       <thead><tr class="bg-gray-50 text-gray-600">
-        <th class="p-3 text-left">Mã SP</th><th class="p-3 text-left">Tên sản phẩm</th>
-        <th class="p-3 text-right">Giá bán</th><th class="p-3 text-right">Giá nhập</th>
-        <th class="p-3 text-left">Danh mục</th><th class="p-3 text-center">TT</th><th class="p-3 text-center">⚙</th>
+        <th class="p-3 text-left">Mã</th><th class="p-3 text-left">Sản phẩm</th><th class="p-3 text-left">Quản lý</th>
+        <th class="p-3 text-right">Giá nhập</th><th class="p-3 text-center">Ngày đăng</th>
+        <th class="p-3 text-right">Giá Thái</th><th class="p-3 text-left">Mã SP Thái</th>
+        <th class="p-3 text-right">Giá bán</th><th class="p-3 text-center">TT</th><th class="p-3 text-center">⚙</th>
       </tr></thead>
       <tbody id="productTable"></tbody>
     </table>
@@ -894,7 +899,7 @@
 <!-- Modal Thêm sản phẩm -->
 <div id="addProductModal" class="fixed inset-0 modal-bg flex items-center justify-center z-50 hidden">
   <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md mx-4">
-    <h2 class="text-lg font-bold mb-4">Thêm sản phẩm</h2>
+    <h2 class="text-lg font-bold mb-4" id="pModalTitle">Thêm sản phẩm</h2>
     <div class="grid gap-3">
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-xs text-gray-500">Mã SP</label><input type="text" id="pMa" class="w-full text-sm"></div>
@@ -905,10 +910,18 @@
         <div><label class="text-xs text-gray-500">Giá bán (VND)</label><input type="number" id="pGiaBan" class="w-full text-sm"></div>
         <div><label class="text-xs text-gray-500">Giá nhập (VND)</label><input type="number" id="pGiaNhap" class="w-full text-sm"></div>
       </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="text-xs text-gray-500">Quản lý (PTSP)</label><input type="text" id="pQl" list="pQlList" class="w-full text-sm" placeholder="vd Đào Trung Kiên / Admin"><datalist id="pQlList"></datalist></div>
+        <div><label class="text-xs text-gray-500">Ngày đăng</label><input type="date" id="pNgayDang" class="w-full text-sm"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="text-xs text-gray-500">Giá Thái (THB)</label><input type="number" id="pGiaThai" class="w-full text-sm"></div>
+        <div><label class="text-xs text-gray-500">Mã SP Thái</label><input type="text" id="pMaThai" class="w-full text-sm" placeholder="vd THA284-GEL"></div>
+      </div>
       <div><label class="text-xs text-gray-500">Mô tả</label><textarea id="pMoTa" class="w-full text-sm" rows="2"></textarea></div>
     </div>
     <div class="flex gap-3 mt-5">
-      <button onclick="submitProduct()" class="flex-1 bg-green-600 text-white py-2 rounded-lg font-medium">Thêm</button>
+      <button onclick="submitProduct()" id="pSubmitBtn" class="flex-1 bg-green-600 text-white py-2 rounded-lg font-medium">Thêm</button>
       <button onclick="closeModal('addProductModal')" class="flex-1 bg-gray-200 py-2 rounded-lg font-medium">Hủy</button>
     </div>
   </div>
@@ -3746,24 +3759,43 @@ let allProducts = [];
 async function loadProducts(){
   const q = document.getElementById('pSearch')?.value || '';
   const params = new URLSearchParams(); if(q) params.set('q',q);
-  const r=await fetch(API+'/products?'+params); if(!r.ok)return;
+  const r=await fetch(API+'/products'); if(!r.ok)return;
   allProducts=await r.json();
-  document.getElementById('productTable').innerHTML=allProducts.map(p=>`
-    <tr class="border-t hover:bg-gray-50">
-      <td class="p-3 font-mono text-xs">${esc(p.ma_sp||'-')}</td>
-      <td class="p-3 font-medium">${esc(p.ten_sp)}</td>
-      <td class="p-3 text-right">${fmt(p.gia_ban)}</td>
-      <td class="p-3 text-right">${fmt(p.gia_nhap)}</td>
-      <td class="p-3 text-xs">${esc(p.danh_muc||'')}</td>
-      <td class="p-3 text-center">${p.active?'✅':'❌'}</td>
-      <td class="p-3 text-center">
-        <button onclick="toggleProduct(${p.id},${p.active?0:1})" class="text-xs ${p.active?'text-red-500':'text-green-600'} hover:underline">${p.active?'Ẩn':'Hiện'}</button>
-        <button onclick="deleteProduct(${p.id})" class="text-xs text-red-500 hover:underline ml-1">Xóa</button>
-      </td>
-    </tr>`).join('')||'<tr><td colspan="7" class="p-6 text-center text-gray-400">Chưa có sản phẩm. Bấm "+ Thêm SP" hoặc "Import".</td></tr>';
-  document.getElementById('productCount').textContent=allProducts.length+' sản phẩm';
+  // Như sheet: SP mới đăng lên đầu, SP không có ngày đăng xếp sau theo tên
+  allProducts.sort((a,b)=>(b.ngay_dang||'').localeCompare(a.ngay_dang||'')||String(a.ten_sp).localeCompare(String(b.ten_sp),'vi'));
+  const qls=[...new Set(allProducts.map(p=>p.quan_ly).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+  const sel=document.getElementById('pQuanLy'), cur=sel.value;
+  sel.innerHTML='<option value="">Mọi người quản lý</option>'+qls.map(x=>`<option>${esc(x)}</option>`).join('')+'<option value="-">(chưa có quản lý)</option>';
+  sel.value=cur;
+  document.getElementById('pQlList').innerHTML=qls.map(x=>`<option value="${esc(x)}">`).join('');
+  renderProducts();
   // Cập nhật dropdown SP trong modal Đăng ký link
   filterLkProducts();
+}
+const ngayVn=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'';
+function renderProducts(){
+  const words=lkNorm(document.getElementById('pSearch')?.value).split(/\s+/).filter(Boolean);
+  const ql=document.getElementById('pQuanLy').value, khac=document.getElementById('pLocKhac').value;
+  const ds=allProducts.filter(p=>(!words.length||words.every(w=>lkNorm(p.ten_sp+' '+(p.ma_sp||'')+' '+(p.ma_sp_thai||'')).includes(w)))
+    &&(!ql||(ql==='-'?!p.quan_ly:p.quan_ly===ql))&&(khac!=='thieu_gia'||!+p.gia_nhap)&&(khac!=='an'||!p.active));
+  document.getElementById('productTable').innerHTML=ds.map(p=>`
+    <tr class="border-t hover:bg-gray-50 ${p.active?'':'opacity-50'}">
+      <td class="p-3 font-mono text-xs">${esc(p.ma_sp||'')}</td>
+      <td class="p-3 font-medium min-w-[240px]">${esc(p.ten_sp)}</td>
+      <td class="p-3 text-xs whitespace-nowrap">${esc(p.quan_ly||'')}</td>
+      <td class="p-3 text-right">${+p.gia_nhap?fmt(p.gia_nhap):'<span class="text-orange-500 text-xs">chưa có</span>'}</td>
+      <td class="p-3 text-center text-xs">${ngayVn(p.ngay_dang)}</td>
+      <td class="p-3 text-right">${+p.gia_thai?fmt(p.gia_thai):''}</td>
+      <td class="p-3 font-mono text-xs">${esc(p.ma_sp_thai||'')}</td>
+      <td class="p-3 text-right">${+p.gia_ban?fmt(p.gia_ban):''}</td>
+      <td class="p-3 text-center">${p.active?'✅':'❌'}</td>
+      <td class="p-3 text-center whitespace-nowrap">
+        <button onclick="openEditProduct(${p.id})" class="text-xs text-blue-600 hover:underline">Sửa</button>
+        <button onclick="toggleProduct(${p.id},${p.active?0:1})" class="text-xs ${p.active?'text-red-500':'text-green-600'} hover:underline ml-1">${p.active?'Ẩn':'Hiện'}</button>
+        <button onclick="deleteProduct(${p.id})" class="text-xs text-red-500 hover:underline ml-1">Xóa</button>
+      </td>
+    </tr>`).join('')||'<tr><td colspan="10" class="p-6 text-center text-gray-400">Không có sản phẩm khớp.</td></tr>';
+  document.getElementById('productCount').textContent=ds.length+(ds.length!==allProducts.length?' / '+allProducts.length:'')+' sản phẩm';
 }
 // Bỏ dấu để tìm "bang ve" ra "Bảng Vẽ"
 function lkNorm(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase(); }
@@ -3780,15 +3812,26 @@ function filterLkProducts(){
   // Giữ SP đang chọn nếu còn khớp, không thì chọn sẵn SP khớp đầu tiên
   sel.value=hits.some(x=>x.id===cur)?cur:(words.length&&hits[0]?hits[0].id:'');
 }
-function openAddProduct(){ document.getElementById('addProductModal').classList.remove('hidden'); }
+let pEditId=null;
+const P_O={pMa:'ma_sp',pDanhMuc:'danh_muc',pTen:'ten_sp',pGiaBan:'gia_ban',pGiaNhap:'gia_nhap',pMoTa:'mo_ta',pQl:'quan_ly',pNgayDang:'ngay_dang',pGiaThai:'gia_thai',pMaThai:'ma_sp_thai'};
+function openProductModal(p){
+  pEditId=p?p.id:null;
+  for(const [id,k] of Object.entries(P_O)){ const v=p?p[k]:''; document.getElementById(id).value=(v==null||(['gia_ban','gia_nhap','gia_thai'].includes(k)&&!+v))?'':v; }
+  if(!p) document.getElementById('pNgayDang').value=new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+  document.getElementById('pModalTitle').textContent=p?'Sửa sản phẩm #'+p.id:'Thêm sản phẩm';
+  document.getElementById('pSubmitBtn').textContent=p?'Lưu':'Thêm';
+  document.getElementById('addProductModal').classList.remove('hidden');
+}
+function openAddProduct(){ openProductModal(null); }
+function openEditProduct(id){ openProductModal(allProducts.find(p=>p.id===id)); }
 function openImportProducts(){ document.getElementById('importProductModal').classList.remove('hidden'); }
 async function submitProduct(){
-  const body={ma_sp:document.getElementById('pMa').value,ten_sp:document.getElementById('pTen').value,
-    gia_ban:parseInt(document.getElementById('pGiaBan').value)||0,gia_nhap:parseInt(document.getElementById('pGiaNhap').value)||0,
-    mo_ta:document.getElementById('pMoTa').value,danh_muc:document.getElementById('pDanhMuc').value};
-  const r=await fetch(API+'/products',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const d=await r.json();
-  if(d.ok){closeModal('addProductModal');loadProducts();alert('✅ Đã thêm SP');} else alert('❌ '+(d.error||'Lỗi'));
+  const body={};
+  for(const [id,k] of Object.entries(P_O)){ const v=document.getElementById(id).value; body[k]=['gia_ban','gia_nhap','gia_thai'].includes(k)?(parseInt(v)||0):v.trim(); }
+  if(!body.ten_sp) return alert('Nhập tên sản phẩm');
+  const r=await fetch(API+'/products'+(pEditId?'/'+pEditId:''),{method:pEditId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({}));
+  if(d.ok){closeModal('addProductModal');loadProducts();alert(pEditId?'✅ Đã lưu':'✅ Đã thêm SP');} else alert('❌ '+(d.error||'Lỗi'));
 }
 async function doImportProducts(){
   try{
@@ -3802,8 +3845,8 @@ async function toggleProduct(id,active){await fetch(API+'/products/'+id,{method:
 async function deleteProduct(id){if(!confirm('Xóa SP #'+id+'?'))return;await fetch(API+'/products/'+id,{method:'DELETE'});loadProducts();}
 
 async function syncSheet(btn){
-  if(!confirm('Đồng bộ sản phẩm từ Google Sheet?\n\n- SP mới sẽ được thêm\n- SP đã có sẽ cập nhật giá nhập\n- Không xóa SP cũ')) return;
-  if(btn){btn.disabled=true; btn.textContent='⏳ Đang đồng bộ...';}
+  if(!confirm('Nhập sản phẩm từ Google Sheet "Danh sách sản phẩm"?\n\n- SP mới sẽ được thêm\n- SP đã có (cùng tên) cập nhật mã, quản lý, giá nhập, ngày đăng, giá Thái, mã SP Thái\n- Không xoá SP\n- Từ đó lương PTSP / giá vốn / giá Thái lấy theo danh sách OMS (không đọc sheet nữa)')) return;
+  if(btn){btn.disabled=true; btn.textContent='⏳ Đang nhập...';}
   try{
     const r=await fetch(API+'/products/sync-sheet',{method:'POST'});
     const d=await r.json();
@@ -3814,7 +3857,7 @@ async function syncSheet(btn){
       alert('❌ '+(d.error||'Lỗi')+'\n'+(d.hint||''));
     }
   }catch(e){alert('❌ Lỗi kết nối: '+e.message);}
-  finally{ btn.disabled=false; btn.textContent='🔄 Đồng bộ Google Sheet'; }
+  finally{ btn.disabled=false; btn.textContent='📥 Nhập từ Google Sheet'; }
 }
 
 // ========== ĐĂNG KÝ LINK ==========
