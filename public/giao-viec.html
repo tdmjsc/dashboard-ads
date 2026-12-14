@@ -72,9 +72,33 @@
 <script>
 // Trang này giờ là tab "📦 SP mới" trong Công Việc (người dùng yêu cầu 14/12/2026): mở thẳng thì chuyển sang đó
 if(window.top===window) location.replace('/cong-viec.html?tab=spm');
-else document.documentElement.classList.add('nhung');
+else { document.documentElement.classList.add('nhung'); document.documentElement.dataset.ui = 'light'; }
 </script>
-<style>.nhung header{display:none}.nhung main{padding:4px 0 18px;max-width:none}</style>
+<style>
+/* Trong khung của trang Công Việc: nền sáng cùng màu trang đó (người dùng yêu cầu 14/12/2026) */
+.nhung header{display:none}.nhung main{padding:4px 0 18px;max-width:none}
+.nhung body{background:#f3f5f9;color:#1d2433}
+.nhung .card,.nhung .task{background:#fff;border:1px solid #e4e8ef;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.nhung .f label,.nhung .status,.nhung .task .meta,.nhung .sub{color:#6b7385}
+.nhung .hint,.nhung .muted,.nhung th,.nhung .empty{color:#8a91a1}
+.nhung .f input,.nhung .f textarea,.nhung select.pick,.nhung input.search{color:#1d2433;background:#fff;border-color:#d5dbe5;color-scheme:light}
+.nhung .f input:focus,.nhung .f textarea:focus,.nhung input.search:focus{border-color:#2563eb}
+.nhung .nvs label{color:#1d2433;background:#f6f8fb;border-color:#e4e8ef}
+.nhung .nvs label.on{background:#e8efff;border-color:#2563eb;color:#1d4ed8}
+.nhung .btn{background:#2563eb;color:#fff}.nhung .btn:hover{background:#1d4ed8}
+.nhung .btn.ghost{background:#fff;border:1px solid #d5dbe5;color:#1d2433}.nhung .btn.ghost:hover{background:#f3f5f9}
+.nhung .btn.red{background:#dc2626}
+.nhung .tabs button{color:#1d2433;background:#fff;border-color:#e4e8ef}
+.nhung .tabs button.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.nhung .task .links a,.nhung a[style*="A8DADC"]{color:#1d4ed8!important;background:#e8efff;border-color:#c9d8ff}
+.nhung .task .note{color:#1d2433}
+.nhung th,.nhung td{border-top-color:#eef1f5}
+.nhung .tag{background:#eef1f5;color:#4b5365}
+.nhung .err{color:#dc2626}.nhung .warn{color:#b45309}.nhung .ok{color:#047857}
+.nhung .c-cho{background:#fef3c7;color:#92400e}.nhung .c-tre{background:#fee2e2;color:#b91c1c}
+.nhung .c-chay{background:#d1fae5;color:#047857}.nhung .c-phat{background:#fee2e2;color:#b91c1c}
+.nhung .c-mien{background:#e0e7ff;color:#3730a3}.nhung .c-huy{background:#eef1f5;color:#6b7385}
+</style>
 </head>
 <body>
 <header>
