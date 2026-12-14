@@ -1157,9 +1157,14 @@ app.post('/api/employees/delete', express.json(), (req, res) => {
 // Chặn Dashboard, Marketing và mọi API khác.
 app.use((req, res, next) => {
   const me = req.session.user;
+  // Dùng chung cho PTSP + staff: file giao diện chung (ui.css, báo bản mới) + menu Công Việc (oms-cong-viec.js).
+  // Thiếu thì trang Công Việc gọi /oms/api/cv/me bị chuyển về trang khác → "Cannot read properties of undefined (reading 'ten')"
+  // (người dùng báo 14/12/2026 với tài khoản PTSP).
+  const chung = p => ['/ui.css', '/ver.js', '/api/version', '/cv-badge.js', '/cong-viec.html', '/manifest.json'].includes(p)
+    || p.startsWith('/oms/api/cv/') || p.startsWith('/icons/');
   if (me && me.role === 'product') {
     const p = req.path;
-    const allowed = p.startsWith('/vendor/') || p.startsWith('/oms/lib/') || ['/products.html', '/my-salary.html', '/giao-viec.html', '/logout', '/api/products/report', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico'
+    const allowed = chung(p) || p.startsWith('/vendor/') || p.startsWith('/oms/lib/') || ['/products.html', '/my-salary.html', '/giao-viec.html', '/logout', '/api/products/report', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico'
       || p === '/api/giao-viec' || p === '/api/giao-viec/task';   // Giao SP mới cho marketing (giao-viec.js)
     if (!allowed) {
       if (p.startsWith('/api/')) return res.status(403).json({ error: 'Không có quyền truy cập mục này.' });
@@ -1169,7 +1174,7 @@ app.use((req, res, next) => {
   // QUYỀN "staff": chỉ xem lương của mình (my-salary.html)
   if (me && me.role === 'staff') {
     const p = req.path;
-    const allowed = p.startsWith('/vendor/') || p.startsWith('/oms/lib/') || ['/my-salary.html', '/logout', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico';
+    const allowed = chung(p) || p.startsWith('/vendor/') || p.startsWith('/oms/lib/') || ['/my-salary.html', '/logout', '/api/me', '/api/my-salary/months', '/api/my-salary/detail'].includes(p) || p === '/favicon.ico';
     if (!allowed) {
       if (p.startsWith('/api/')) return res.status(403).json({ error: 'Không có quyền truy cập mục này.' });
       return res.redirect('/my-salary.html');
