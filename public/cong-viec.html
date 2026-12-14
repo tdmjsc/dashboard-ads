@@ -246,6 +246,9 @@
   #v-dh .vp-portrait[data-photo="3"] { background-position:100% 100%; }
   #v-dh .dh-av { box-shadow:0 2px 5px #344e6d20; }
   #v-dh .vp-desk:hover .vp-avatar { box-shadow:0 5px 10px #40567630,0 11px 20px #4056761f; }
+  #v-dh .vp-dem { position:absolute; top:-5px; right:-9px; z-index:2; min-width:19px; height:19px; padding:0 5px; box-sizing:border-box; border-radius:10px; background:#159e91; color:#fff; border:2px solid #fff; font-size:10px; line-height:15px; font-weight:800; text-align:center; box-shadow:0 2px 4px #24395a33; letter-spacing:0; }
+  #v-dh .vp-dem.gap { background:#e5534b; }
+  #v-dh .dh-av { position:relative; } #v-dh .dh-av .vp-dem { top:-6px; right:-8px; min-width:16px; height:16px; font-size:9px; line-height:12px; padding:0 3px; }
   #v-dh .vp-avatar::after { content:''; position:absolute; width:9px; height:9px; border-radius:50%; right:-2px; bottom:0; background:var(--vp-status); border:2px solid #fff; box-sizing:content-box; }
   #v-dh .vp-desk-art { display:block; width:100%; max-width:140px; height:auto; filter:drop-shadow(0 8px 7px #455c7a29); }
   #v-dh .vp-desk-name { font-size:11px; line-height:1.4; font-weight:700; background:linear-gradient(#fff,#f8fafc); border:1px solid #e7e9f0; border-radius:6px; box-shadow:0 3px 5px #3347651c; padding:3px 7px; width:88%; max-width:126px; margin-top:-28px; position:relative; z-index:1; overflow-wrap:anywhere; }
@@ -353,6 +356,7 @@
     #v-dh .vp-groups { gap:4px; } #v-dh .vp-team { border-radius:8px; }
     #v-dh .vp-team-head { padding:6px 4px; gap:2px; min-height:38px; align-items:flex-start; } #v-dh .vp-team-head h4 { font-size:8px; } #v-dh .vp-team-head b { font-size:8px; padding:0 3px; border-radius:3px; } #v-dh .vp-team-head small { font-size:6px; }
     #v-dh .vp-team-members { padding:8px 1px; gap:8px 0; min-height:190px; }
+    #v-dh .vp-dem { top:-5px; right:-7px; min-width:13px; height:13px; font-size:7px; line-height:10px; padding:0 2px; border-width:1px; }
     #v-dh .vp-avatar { width:25px; height:25px; font-size:8px; border-width:2px; margin-bottom:-7px; } #v-dh .vp-avatar::after { width:5px; height:5px; border-width:1px; }
     #v-dh .vp-desk { padding:0 1px 4px; border-radius:6px; } #v-dh .vp-desk-name { font-size:6px; border-radius:3px; padding:2px 0; margin-top:-13px; width:98%; } #v-dh .vp-desk-role { font-size:6px; }
     #v-dh .vp-work-badge { font-size:6px; border-radius:3px; padding:0 2px; margin-top:2px; }
@@ -781,7 +785,7 @@ function dhVe() {
         const s = dhTinh(p.username);
         const st = s.can ? `Cần anh · ${s.can}` : s.tre ? `Trễ hạn · ${s.tre}` : s.lam ? `Đang làm · ${s.lam} việc` : 'Nghỉ';
         return `<div class="dh-p lv${cap}${DH.chon === p.username ? ' on' : ''}" onclick="dhChon('${esc(p.username)}')">${s.can ? '<i class="dot"></i>' : ''}
-          <div class="dh-av" title="Giao việc cho ${esc(p.ten)}" onclick="event.stopPropagation();dhBam('${esc(p.username)}')" style="--vp-avatar:${dhMau(p.username)}">${dhHinhNguoi(p)}</div><div><b>${esc(p.ten)}</b><small>${st}</small></div></div>`;
+          <div class="dh-av" title="Giao việc cho ${esc(p.ten)}" onclick="event.stopPropagation();dhBam('${esc(p.username)}')" style="--vp-avatar:${dhMau(p.username)}">${dhHinhNguoi(p)}${dhDem(s)}</div><div><b>${esc(p.ten)}</b><small>${st}</small></div></div>`;
       };
       let h = '';
       if (t1.length) h += `<div class="dh-tang">Tầng 1 · Admin</div>` + t1.map(p => the(p, 1)).join('');
@@ -888,6 +892,8 @@ function dhHinhNguoi(p) {
 }
 
 // Minh hoạ bàn và chân dung nhân sự, không cần tải ảnh từ dịch vụ ngoài.
+// Số việc được giao chưa hoàn thành (mọi việc đang mở của người đó) — bong bóng ở góc ảnh (người dùng yêu cầu 15/12/2026)
+const dhDem = s => s.r.length ? '<b class="vp-dem' + (s.can || s.tre ? ' gap' : '') + '" title="' + s.r.length + ' việc chưa hoàn thành">' + (s.r.length > 99 ? '99+' : s.r.length) + '</b>' : '';
 function dhBan(p, x, y, k = 1) {
   const s = dhTinh(p.username), on = DH.chon === p.username;
   const ten = p.ten.trim().split(/\s+/).slice(-2).join(' ');
@@ -895,7 +901,7 @@ function dhBan(p, x, y, k = 1) {
   const cham = s.can ? '#e47767' : s.tre ? '#e6a34b' : s.lam ? '#159e91' : '#a4afbf';
   const role = k === 2 ? '<small class="vp-desk-role">' + (p.keToan ? 'Kế toán' : 'Quản lý nhóm') + '</small>' : '';
   return '<button type="button" class="desk vp-desk' + (on ? ' on' : '') + '" data-user="' + esc(p.username) + '" data-name="' + esc(p.ten) + '" aria-label="' + esc('Giao việc cho ' + p.ten + '. ' + status) + '" aria-pressed="' + on + '" title="' + esc(p.ten + ' · ' + status) + '" onclick="dhBam(this.dataset.user)" style="--vp-avatar:' + dhMau(p.username) + ';--vp-status:' + cham + '">' +
-    '<span class="vp-avatar" aria-hidden="true">' + dhHinhNguoi(p) + '</span>' +
+    '<span class="vp-avatar" aria-hidden="true">' + dhHinhNguoi(p) + dhDem(s) + '</span>' +
     '<svg class="vp-desk-art" viewBox="0 0 150 78" aria-hidden="true">' +
       '<path d="M11 35 25 26h114l-7 10z" fill="#eee2d0" stroke="#d8cbb6" stroke-width=".7"/>' +
       '<path d="M13 36h119v36H13z" fill="#f9fbff" stroke="#dce2ec"/><path d="M132 36 141 29v36l-9 7z" fill="#d8e0ed"/>' +
