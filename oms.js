@@ -1055,6 +1055,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
 
     const rows = await db('SELECT * FROM oms_users WHERE username=? AND password=? AND active=1', [username, password]);
     if (rows.length === 0) return res.status(401).json({ error: 'Sai tài khoản hoặc mật khẩu' });
+    if (rows[0].role !== 'admin' && (TK_DA_XOA.includes(rows[0].username) || global.__nvDaNghi?.(rows[0].ho_ten))) return res.status(401).json({ error: 'Tài khoản đã ngừng hoạt động' });
 
     const u = rows[0];
     req.session.omsUser = { id: u.id, username: u.username, ho_ten: u.ho_ten, role: u.role, chi_nhanh_id: Number(u.chi_nhanh_id) || 1 };
@@ -1067,6 +1068,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     const rows = await db('SELECT * FROM oms_users WHERE username=? AND password=? AND active=1', [username, password]);
     if (!rows.length) return null;
     const u = rows[0];
+    if (u.role !== 'admin' && (TK_DA_XOA.includes(u.username) || global.__nvDaNghi?.(u.ho_ten))) return null; // NV đã nghỉ
     return { id: u.id, username: u.username, ho_ten: u.ho_ten, role: u.role, chi_nhanh_id: Number(u.chi_nhanh_id) || 1 };
   };
 
@@ -2007,6 +2009,15 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     vals.push(req.params.id);
     await db(`UPDATE oms_users SET ${sets.join(',')} WHERE id=?`, vals);
     res.json({ ok: true });
+  }));
+
+  // Xoá mọi tài khoản đang Vô hiệu + tài khoản marketing của NV đã nghỉ (nút trên tab Tài khoản)
+  app.post('/oms/api/users/xoa-vo-hieu', requireRole('admin'), jsonParser, wrap(async (req, res) => {
+    const rows = await db("SELECT id, username FROM oms_users WHERE active=0 AND username<>'admin'");
+    if (!req.body?.xac_nhan) return res.json({ ok: true, se_xoa: rows.map(r => r.username) });
+    for (const r of rows) await db('DELETE FROM oms_users WHERE id=? AND active=0', [r.id]);
+    const nghi = await xoaTkNghi();
+    res.json({ ok: true, da_xoa: [...rows.map(r => r.username), ...nghi] });
   }));
 
   // Xóa tài khoản (không cho xóa admin mặc định)
@@ -3852,6 +3863,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     if (!adsUsersSynced) adsUsersSynced = (async () => {
       await ensureTables(getPool());
       await syncAdsUsers();
+      await xoaTkNghi();
     })().catch(e => { adsUsersSynced = null; console.error('[OMS] Đồng bộ tài khoản ads lỗi:', e.message); });
     return adsUsersSynced;
   }
@@ -3873,6 +3885,18 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       names.add(u.user); names.add(hoTen);
     }
     if (created.length) console.log('[OMS] Đã tạo tài khoản từ ads:', created.join(', '));
+  }
+  // Tài khoản marketing của NV đã xoá (nghỉ việc) ở trang Nhân viên → xoá khỏi OMS (người dùng yêu cầu 14/12/2026).
+  // Đơn cũ ghi tên NV dạng chữ (nv_marketing) nên không mất lịch sử.
+  // Tài khoản đã gỡ khỏi users.js (NV nghỉ, người dùng yêu cầu xoá 14/12/2026): bản sao OMS tạo bởi syncAdsUsers cũng xoá
+  const TK_DA_XOA = ['mkt.minh', 'mkt.thuyan'];
+  async function xoaTkNghi() {
+    const nghi = typeof global.__nvDaNghi === 'function' ? global.__nvDaNghi : () => false;
+    const rows = await db("SELECT id, username, ho_ten FROM oms_users WHERE role='marketing' AND username<>'admin'");
+    const xoa = rows.filter(r => TK_DA_XOA.includes(r.username) || nghi(r.ho_ten) || nghi(r.username));
+    for (const r of xoa) await db('DELETE FROM oms_users WHERE id=?', [r.id]);
+    if (xoa.length) console.log('[OMS] Đã xoá tài khoản NV đã nghỉ:', xoa.map(r => r.username).join(', '));
+    return xoa.map(r => r.username);
   }
 
   // Ensure tables khi có request đầu tiên

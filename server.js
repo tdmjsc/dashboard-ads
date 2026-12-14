@@ -791,11 +791,16 @@ function loginPage(error, next) {
 // Chính sách quyền riêng tư cho App Store (Privacy Policy URL + Support URL): công khai, không cần đăng nhập
 app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, 'privacy.html')));
 app.get('/login', (req, res) => res.send(loginPage(req.query.error, req.query.next)));
+// Tài khoản users.js của NV đã xoá (nghỉ việc) ở trang Nhân viên (admin không bao giờ bị chặn)
+const taiKhoanNghi = u => !!(u && u.role !== 'admin' && u.salaryName && typeof global.__nvDaNghi === 'function' && global.__nvDaNghi(u.salaryName));
+global.__taiKhoanNghi = taiKhoanNghi;
 app.post('/login', async (req, res) => {
   // Bỏ khoảng trắng thừa ở tên (bàn phím điện thoại / tự điền hay thêm dấu cách)
   const user = String(req.body.user || '').trim(), pass = String(req.body.pass || '');
   const u = USERS.find(x => x.user === user && x.pass === pass)
     || USERS.find(x => x.user.toLowerCase() === user.toLowerCase() && x.pass === pass);
+  // NV đã xoá (nghỉ việc) ở trang Nhân viên → không đăng nhập được nữa (người dùng yêu cầu 14/12/2026)
+  if (u && taiKhoanNghi(u)) return res.redirect('/login?error=1');
   if (!u) {
     // Tài khoản OMS (sale / kho…) không nằm trong users.js → đăng nhập OMS rồi chuyển sang trang OMS
     try {
@@ -987,7 +992,11 @@ app.use((req, res, next) => {
     || req.path === '/cong-viec.html' || req.path === '/cv-badge.js'
     || req.path === '/oms-manifest.json' || req.path === '/api/oms-button'
     || req.path === '/ui.css' || req.path.startsWith('/vendor/')) return next(); // vendor: thư viện JS công khai (QR) cho trang OMS
-  if (req.session && req.session.user) return next();
+  if (req.session && req.session.user) {
+    // NV vừa bị xoá ở trang Nhân viên mà còn phiên cũ → đăng xuất
+    if (taiKhoanNghi(req.session.user)) { req.session.user = null; delete req.session.omsUser; }
+    else return next();
+  }
   if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Chưa đăng nhập' });
   res.redirect('/login');
 });

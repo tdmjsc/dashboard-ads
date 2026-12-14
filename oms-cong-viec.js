@@ -291,6 +291,12 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
     // Mốc đã chạy (nhắc cuối ngày…): INSERT IGNORE → nhiều tiến trình chỉ 1 cái chạy
     await db(`CREATE TABLE IF NOT EXISTS oms_cv_moc (k VARCHAR(60) PRIMARY KEY, at VARCHAR(19) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // Việc của tôi: ghi nhớ riêng từng người (chỉ chủ thấy), không qua giao / duyệt
+    await db(`CREATE TABLE IF NOT EXISTS oms_cv_todo (
+      id INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(60) NOT NULL, noi_dung VARCHAR(500) NOT NULL, ghi_chu TEXT NULL,
+      han VARCHAR(19) NOT NULL DEFAULT '', nhac TINYINT NOT NULL DEFAULT 0, sao TINYINT NOT NULL DEFAULT 0,
+      xong_at VARCHAR(19) NOT NULL DEFAULT '', created_at VARCHAR(19) NOT NULL, KEY k_u (username, xong_at), KEY k_han (nhac, han)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
     await db(`CREATE TABLE IF NOT EXISTS oms_cv_bao (
       ngay VARCHAR(10) PRIMARY KEY, at VARCHAR(19) NOT NULL, du_lieu MEDIUMTEXT NULL, van_ban MEDIUMTEXT NULL, ai MEDIUMTEXT NULL, loi TEXT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
@@ -663,6 +669,13 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
       thongBao([t.nguoi_lam, t.nguoi_giao], { title: `⏰ Trễ hạn: ${t.tieu_de}`, body: `${t.nguoi_lam_ten} · hạn ${fmtVN(t.han)} · ${t.tien_do}%`,
         tg: { text: `⏰ <b>Trễ hạn</b> — ${esc(t.nguoi_lam_ten)}\n${dongViec(t)}\nTiến độ: ${t.tien_do}%`, buttons: [nutMo(t.id)] } }).catch(() => {});
     }
+    // Việc của tôi: tới giờ hẹn → nhắc chủ
+    for (const t of await db(`SELECT * FROM oms_cv_todo WHERE nhac=0 AND xong_at='' AND han<>'' AND han<=?`, [nowS])) {
+      if (!(await db('UPDATE oms_cv_todo SET nhac=1 WHERE id=? AND nhac=0', [t.id])).affectedRows) continue;
+      thongBao(t.username, { title: `🔔 Nhắc việc: ${t.noi_dung}`, body: `Hẹn ${fmtVN(t.han)}` + (t.ghi_chu ? ' · ' + t.ghi_chu.slice(0, 80) : ''),
+        tg: { text: `🔔 <b>Nhắc việc của bạn</b>\n${esc(t.noi_dung)}\n⏰ ${fmtVN(t.han)}` + (t.ghi_chu ? `\n<i>${esc(t.ghi_chu.slice(0, 300))}</i>` : ''),
+          buttons: [[{ text: '✅ Đã làm', callback_data: `cv|td|${t.id}` }, { text: '🔗 Mở', url: `${PUBLIC_URL}/cong-viec.html?tab=toi` }]] } }).catch(() => {});
+    }
     // Nhắc cuối ngày: người còn việc chưa cập nhật hôm nay
     if (c.nhac_bat === '1' && hm >= (c.nhac_gio || '17:30') && await gianh('nhac:' + day)) {
       const tuHomNay = vnDayStartUtc(day);
@@ -703,12 +716,51 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
     });
   }));
 
+  // ---- Việc của tôi (ghi nhớ riêng) ----
+  const hanTodo = v => { v = String(v || '').trim(); return v ? vnToUtc(v) : ''; };
+  app.get('/oms/api/cv/todo', auth, wrap(async (req, res) => {
+    const u = req.cvMe.username;
+    const mo = await db(`SELECT * FROM oms_cv_todo WHERE username=? AND xong_at='' ORDER BY sao DESC, (han='') , han, id DESC`, [u]);
+    const xong = await db(`SELECT * FROM oms_cv_todo WHERE username=? AND xong_at<>'' AND xong_at>=? ORDER BY xong_at DESC LIMIT 200`,
+      [u, utcStr(Date.now() - (Number(req.query.ngay) || 30) * 86400e3)]);
+    res.set('Cache-Control', 'no-store').json({ ok: true, now: utcStr(), mo, xong });
+  }));
+  app.post('/oms/api/cv/todo', auth, jsonParser, wrap(async (req, res) => {
+    const b = req.body || {}, nd = String(b.noi_dung || '').trim().slice(0, 500);
+    if (!nd) return res.status(400).json({ error: 'Nhập nội dung việc' });
+    const r = await db('INSERT INTO oms_cv_todo (username, noi_dung, ghi_chu, han, sao, created_at) VALUES (?,?,?,?,?,?)',
+      [req.cvMe.username, nd, String(b.ghi_chu || '').slice(0, 5000), hanTodo(b.han), b.sao ? 1 : 0, utcStr()]);
+    res.json({ ok: true, id: r.insertId });
+  }));
+  app.post('/oms/api/cv/todo/:id', auth, jsonParser, wrap(async (req, res) => {
+    const b = req.body || {}, sets = [], vals = [];
+    if (b.noi_dung !== undefined) { const nd = String(b.noi_dung).trim().slice(0, 500); if (!nd) return res.status(400).json({ error: 'Nhập nội dung việc' }); sets.push('noi_dung=?'); vals.push(nd); }
+    if (b.ghi_chu !== undefined) { sets.push('ghi_chu=?'); vals.push(String(b.ghi_chu).slice(0, 5000)); }
+    if (b.han !== undefined) { sets.push('han=?', 'nhac=0'); vals.push(hanTodo(b.han)); }
+    if (b.sao !== undefined) { sets.push('sao=?'); vals.push(b.sao ? 1 : 0); }
+    if (b.xong !== undefined) { sets.push('xong_at=?'); vals.push(b.xong ? utcStr() : ''); }
+    if (!sets.length) return res.status(400).json({ error: 'Không có gì để sửa' });
+    const r = await db(`UPDATE oms_cv_todo SET ${sets.join(',')} WHERE id=? AND username=?`, [...vals, Number(req.params.id), req.cvMe.username]);
+    if (!r.affectedRows) return res.status(404).json({ error: 'Không thấy việc' });
+    res.json({ ok: true });
+  }));
+  app.post('/oms/api/cv/todo/:id/xoa', auth, wrap(async (req, res) => {
+    const id = req.params.id;
+    const r = id === 'xong'
+      ? await db("DELETE FROM oms_cv_todo WHERE username=? AND xong_at<>''", [req.cvMe.username])
+      : await db('DELETE FROM oms_cv_todo WHERE id=? AND username=?', [Number(id), req.cvMe.username]);
+    res.json({ ok: true, n: r.affectedRows });
+  }));
+
   app.get('/oms/api/cv/dem', auth, wrap(async (req, res) => {
     const me = req.cvMe, ctx = await ctxOf(me), c = await cfg();
     const pv = phamViSql(me, ctx);
     const rows = await db(`SELECT id, trang_thai, nguoi_lam, nguoi_giao, nguoi_duyet, han, cap_nhat_at, created_at FROM oms_cv
       WHERE trang_thai IN (${MO.map(() => '?').join(',')}) AND ${pv.sql}`, [...MO, ...pv.params]);
-    res.set('Cache-Control', 'no-store').json(demViec(rows, me, ctx, utcStr(), { treoGio: Number(c.treo_gio) || 48 }));
+    const d = demViec(rows, me, ctx, utcStr(), { treoGio: Number(c.treo_gio) || 48 });
+    const [td] = await db(`SELECT COUNT(*) AS n, SUM(han<>'' AND han<=?) AS den FROM oms_cv_todo WHERE username=? AND xong_at=''`, [utcStr(), me.username]);
+    d.todo = Number(td?.n) || 0; d.todoDenHan = Number(td?.den) || 0;
+    res.set('Cache-Control', 'no-store').json(d);
   }));
 
   // Danh sách: pv = toi (mình làm) | giao (mình giao) | duyet (chờ mình duyệt) | team | tat_ca ; loc = can_lam|sap_han|tre_han|tra_lai|nghi_treo|mo
@@ -1075,6 +1127,11 @@ export function mountCongViec(app, { db, getPool, jsonParser, wrap, ensureBase =
       // Hỏi lý do: trả lời (reply) tin này → __cvTgMessage
       await t.say(chatId, `↩ Gõ lý do trả lại việc <b>#CV${id}</b> (trả lời tin này):`, { reply_markup: { force_reply: true, selective: true } });
       return answer('Gõ lý do trả lại');
+    }
+    if (act === 'td') {
+      const r = await db("UPDATE oms_cv_todo SET xong_at=? WHERE id=? AND username=? AND xong_at=''", [utcStr(), id, me.username]);
+      if (chatId && msgId) await t.tg('editMessageReplyMarkup', { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+      return answer(r.affectedRows ? '✅ Đã đánh dấu đã làm' : 'Việc này đã xong hoặc đã xoá');
     }
     const map = { ok: 'duyet', pa: 'duyet', nh: 'nhan' };
     if (!map[act]) return answer('Nút không hợp lệ');

@@ -643,7 +643,7 @@
 <div id="tab-users" class="tab-content p-4 max-w-4xl mx-auto hidden">
   <div class="flex justify-between items-center mb-4">
     <h2 class="text-lg font-semibold">Quản lý tài khoản</h2>
-    <button onclick="openAddUser()" class="bg-green-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">+ Thêm tài khoản</button>
+    <div><button onclick="xoaVoHieu()" class="bg-red-50 text-red-600 px-3 py-1.5 rounded-lg text-sm mr-2" title="Xoá vĩnh viễn mọi tài khoản đang Vô hiệu + tài khoản của NV đã nghỉ">🗑 Xoá TK vô hiệu</button><button onclick="openAddUser()" class="bg-green-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium">+ Thêm tài khoản</button></div>
   </div>
   <div class="bg-white rounded-xl shadow-sm overflow-x-auto">
     <table class="w-full text-sm">
@@ -3513,6 +3513,16 @@ async function changePassword(id,username){
   const r = await fetch(API+'/users/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:newPass})});
   const d = await r.json();
   if(d.ok) alert('✅ Đã đổi mật khẩu cho '+username); else alert('❌ '+(d.error||'Lỗi'));
+}
+async function xoaVoHieu(){
+  const r = await fetch(API+'/users/xoa-vo-hieu',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const d = await r.json().catch(()=>({}));
+  if(!d.ok) return alert('❌ '+(d.error||'Lỗi'));
+  if(!d.se_xoa.length && !confirm('Không có tài khoản nào đang Vô hiệu. Vẫn kiểm tra và xoá tài khoản marketing của NV đã nghỉ (đã xoá ở trang Nhân viên)?')) return;
+  if(d.se_xoa.length && !confirm(`⚠️ XÓA VĨNH VIỄN ${d.se_xoa.length} tài khoản đang Vô hiệu?\n\n${d.se_xoa.join(', ')}\n\n(Kèm tài khoản marketing của NV đã nghỉ. Đơn cũ vẫn giữ tên NV.)`)) return;
+  const r2 = await fetch(API+'/users/xoa-vo-hieu',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({xac_nhan:1})});
+  const d2 = await r2.json().catch(()=>({}));
+  if(d2.ok){ alert(d2.da_xoa.length ? '✅ Đã xoá: '+d2.da_xoa.join(', ') : 'Không có tài khoản nào cần xoá'); loadUsers(); } else alert('❌ '+(d2.error||'Lỗi'));
 }
 async function deleteUser(id,username){
   if(!confirm(`⚠️ XÓA VĨNH VIỄN tài khoản "${username}"?\n\nHành động này không thể hoàn tác!`)) return;

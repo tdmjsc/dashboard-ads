@@ -118,6 +118,20 @@
   #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 16px; border-radius:10px; z-index:99; font-size:14px; max-width:90vw; }
   .rep { white-space:pre-wrap; font-size:14px; line-height:1.55; }
   .pa { display:flex; gap:8px; align-items:flex-start; border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:6px; }
+  .td-add { display:grid; grid-template-columns:1fr 210px auto; gap:8px; margin:6px 0 8px; }
+  .td-nhanh { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:12.5px; color:var(--mu); margin-bottom:12px; }
+  .td { display:flex; gap:10px; align-items:flex-start; padding:9px 4px; border-top:1px solid var(--line); }
+  .td:first-child { border-top:0; }
+  .td input[type=checkbox] { width:20px; height:20px; margin-top:1px; accent-color:var(--ok); flex:none; cursor:pointer; }
+  .td .nd { flex:1; min-width:0; word-break:break-word; cursor:pointer; }
+  .td .nd small { display:block; color:var(--mu); font-size:12px; margin-top:2px; white-space:pre-wrap; }
+  .td .nd small.late { color:var(--bad); font-weight:600; } .td .nd small.soon { color:var(--warn); font-weight:600; }
+  .td.done .nd > span { text-decoration:line-through; color:var(--mu); }
+  .td .sao { background:none; border:0; font-size:17px; padding:0 2px; cursor:pointer; filter:grayscale(1); opacity:.45; }
+  .td .sao.on { filter:none; opacity:1; }
+  .td .x { background:none; border:0; color:var(--mu); font-size:16px; cursor:pointer; padding:0 4px; }
+  #nTodo:not(:empty) { background:#ef4444; color:#fff; border-radius:999px; padding:0 6px; font-size:11.5px; margin-left:2px; }
+  @media (max-width:640px) { .td-add { grid-template-columns:1fr auto; } .td-add #tdNd { grid-column:1 / -1; } }
   .pa.on { border-color:var(--ok); background:var(--okl); }
 </style>
 </head>
@@ -135,6 +149,7 @@
   <div class="chips" id="chips"></div>
   <nav class="tabs" id="tabs">
     <button data-t="tq" class="on">🏠 Tổng quan</button>
+    <button data-t="toi">📝 Việc của tôi <span id="nTodo"></span></button>
     <button data-t="ds">📋 Danh sách</button>
     <button data-t="kb">🗂 Kanban</button>
     <button data-t="lap" id="tabLap" class="hidden">🔁 Việc lặp lại</button>
@@ -201,6 +216,30 @@
       <span class="empty">Kéo thẻ sang cột khác để đổi trạng thái (theo quyền của bạn).</span>
     </div>
     <div class="kanban" id="kb"></div>
+  </section>
+
+  <!-- VIỆC CỦA TÔI (ghi nhớ riêng) -->
+  <section id="v-toi" class="hidden">
+    <div class="box">
+      <h3>📝 Việc của tôi <span class="n" id="tdDem"></span></h3>
+      <div class="empty" style="padding-top:0">Ghi nhớ riêng của bạn — chỉ bạn thấy. Đặt giờ hẹn thì hệ thống nhắc qua OMS + Telegram.</div>
+      <div class="td-add">
+        <input id="tdNd" placeholder="Thêm việc cần làm… (Enter để lưu)" maxlength="500">
+        <input id="tdHan" type="datetime-local" title="Hẹn giờ nhắc (không bắt buộc)">
+        <button class="btn pri" onclick="tdThem()">＋ Thêm</button>
+      </div>
+      <div class="td-nhanh">Hẹn nhanh:
+        <button class="btn sm" onclick="tdHenNhanh(1)">+1 giờ</button>
+        <button class="btn sm" onclick="tdHenNhanh('chieu')">17:00 hôm nay</button>
+        <button class="btn sm" onclick="tdHenNhanh('mai')">8:00 mai</button>
+        <button class="btn sm" onclick="$('tdHan').value=''">Bỏ hẹn</button>
+      </div>
+      <div id="tdMo"></div>
+    </div>
+    <div class="box">
+      <h3>✔️ Đã làm (30 ngày) <span class="n"><button class="btn sm bad" id="tdXoaXong" onclick="tdXoaXong()">Xoá hết việc đã làm</button></span></h3>
+      <div id="tdXong"></div>
+    </div>
   </section>
 
   <!-- LẶP LẠI -->
@@ -346,6 +385,7 @@ async function init() {
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => tab(b.dataset.t));
   ['fPv', 'fLoc', 'fNguoi'].forEach(i => $(i).onchange = taiDs);
   $('fQ').onkeydown = e => { if (e.key === 'Enter') taiDs(); };
+  $('tdNd').onkeydown = e => { if (e.key === 'Enter') tdThem(); };
   ['kPv', 'kNguoi'].forEach(i => $(i).onchange = taiKb);
   $('tkThang').value = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
   $('tkThang').onchange = taiTk;
@@ -353,6 +393,7 @@ async function init() {
   await Promise.all([taiDem(), taiTq()]);
   const id = new URLSearchParams(location.search).get('id');
   if (id) moViec(Number(id));
+  if (new URLSearchParams(location.search).get('tab') === 'toi') tab('toi');
   setInterval(() => { if (!document.hidden) { taiDem(); if (cur === 'tq' && $('modal').classList.contains('hidden')) taiTq(); } }, 120e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) taiDem(); });
 }
@@ -361,9 +402,63 @@ function tab(t) {
   cur = t;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'v-' + t));
-  ({ tq: taiTq, ds: taiDs, kb: taiKb, lap: taiLap, bc: () => { taiTk(); if (ME.admin || ME.lead) taiBn(); }, cd: taiCd })[t]();
+  ({ tq: taiTq, toi: taiTodo, ds: taiDs, kb: taiKb, lap: taiLap, bc: () => { taiTk(); if (ME.admin || ME.lead) taiBn(); }, cd: taiCd })[t]();
 }
-function lamMoi() { taiDem(); ({ tq: taiTq, ds: taiDs, kb: taiKb })[cur]?.(); }
+function lamMoi() { taiDem(); ({ tq: taiTq, toi: taiTodo, ds: taiDs, kb: taiKb })[cur]?.(); }
+
+// ---------- Việc của tôi ----------
+let TODO = { mo: [], xong: [] };
+async function taiTodo() {
+  TODO = await api('/oms/api/cv/todo');
+  const now = Date.now();
+  const dong = (t, done) => {
+    const left = t.han ? msOf(t.han) - now : null;
+    const cls = done || left === null ? '' : left < 0 ? 'late' : left < 3 * 3600e3 ? 'soon' : '';
+    const han = t.han && !done ? `<small class="${cls}">⏰ ${fmt(t.han)}${left < 0 ? ' · đã quá giờ' : ''}</small>` : '';
+    const xong = done ? `<small>Đã làm lúc ${fmt(t.xong_at)}</small>` : '';
+    const gc = t.ghi_chu ? `<small>${esc(t.ghi_chu)}</small>` : '';
+    return `<div class="td${done ? ' done' : ''}">
+      <input type="checkbox" ${done ? 'checked' : ''} onchange="tdXong(${t.id}, this.checked)" title="${done ? 'Bỏ đánh dấu' : 'Đánh dấu đã làm'}">
+      <div class="nd" onclick="tdSua(${t.id})" title="Bấm để sửa"><span>${esc(t.noi_dung)}</span>${han}${gc}${xong}</div>
+      ${done ? '' : `<button class="sao${t.sao ? ' on' : ''}" onclick="tdSao(${t.id}, ${t.sao ? 0 : 1})" title="Quan trọng (lên đầu)">⭐</button>`}
+      <button class="x" onclick="tdXoa(${t.id})" title="Xoá">✕</button></div>`;
+  };
+  $('tdMo').innerHTML = TODO.mo.length ? TODO.mo.map(t => dong(t, false)).join('') : '<div class="empty">Chưa có việc nào cần làm 🎉</div>';
+  $('tdXong').innerHTML = TODO.xong.length ? TODO.xong.map(t => dong(t, true)).join('') : '<div class="empty">Chưa có.</div>';
+  $('tdXoaXong').style.display = TODO.xong.length ? '' : 'none';
+  $('tdDem').textContent = TODO.mo.length ? `${TODO.mo.length} việc chưa làm` : '';
+  $('nTodo').textContent = TODO.mo.length || '';
+}
+function tdHenNhanh(k) {
+  const vn = new Date(Date.now() + 7 * 3600e3);
+  let d;
+  if (k === 1) d = new Date(vn.getTime() + 3600e3);
+  else { d = new Date(vn); if (k === 'mai') d.setUTCDate(d.getUTCDate() + 1); d.setUTCHours(k === 'mai' ? 8 : 17, 0, 0, 0); }
+  $('tdHan').value = d.toISOString().slice(0, 16);
+}
+async function tdThem() {
+  const nd = $('tdNd').value.trim();
+  if (!nd) return $('tdNd').focus();
+  try { await api('/oms/api/cv/todo', { noi_dung: nd, han: $('tdHan').value }); $('tdNd').value = ''; $('tdHan').value = ''; await taiTodo(); taiDem(); $('tdNd').focus(); }
+  catch (e) { toast('❌ ' + e.message); }
+}
+async function tdXong(id, v) { try { await api('/oms/api/cv/todo/' + id, { xong: v ? 1 : 0 }); if (v) toast('✅ Đã làm'); } catch (e) { toast('❌ ' + e.message); } taiTodo(); taiDem(); }
+async function tdSao(id, v) { try { await api('/oms/api/cv/todo/' + id, { sao: v }); } catch (e) { toast('❌ ' + e.message); } taiTodo(); }
+async function tdXoa(id) { if (!confirm('Xoá việc này?')) return; try { await api(`/oms/api/cv/todo/${id}/xoa`, {}); } catch (e) { toast('❌ ' + e.message); } taiTodo(); taiDem(); }
+async function tdXoaXong() { if (!confirm('Xoá hết các việc đã làm?')) return; try { await api('/oms/api/cv/todo/xong/xoa', {}); } catch (e) { toast('❌ ' + e.message); } taiTodo(); }
+function tdSua(id) {
+  const t = [...TODO.mo, ...TODO.xong].find(x => x.id === id); if (!t) return;
+  $('mBody').innerHTML = `<h2 style="margin:0 0 12px">✏️ Sửa việc của tôi</h2>
+    <label>Việc cần làm<input id="tsNd" maxlength="500" value="${esc(t.noi_dung)}"></label>
+    <label style="display:block;margin-top:10px">Hẹn giờ nhắc<input id="tsHan" type="datetime-local" value="${toInput(t.han)}"></label>
+    <label style="display:block;margin-top:10px">Ghi chú<textarea id="tsGc" rows="4">${esc(t.ghi_chu || '')}</textarea></label>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" onclick="dong()">Huỷ</button><button class="btn pri" onclick="tdLuu(${id})">Lưu</button></div>`;
+  $('modal').classList.remove('hidden');
+}
+async function tdLuu(id) {
+  try { await api('/oms/api/cv/todo/' + id, { noi_dung: $('tsNd').value, han: $('tsHan').value, ghi_chu: $('tsGc').value }); dong(); taiTodo(); taiDem(); }
+  catch (e) { toast('❌ ' + e.message); }
+}
 
 // ---------- Đếm ----------
 async function taiDem() {
@@ -375,6 +470,8 @@ async function taiDem() {
   if (d.sapHan) c.push(chip(d.sapHan, 'Sắp tới hạn', 'yel', "loc('toi','sap_han')"));
   c.push(chip(d.treHan, 'Tôi trễ hạn', 'red', "loc('toi','tre_han')"));
   if (d.traLai) c.push(chip(d.traLai, 'Bị trả lại', 'red', "loc('toi','tra_lai')"));
+  if (d.todo) c.push(chip(d.todo, d.todoDenHan ? `Việc của tôi (${d.todoDenHan} tới giờ)` : 'Việc của tôi', d.todoDenHan ? 'red' : '', "tab('toi')"));
+  $('nTodo').textContent = d.todo || '';
   if (d.choNguoiKhacDuyet) c.push(chip(d.choNguoiKhacDuyet, 'Đang chờ duyệt', '', "loc('toi','tt:cho_duyet')"));
   if (ME.admin || ME.lead || d.dangLam) {
     c.push(chip(d.dangLam, 'Đang làm (giao đi)', 'gr', "loc('','can_lam')"));
