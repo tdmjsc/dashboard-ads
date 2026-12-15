@@ -25,6 +25,7 @@
   main{padding:18px;max-width:1280px;margin:0 auto;}
   .tabs{display:flex;gap:6px;margin-bottom:14px;}
   .tab{font-family:inherit;font-size:13.5px;font-weight:600;color:#A3BFC0;background:transparent;border:1px solid rgba(255,255,255,.12);padding:8px 16px;border-radius:9px;cursor:pointer;}
+  a.tab{text-decoration:none;display:inline-block;} a.tab:hover{color:#fff;border-color:rgba(255,255,255,.3);}
   .tab.on{background:#2D8B8B;color:#fff;border-color:#2D8B8B;}
   .status{font-size:13px;color:#A3BFC0;margin:4px 0 14px;min-height:18px;line-height:1.6;}
   .warn{color:#ffc56b;} .err{color:#ff9b8a;} .ok{color:#7BE3B5;} .muted{color:#80999B;}
@@ -76,12 +77,12 @@
     <a href="/" class="link">← Dashboard</a>
     <a href="/salary.html" class="link">Lương MKT</a>
     <a href="/salary-product.html" class="link">Lương PTSP</a>
-    <a href="/thuong-sp.html" class="link">🎁 Thưởng SP</a>
   </div>
 </header>
 <main>
   <div class="tabs">
     <button class="tab on" data-tab="thuong">🏆 Thưởng Marketing</button>
+    <a class="tab" id="tabThuongSp" href="/thuong-sp.html">🎁 Thưởng SP</a>
     <button class="tab" data-tab="phat">⚠️ Phạt</button>
   </div>
   <div class="status" id="status"></div>
@@ -113,7 +114,7 @@
     <div id="phat"></div>
     <p class="note" style="margin-top:14px">
       Phạt chậm chạy SP mới lấy từ Công Việc → tab 📦 SP mới (tháng = tháng của hạn). Cộng vào bảng lương ở trang Lương MKT (ô Phạt → "cộng vào").
-      Thưởng PTSP: trang <a href="/thuong-sp.html" style="color:#7cc4ff">🎁 Thưởng SP</a>.
+      Thưởng PTSP: tab <a href="/thuong-sp.html" style="color:#7cc4ff">🎁 Thưởng SP</a>.
     </p>
   </section>
 </main>
@@ -127,9 +128,11 @@ const now=new Date(Date.now()+7*3600e3);
 $('month').value=new URLSearchParams(location.search).get('month')||now.toISOString().slice(0,7);
 let TAB='thuong', DATA=null, CFG=null, SEQ=0;
 
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+// Tab Thưởng SP = trang riêng (thuong-sp.html), mang theo tháng đang xem
+$('tabThuongSp').onclick=e=>{ e.preventDefault(); location.href='/thuong-sp.html?month='+$('month').value; };
+document.querySelectorAll('button.tab').forEach(b=>b.onclick=()=>{
   TAB=b.dataset.tab;
-  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('button.tab').forEach(x=>x.classList.toggle('on',x===b));
   $('tab-thuong').style.display=TAB==='thuong'?'':'none';
   $('tab-phat').style.display=TAB==='phat'?'':'none';
   load();
@@ -297,7 +300,8 @@ async function loadPhat(mo,seq){
     $('phat').innerHTML=h+'</tbody></table></div>';
   }catch(e){ if(seq===SEQ) $('status').innerHTML='<span class="err">'+esc(e.message)+'</span>'; }
 }
-load();
+// ?tab=phat (từ trang Thưởng SP) → mở tab Phạt
+if(new URLSearchParams(location.search).get('tab')==='phat') document.querySelector('button.tab[data-tab="phat"]').click(); else load();
 </script>
 </body>
 </html>

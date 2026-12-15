@@ -62,6 +62,7 @@
   @media(max-width:680px){ th,td{padding:7px 8px;font-size:12px;} }
 </style>
 <style>
+  a.tab{text-decoration:none;display:inline-block;} a.tab:hover{color:#fff;border-color:rgba(255,255,255,.3);}
   .tag.muc1{color:#9fd3ff;border-color:rgba(159,211,255,.4);} .tag.muc2{color:#c4a8ff;border-color:rgba(196,168,255,.4);} .tag.muc3{color:#FFD479;border-color:rgba(255,212,121,.45);}
   table.grid{width:auto;} .grid input{width:92px;font-family:inherit;font-size:13px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:4px 7px;text-align:right;}
   .grid td,.grid th{padding:5px 6px;}
@@ -73,18 +74,23 @@
 <header>
   <div class="top">
     <div style="flex:1;min-width:200px">
-      <h1>Thưởng Sản phẩm (PTSP)</h1>
+      <h1>Thưởng, Phạt</h1>
       <p class="sub">Thưởng cho NV Phát triển sản phẩm theo số đơn của SP mình quản lý (cột Quản lý ở danh sách SP) · số đơn như trang Sản phẩm (Sandbox + OMS chi nhánh được tick)</p>
     </div>
     <div class="ctrl"><label>Tháng</label><input type="month" id="month"></div>
     <button class="btn" id="xemBtn">Xem</button>
     <button class="btn ghost" id="lamMoiBtn" title="Đọc lại số Sandbox / OMS của các ngày trong tháng">🔄 Tải lại số</button>
     <a href="/" class="link">← Dashboard</a>
+    <a href="/salary.html" class="link">Lương MKT</a>
     <a href="/salary-product.html" class="link">Lương PTSP</a>
-    <a href="/thuong-phat.html" class="link">🏆 Thưởng, Phạt MKT</a>
   </div>
 </header>
 <main>
+  <div class="tabs">
+    <a class="tab" data-href="/thuong-phat.html" href="/thuong-phat.html">🏆 Thưởng Marketing</a>
+    <button class="tab on">🎁 Thưởng SP</button>
+    <a class="tab" data-href="/thuong-phat.html?tab=phat" href="/thuong-phat.html?tab=phat">⚠️ Phạt</a>
+  </div>
   <div class="status" id="status"></div>
   <div id="tong"></div>
   <div id="thang"></div>
@@ -116,6 +122,8 @@ const now=new Date(Date.now()+7*3600e3);
 $('month').value=new URLSearchParams(location.search).get('month')||now.toISOString().slice(0,7);
 let DATA=null, CFG=null, SEQ=0;
 $('xemBtn').onclick=()=>load();
+// Tab sang trang Thưởng, Phạt mang theo tháng đang xem
+document.querySelectorAll('a.tab[data-href]').forEach(a=>a.onclick=e=>{ e.preventDefault(); const u=a.dataset.href; location.href=u+(u.includes('?')?'&':'?')+'month='+$('month').value; });
 $('lamMoiBtn').onclick=()=>load(true);
 $('month').onchange=()=>load();
 const DON=()=>CFG&&CFG.dem==='contact'?'contact':'đơn chốt';
