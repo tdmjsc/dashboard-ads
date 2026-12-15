@@ -446,24 +446,38 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     return t && t.chatOfLogin ? t.chatOfLogin(username) : null;
   }
   // to: username hoặc '@admin'; tg: { text (HTML), buttons } ; bo = username không gửi (người vừa thao tác)
+  // → { tg: [username đã nhắn Telegram], khong: [username chưa kết nối Telegram với bot đang gửi tin Công Việc] }
   async function thongBao(to, { title, body, tg, bo = '' }) {
+    const kq = { tg: [], khong: [] };
     let ds = [];
     for (const x of [].concat(to)) ds.push(...(x === ADMIN ? await adminUsernames() : [x]));
-    ds = [...new Set(ds.filter(u => u && u !== bo))];
-    if (!ds.length) return;
+    ds = [...new Set(ds.filter(u => u && u !== bo && !String(u).startsWith('@')))];
+    if (!ds.length) return kq;
     try { await push(title, body, null, new Set(ds)); } catch (e) { console.error('[CV] đẩy OMS lỗi:', e.message); }
     const t = tgApi();
-    if (!t || !t.say) return;
+    if (!t || !t.say) { kq.khong.push(...ds); return kq; }
     for (const u of ds) {
       try {
         const chat = await chatOf(u);
-        if (!chat) continue;
+        if (!chat) { kq.khong.push(u); continue; }
         // Dùng chung bot cảnh báo Ads thì ghi rõ đây là tin Công Việc
         const text = (BOT === 'ads' ? '📋 <b>CÔNG VIỆC</b>\n' : '') + (tg?.text || `<b>${esc(title)}</b>\n${esc(body)}`);
         const extra = tg?.buttons ? { reply_markup: { inline_keyboard: tg.buttons } } : {};
-        await t.say(chat, text, extra);
-      } catch (e) { console.error('[CV] Telegram lỗi:', e.message); }
+        const r = await t.say(chat, text, extra);
+        if (r && r.ok === false) { kq.khong.push(u); console.error('[CV] Telegram lỗi:', u, r.description); } else kq.tg.push(u);
+      } catch (e) { kq.khong.push(u); console.error('[CV] Telegram lỗi:', e.message); }
     }
+    return kq;
+  }
+  // Người nhận chưa có Telegram → ghi lịch sử việc + trả câu cảnh báo cho người vừa bấm (người dùng 16/12/2026: admin bấm
+  // "Đã đặt" mà PTSP không nhận được tin, không ai biết vì sao)
+  async function ghiBao(id, kq) {
+    if (!kq || !kq.khong.length) return '';
+    const ten = [];
+    for (const u of kq.khong) { const m = await meTuUsername(u).catch(() => null); ten.push((m && m.ho_ten) || u); }
+    const ct = `⚠️ ${ten.join(', ')} chưa kết nối Telegram với bot Công Việc nên không nhận được tin này (chỉ thấy khi mở trang Công Việc). Nhờ người đó vào Công Việc → ⚙️ Cài đặt → Kết nối Telegram.`;
+    await ghi(id, { username: '', ho_ten: 'Hệ thống' }, 'ls', ct).catch(() => {});
+    return ct;
   }
   const link = id => `${PUBLIC_URL}/cong-viec.html?id=${id}`;
   const nutMo = id => [{ text: '🔗 Mở', url: link(id) }];
@@ -600,22 +614,32 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     }
     if (act === 'gui_duyet') {
       sauGuiDuyet(t2, me).catch(e => console.error('[CV] gửi duyệt:', e.message));
-    } else if (t.loai === 'dat_hang' && act === 'duyet') {
-      thongBao(t.nguoi_lam, { title: `🛒 Đã đặt: ${t.tieu_de}`, body: `${ai} đã đặt SP này`, bo: me.username,
-        tg: { text: `🛒 <b>Đã đặt SP test</b> — ${esc(ai)}\n${dongViec(t2)}`, buttons: [nutMo(id)] } }).catch(() => {});
-    } else if (t.loai === 'dat_hang' && act === 'tra_lai') {
-      thongBao(t.nguoi_lam, { title: `✖ Không đặt: ${t.tieu_de}`, body: String(body.ly_do).trim(), bo: me.username,
-        tg: { text: `✖ <b>Không đặt SP này</b> — ${esc(ai)}\n${dongViec(t2)}\n\nLý do: ${esc(String(body.ly_do).trim())}`, buttons: [nutMo(id)] } }).catch(() => {});
-    } else if (act === 'duyet' || (act === 'xong' && !q.lam)) {
-      thongBao(t.nguoi_lam, { title: `✅ Đã duyệt: ${t.tieu_de}`, body: `${ai} đã duyệt${ghiChu}`, bo: me.username,
-        tg: { text: `✅ <b>Đã duyệt</b> bởi ${esc(ai)}\n${dongViec(t2)}${esc(ghiChu)}`, buttons: [nutMo(id)] } }).catch(() => {});
-    } else if (act === 'tra_lai') {
-      thongBao(t.nguoi_lam, { title: `↩ Bị trả lại: ${t.tieu_de}`, body: String(body.ly_do).trim(), bo: me.username,
-        tg: { text: `↩ <b>Bị trả lại</b> bởi ${esc(ai)}\n${dongViec(t2)}\n\nLý do: ${esc(String(body.ly_do).trim())}`, buttons: [nutMo(id)] } }).catch(() => {});
-    } else if (act === 'xong' && q.lam && t.nguoi_giao !== me.username) {
-      thongBao(t.nguoi_giao, { title: `✅ Xong: ${t.tieu_de}`, body: `${ai} đã làm xong`, bo: me.username }).catch(() => {});
-    } else if (['huy', 'tam_dung', 'tiep_tuc', 'mo_lai'].includes(act)) {
-      thongBao(t.nguoi_lam, { title: `${TEN_HD[act]}: ${t.tieu_de}`, body: `${ai} — ${TT[r.tt]}`, bo: me.username }).catch(() => {});
+    } else {
+      // Báo người liên quan; đợi kết quả để biết ai chưa kết nối Telegram
+      let to = null, tb = null;
+      if (t.loai === 'dat_hang' && act === 'duyet') {
+        to = t.nguoi_lam; tb = { title: `🛒 Đã đặt: ${t.tieu_de}`, body: `${ai} đã đặt SP bạn đề xuất`,
+          tg: { text: `🛒 <b>Đã đặt SP test bạn đề xuất</b> — ${esc(ai)}\n${dongViec(t2)}`, buttons: [nutMo(id)] } };
+      } else if (t.loai === 'dat_hang' && act === 'tra_lai') {
+        to = t.nguoi_lam; tb = { title: `✖ Không đặt: ${t.tieu_de}`, body: String(body.ly_do).trim(),
+          tg: { text: `✖ <b>Không đặt SP này</b> — ${esc(ai)}\n${dongViec(t2)}\n\nLý do: ${esc(String(body.ly_do).trim())}`, buttons: [nutMo(id)] } };
+      } else if (act === 'duyet' || (act === 'xong' && !q.lam)) {
+        to = t.nguoi_lam; tb = { title: `✅ ${laDx(t.loai) ? 'Đề xuất đã được duyệt' : 'Đã duyệt'}: ${t.tieu_de}`, body: `${ai} đã duyệt${ghiChu}`,
+          tg: { text: `✅ <b>${laDx(t.loai) ? 'Đề xuất của bạn đã được duyệt' : 'Đã duyệt'}</b> bởi ${esc(ai)}\n${dongViec(t2)}${esc(ghiChu)}`, buttons: [nutMo(id)] } };
+      } else if (act === 'tra_lai') {
+        to = t.nguoi_lam; tb = { title: `↩ Bị trả lại: ${t.tieu_de}`, body: String(body.ly_do).trim(),
+          tg: { text: `↩ <b>Bị trả lại</b> bởi ${esc(ai)}\n${dongViec(t2)}\n\nLý do: ${esc(String(body.ly_do).trim())}`, buttons: [nutMo(id)] } };
+      } else if (act === 'xong' && q.lam && t.nguoi_giao !== me.username) {
+        to = t.nguoi_giao; tb = { title: `✅ Xong: ${t.tieu_de}`, body: `${ai} đã làm xong việc bạn giao`,
+          tg: { text: `✅ <b>${esc(ai)} đã làm xong việc bạn giao</b>\n${dongViec(t2)}` + (t2.ket_qua ? `\n\n${esc(String(t2.ket_qua).slice(0, 800))}` : ''), buttons: [nutMo(id)] } };
+      } else if (['huy', 'tam_dung', 'tiep_tuc', 'mo_lai'].includes(act)) {
+        thongBao(t.nguoi_lam, { title: `${TEN_HD[act]}: ${t.tieu_de}`, body: `${ai} — ${TT[r.tt]}`, bo: me.username }).catch(() => {});
+      }
+      if (to && tb) {
+        const kq = await thongBao(to, { ...tb, bo: me.username }).catch(e => { console.error('[CV] báo lỗi:', e.message); return null; });
+        const canhBao = await ghiBao(id, kq);
+        return { ok: true, t: t2, canhBao };
+      }
     }
     return { ok: true, t: t2 };
   }
@@ -1000,7 +1024,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     const r = await thucHien(req.cvMe, Number(req.params.id), String(b.act || ''), {
       ly_do: b.ly_do, ket_qua: b.ket_qua, lien_ket: b.lien_ket, pa_chon: b.pa_chon === undefined || b.pa_chon === null ? undefined : Number(b.pa_chon) });
     if (r.err) return res.status(r.code || 400).json({ error: r.err });
-    res.json({ ok: true });
+    res.json({ ok: true, canh_bao: r.canhBao || '' });
   }));
 
   // Tiến độ + checklist (người làm hoặc người quản lý)
@@ -1268,7 +1292,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     const r = await thucHien(me, id, map[act], act === 'pa' ? { pa_chon: Number(val) } : {});
     if (r.err) return answer('❌ ' + r.err);
     if (chatId && msgId) await t.tg('editMessageReplyMarkup', { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [nutMo(id)] } });
-    await t.say(chatId, `${act === 'nh' ? '👍 Đã nhận việc' : '✅ Đã duyệt'} #${id} ${esc(r.t.tieu_de)}` + (act === 'pa' ? ` (PA${Number(val) + 1})` : ''));
+    await t.say(chatId, `${act === 'nh' ? '👍 Đã nhận việc' : r.t.loai === 'dat_hang' ? '✅ Đã đánh dấu đã đặt' : '✅ Đã duyệt'} #${id} ${esc(r.t.tieu_de)}` + (act === 'pa' ? ` (PA${Number(val) + 1})` : '')
+      + (r.canhBao ? '\n\n' + esc(r.canhBao) : ''));
     return answer('Xong');
   };
   // Trả lời tin của bot: lý do trả lại / bình luận. Trả true nếu đã xử lý.
@@ -1284,7 +1309,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     const id = Number(m[1]);
     if (/Gõ lý do trả lại/.test(goc)) {
       const r = await thucHien(me, id, 'tra_lai', { ly_do: text });
-      await t.say(msg.chat.id, r.err ? '❌ ' + esc(r.err) : `↩ Đã trả lại #${id} ${esc(r.t.tieu_de)}`);
+      await t.say(msg.chat.id, r.err ? '❌ ' + esc(r.err) : `↩ Đã trả lại #${id} ${esc(r.t.tieu_de)}` + (r.canhBao ? '\n\n' + esc(r.canhBao) : ''));
       return true;
     }
     const ctx = await ctxOf(me), v = await layViec(id);

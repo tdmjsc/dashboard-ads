@@ -127,7 +127,7 @@
   .tl .it.ai .b { background:var(--viol); border-radius:10px; padding:7px 10px; margin-top:3px; white-space:pre-wrap; }
   .aibox { border:1px solid #ddd0fb; background:#faf7ff; border-radius:12px; padding:10px 12px; margin:10px 0; }
   .sec { font-size:12px; font-weight:700; color:var(--mu); text-transform:uppercase; letter-spacing:.05em; margin:16px 0 6px; }
-  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 16px; border-radius:10px; z-index:99; font-size:14px; max-width:90vw; }
+  #toast { white-space:pre-line; position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 16px; border-radius:10px; z-index:99; font-size:14px; max-width:90vw; }
   .rep { white-space:pre-wrap; font-size:14px; line-height:1.55; }
   .pa { display:flex; gap:8px; align-items:flex-start; border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:6px; }
   .td-add { display:grid; grid-template-columns:1fr 210px auto; gap:8px; margin:6px 0 8px; }
@@ -1264,7 +1264,7 @@ async function nhanh(id, act) {
   }
   if (act === 'huy' && !confirm('Huỷ việc này?')) return;
   const dat = [...DAT.rows, ...DH.rows].some(x => x.id === id && x.loai === 'dat_hang');
-  try { await api(`/oms/api/cv/viec/${id}/act`, { act }); toast({ nhan: '👍 Đã nhận việc', duyet: dat ? '✅ Đã đánh dấu đã đặt' : '✅ Đã duyệt', xong: '✅ Đã xong' }[act] || 'Đã cập nhật'); lamMoi(); }
+  try { const d = await api(`/oms/api/cv/viec/${id}/act`, { act }); toast(({ nhan: '👍 Đã nhận việc', duyet: dat ? '✅ Đã đánh dấu đã đặt' : '✅ Đã duyệt', xong: '✅ Đã xong' }[act] || 'Đã cập nhật') + (d && d.canh_bao ? '\n' + d.canh_bao : ''), d && d.canh_bao ? 9000 : 2600); lamMoi(); }
   catch (e) { toast('❌ ' + e.message); }
 }
 
@@ -1358,8 +1358,9 @@ async function hanhDong(act) {
   if (act === 'huy' && !confirm('Huỷ việc này?')) return;
   try {
     if (document.querySelector('[data-ck]') && ['gui_duyet', 'xong'].includes(act) && (VIEC.quyen.lam || VIEC.quyen.quanLy) && !['xong', 'huy'].includes(t.trang_thai)) await luuTienDo(true);
-    await api(`/oms/api/cv/viec/${t.id}/act`, body);
-    toast(t.loai === 'dat_hang' && { duyet: '✅ Đã đánh dấu đã đặt', tra_lai: '✖ Đã báo không đặt' }[act] || { gui_duyet: '📤 Đã gửi duyệt', duyet: '✅ Đã duyệt', tra_lai: '↩ Đã trả lại', xong: '✅ Đã xong', nhan: '👍 Đã nhận' }[act] || 'Đã cập nhật');
+    const d = await api(`/oms/api/cv/viec/${t.id}/act`, body);
+    toast((t.loai === 'dat_hang' && { duyet: '✅ Đã đánh dấu đã đặt', tra_lai: '✖ Đã báo không đặt' }[act] || { gui_duyet: '📤 Đã gửi duyệt', duyet: '✅ Đã duyệt', tra_lai: '↩ Đã trả lại', xong: '✅ Đã xong', nhan: '👍 Đã nhận' }[act] || 'Đã cập nhật')
+      + (d && d.canh_bao ? '\n' + d.canh_bao : ''), d && d.canh_bao ? 9000 : 2600);
     moViec(t.id); lamMoi();
   } catch (e) { toast('❌ ' + e.message); }
 }
