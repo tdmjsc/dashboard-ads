@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG_MAC_DINH, chuanCfg, mocNgayDat, mucCua, thuongThang, tinhThuongSp } from '../thuong-sp.js';
 
-const cfg = (o = {}) => chuanCfg({ ...CFG_MAC_DINH(), batDau: '2026-12-01', ...o });
+const cfg = (o = {}) => chuanCfg({ ...CFG_MAC_DINH(), batDau: '2026-12-01', dem: 'chot', ...o });
 
 test('mốc đơn / ngày + mốc nối dài sau mốc 6', () => {
   const c = cfg();
@@ -106,4 +106,10 @@ test('lệnh cài nhóm Telegram: /nhommkt, /nhomptsp', async () => {
   assert.equal(loaiNhomTuLenh('/nhommkt'), 'mkt');
   assert.equal(loaiNhomTuLenh('/nhomptsp@TdmBot'), 'ptsp');
   assert.equal(loaiNhomTuLenh('/nhom'), null);
+});
+
+test('mặc định đếm đơn phát sinh (contact), chọn được đơn chốt', () => {
+  assert.equal(CFG_MAC_DINH().dem, 'contact');
+  assert.equal(chuanCfg({}).dem, 'contact');
+  assert.equal(chuanCfg({ dem: 'chot' }).dem, 'chot');
 });

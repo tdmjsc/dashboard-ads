@@ -2,7 +2,7 @@
 //
 // Người dùng yêu cầu 15/12/2026 (bảng "Chương Trình Thưởng PTSP"). Người nhận = Quản lý của SP ở danh sách SP
 // (loadOwners: OMS / Google Sheet). Số đơn của SP trong ngày = số trang Sản phẩm (báo cáo SP Sandbox 1 ngày + đơn OMS
-// chi nhánh được tick ở trang Marketing), mặc định ĐƠN CHỐT (`dem` = 'contact' thì đếm contact).
+// chi nhánh được tick ở trang Marketing), mặc định ĐƠN PHÁT SINH = contact (người dùng đổi 16/12/2026; `dem` = 'chot' thì đếm đơn chốt).
 //  1. Thưởng theo sản phẩm (bảng `mocNgay`): số đơn / ngày của 1 SP đạt mốc → thưởng. Mỗi mốc / SP 1 lần duy nhất
 //     (tính từ `batDau`; mốc đã thưởng trước đó nhập ở `mocDaNhan`), không cộng dồn, nhảy mốc chỉ tính mốc cao nhất.
 //     Sau mốc cuối (400 đơn): mỗi lần tăng thêm `buocDon` (100) đơn là 1 mốc mới, tiền tăng `buocTien` (200k) / mốc
@@ -22,7 +22,7 @@ import path from 'node:path';
 
 export const CFG_MAC_DINH = () => ({
   batDau: '2026-11-01',
-  dem: 'chot',          // 'chot' = đơn chốt | 'contact'
+  dem: 'contact',       // 'contact' = đơn phát sinh (người dùng 16/12/2026) | 'chot' = đơn chốt
   mocNgay: [[30, 100000], [50, 200000], [100, 400000], [200, 600000], [300, 800000], [400, 1000000]].map(([moc, tien]) => ({ moc, tien })),
   buocDon: 100, buocTien: 200000,
   mucTu: [600, 1000, 1800],
@@ -71,7 +71,7 @@ export function chuanCfg(b) {
     ? o.tienThang.map(r => r.map(n0)) : md.tienThang;
   return {
     batDau: laNgay(o.batDau) ? o.batDau : md.batDau,
-    dem: o.dem === 'contact' ? 'contact' : 'chot',
+    dem: o.dem === 'chot' ? 'chot' : 'contact',
     baoDuyet: o.baoDuyet === undefined ? md.baoDuyet : !!o.baoDuyet,
     mocNgay,
     buocDon: o.buocDon === undefined ? md.buocDon : n0(o.buocDon),   // 0 = không có mốc sau mốc cuối
@@ -193,7 +193,7 @@ export function thuongCanBao(kq, { homNay, du = () => true, baoTu = BAO_TU, nt =
 // Tiêu đề việc duyệt, chi tiết cho người duyệt, tin chúc mừng gửi nhóm PTSP (HTML Telegram)
 export function noiDungThuongSp(a, cfg) {
   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const don = cfg.dem === 'contact' ? 'contact' : 'đơn chốt';
+  const don = cfg.dem === 'chot' ? 'đơn chốt' : 'đơn phát sinh';
   if (a.loai === 'thang') {
     const th = a.thang.slice(5, 7) + '/' + a.thang.slice(0, 4), tu = cfg.mucTu[a.muc - 1];
     const tieuDe = `💰 Thưởng PTSP: ${a.ql} — tháng ${th} mức ${a.muc} mốc ${a.moc} — ${tienVN(a.tien)}đ`.slice(0, 250);
@@ -244,6 +244,8 @@ export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntM
   // Cài đặt đã lưu trước khi có danh sách mốc đã thưởng (người dùng gửi 15/12/2026) → nạp danh sách đó
   try { commit(s => { if (!s.cfg || (s.cfg.mocDaNhan && Object.keys(s.cfg.mocDaNhan).length) || s.cfg.napDaNhan) return false;
     s.cfg.mocDaNhan = { ...MOC_DA_NHAN }; s.cfg.napDaNhan = 1; }); } catch (e) { console.error('[THUONG-SP]', e.message); }
+  // Người dùng 16/12/2026: tính theo đơn phát sinh → cài đặt đã lưu (đếm đơn chốt) đổi 1 lần sang contact
+  try { commit(s => { if (!s.cfg || s.cfg.demPhatSinh) return false; s.cfg.dem = 'contact'; s.cfg.demPhatSinh = 1; }); } catch (e) { console.error('[THUONG-SP]', e.message); }
   const homNayVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   // Hôm nay 10 phút, 3 ngày gần 1 giờ, 14 ngày gần 12 giờ, cũ hơn giữ luôn (thiếu OMS: 1 giờ)
   function conHan(N, d, homNay) {
@@ -372,7 +374,7 @@ export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntM
     if (me.role !== 'admin') return res.status(403).json({ ok: false, message: 'Chỉ admin' });
     const b = req.body || {};
     const cfg = b.macDinh ? CFG_MAC_DINH() : chuanCfg(b.cfg);
-    try { commit(s => { s.cfg = { ...cfg, napDaNhan: 1, suaLuc: new Date().toISOString(), suaBoi: me.user || '' }; }); res.json({ ok: true, cfg }); }
+    try { commit(s => { s.cfg = { ...cfg, napDaNhan: 1, demPhatSinh: 1, suaLuc: new Date().toISOString(), suaBoi: me.user || '' }; }); res.json({ ok: true, cfg }); }
     catch (e) { res.json({ ok: false, message: e.message }); }
   });
 }

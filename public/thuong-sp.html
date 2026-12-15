@@ -126,7 +126,7 @@ $('xemBtn').onclick=()=>load();
 document.querySelectorAll('a.tab[data-href]').forEach(a=>a.onclick=e=>{ e.preventDefault(); const u=a.dataset.href; location.href=u+(u.includes('?')?'&':'?')+'month='+$('month').value; });
 $('lamMoiBtn').onclick=()=>load(true);
 $('month').onchange=()=>load();
-const DON=()=>CFG&&CFG.dem==='contact'?'contact':'đơn chốt';
+const DON=()=>CFG&&CFG.dem==='chot'?'đơn chốt':'đơn phát sinh';
 const mucTag=m=>m?'<span class="tag muc'+m+'">Mức '+m+'</span>':'<span class="muted">–</span>';
 
 async function load(lamMoi){
@@ -217,7 +217,7 @@ async function chayBao(b){
 function renderCfg(){
   const c=CFG;
   let h='<div class="cfgrow"><label>Mốc tính từ ngày <input type="date" id="cBatDau" value="'+esc(c.batDau)+'"></label>'
-    +'<label>Đếm <select class="s" id="cDem"><option value="chot"'+(c.dem!=='contact'?' selected':'')+'>Đơn chốt</option><option value="contact"'+(c.dem==='contact'?' selected':'')+'>Contact (đơn về)</option></select></label>'
+    +'<label>Đếm <select class="s" id="cDem"><option value="contact"'+(c.dem!=='chot'?' selected':'')+'>Đơn phát sinh (contact)</option><option value="chot"'+(c.dem==='chot'?' selected':'')+'>Đơn chốt</option></select></label>'
     +'<label><input type="checkbox" id="cBaoDuyet" '+(c.baoDuyet!==false?'checked':'')+'> Báo admin + kế toán duyệt khi PTSP đạt thưởng (duyệt → gửi nhóm PTSP)</label></div>';
   h+='<div class="bangs"><div class="bang" data-k="mocNgay"><b>Thưởng theo sản phẩm: mốc đơn / ngày</b>';
   c.mocNgay.forEach(x=>{ h+=rowM(x); });
