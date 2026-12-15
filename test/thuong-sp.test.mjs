@@ -22,6 +22,11 @@ test('thưởng tháng: SP mức cao tính cả ở mức thấp, 1 mốc + 1 m�
   assert.equal(thuongThang([700, 1200, 1300], c).tien, 1000000);
   // 6 SP mức 1 + 2 SP mức 2 → 8 SP mức 1 = 2tr
   assert.equal(thuongThang([600, 600, 600, 600, 600, 600, 1000, 1000], c).tien, 2000000);
+  // Người dùng xác nhận 15/12/2026: 3 SP mức 1 + 1 SP mức 2 → 4 SP mức 1 = mức 1 mốc 2 = 1tr
+  const v = thuongThang([600, 700, 800, 1200], c);
+  assert.deepEqual([v.muc, v.moc, v.tien], [1, 2, 1000000]);
+  // 2 SP mức 1 + 1 SP mức 2 → 3 SP mức 1 = mốc 1 = 500k
+  assert.equal(thuongThang([600, 700, 1200], c).tien, 500000);
   // 1 mức 1 + 1 mức 2 → 2 SP mức 1 = 500k
   assert.equal(thuongThang([600, 1000], c).tien, 500000);
   // 2 SP mức 3 → 2tr
