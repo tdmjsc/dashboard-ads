@@ -27,6 +27,7 @@
   main{padding:18px;max-width:1280px;margin:0 auto;}
   .status{font-size:13px;color:#A3BFC0;margin:4px 0 14px;min-height:18px;}
   .status .warn{color:#ffc56b;} .status .err{color:#ff9b8a;} .status .ok{color:#7BE3B5;}
+  #thuongSync:empty{display:none;} #thuongSync a{color:#A8DADC;} .btn-sm{background:#2D8B8B;color:#fff;border:none;border-radius:7px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;margin-left:6px;}
   .tblwrap{overflow-x:auto;border-radius:12px;border:1px solid rgba(255,255,255,.06);}
   table{width:100%;border-collapse:collapse;background:#212E3F;min-width:1280px;}
   th,td{padding:10px 12px;text-align:right;font-size:13px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;vertical-align:top;}
@@ -125,6 +126,7 @@
 
 <main>
   <div class="status" id="status">Đang tải…</div>
+  <div class="status" id="thuongSync"></div>
   <div class="ttsp" id="ttsp" style="display:none"></div>
   <div class="tblwrap">
     <table>
@@ -162,7 +164,7 @@ let TYLE=0.02, AUTO=[], MAN={}, ROSTER=[], LIST=[], HHLEAD={};
 // TikTok + Shopee (đang nằm trong dòng Admin): số tự động từ server + cài đặt tháng (ghi nhận cho ai)
 let TTSP_AUTO={}, TTSP_CFG={to:'Admin'};
 // Tháng của dữ liệu đang hiển thị (lưu theo tháng này, không theo ô chọn tháng) + chống kết quả tải cũ về muộn
-let SHOWN_MONTH='', LOAD_SEQ=0;
+let SHOWN_MONTH='', LOAD_SEQ=0, GHIM_MKT=false;
 // Ghim bảng lương: tháng đã ghim thì máy chủ trả bản đã lưu (hiện ngay)
 const SG=SalaryGhim('mkt',()=>{$('status').removeAttribute('data-base');load();});
 // Cấu hình team mặc định (phòng khi server chưa gửi teamLead)
@@ -200,7 +202,7 @@ const chHasData=(m,cid)=>chMets(cid).some(mt=>(+m.channels[cid][mt.id]||0)!==0);
 
 async function load(){
   const mo=$('month').value, {since,until}=monthRange(mo), seq=++LOAD_SEQ;
-  SHOWN_MONTH=''; $('ttsp').style.display='none'; SG.set(null);
+  SHOWN_MONTH=''; $('ttsp').style.display='none'; SG.set(null); $('thuongSync').innerHTML='';
   $('refreshBtn').disabled=true;
   $('status').innerHTML='<span class="warn">Đang tải bảng lương… (tháng chưa ghim: tính doanh thu, chi tiêu Meta, giá vốn ~15–25 giây)</span>';
   $('rows').innerHTML='';
@@ -215,7 +217,7 @@ async function load(){
     if(!d.ok){$('status').innerHTML='<span class="err">'+esc(d.message||'Không lấy được dữ liệu')+'</span>';return;}
     const mj=await rMan.json().catch(()=>({data:{}}));
     if(seq!==LOAD_SEQ) return;   // đã chọn tháng khác trong lúc tải
-    SHOWN_MONTH=mo; SG.set(d,mo);
+    SHOWN_MONTH=mo; SG.set(d,mo); GHIM_MKT=!!d.ghim;
     AUTO=d.rows||[]; MAN=mj.data||{}; ROSTER=d.roster||[]; TYLE=d.tyLe||0.02;
     TTSP_AUTO=d.ttsp||{}; TTSP_CFG=mj.ttsp||{to:'Admin'};
     // thuongDTT và thuongTop1 sẽ tính lại phía client trong recomputeAll
@@ -417,6 +419,37 @@ async function loadThuongTd(mo){
     Object.entries(j.tong||{}).forEach(([nv,o])=>{THUONG_TD[normKey(nv)]=o;});
   }catch(e){return;}
   LIST.forEach((_,i)=>renderThuongTd(i));
+  dongBoThuong(mo, true);
+}
+/* Đồng bộ thưởng (người dùng yêu cầu 15/12/2026, chọn tự động khi mở trang): ô "Thưởng Ngày+Tuần" của NV có
+   thưởng ở trang Thưởng, Phạt = số ở đó (ghi đè). Tháng đã ghim bảng lương thì không tự ghi, chỉ hiện nút. */
+async function dongBoThuong(mo, tuDong){
+  if(mo!==SHOWN_MONTH) return;
+  const can=[];
+  LIST.forEach((emp,i)=>{ const o=THUONG_TD[emp.key]; if(o&&o.tong&&(+manOf(emp.key).thuongNgayTuan||0)!==o.tong) can.push(i); });
+  const box=$('thuongSync'); if(!box) return;
+  if(!can.length){ box.innerHTML=Object.keys(THUONG_TD).length?'🏆 Thưởng ngày + tuần đã khớp trang <a href="/thuong-phat.html?month='+mo+'">Thưởng, Phạt</a>.':''; return; }
+  if(tuDong&&GHIM_MKT){
+    box.innerHTML='<span class="warn">🏆 '+can.length+' NV có thưởng ở trang Thưởng, Phạt khác ô Thưởng Ngày+Tuần. Bảng lương tháng này đã ghim nên không tự ghi.</span> '
+      +'<button class="btn-sm" type="button" onclick="dongBoThuong(\''+mo+'\',false)">🔄 Đồng bộ thưởng</button>';
+    return;
+  }
+  box.innerHTML='⏳ Đang đồng bộ thưởng cho '+can.length+' NV…';
+  let loi=0; const ten=[];
+  for(const i of can){
+    const emp=LIST[i], o=THUONG_TD[emp.key], m=manOf(emp.key);
+    m.thuongNgayTuan=o.tong; m.thuong=THUONG_TYPES.reduce((s,t)=>s+(+m[t.id]||0),0);
+    const inp=document.querySelector('[data-i="'+i+'"][data-tf="thuongNgayTuan"]'); if(inp) inp.value=vnd(o.tong);
+    updateThuongPopup(i);
+    if(!(await save(emp))) loi++; else ten.push(emp.name);
+    renderThuongTd(i);
+  }
+  recomputeAll();
+  if(mo!==SHOWN_MONTH) return;
+  const tam=can.reduce((s,i)=>s+(+THUONG_TD[LIST[i].key].tamTinh||0),0);
+  box.innerHTML=(loi?'<span class="err">⚠ Lưu lỗi '+loi+' NV — tải lại trang để thử lại.</span> ':'')
+    +'🏆 Đã đồng bộ thưởng ngày + tuần từ trang <a href="/thuong-phat.html?month='+mo+'">Thưởng, Phạt</a> cho '+ten.length+' NV'
+    +(tam?' <span class="warn">(gồm '+vnd(tam)+' ₫ tạm tính)</span>':'')+'.';
 }
 function renderThuongTd(i){
   const el=$('tntd-'+i); if(!el) return;

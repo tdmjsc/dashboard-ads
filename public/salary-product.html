@@ -27,6 +27,7 @@
   main{padding:18px;max-width:1200px;margin:0 auto;}
   .status{font-size:13px;color:#A3BFC0;margin:4px 0 16px;min-height:18px;}
   .status .warn{color:#ffc56b;} .status .err{color:#ff9b8a;} .status .ok{color:#7BE3B5;}
+  #thuongSync:empty{display:none;} #thuongSync a{color:#A8DADC;} .btn-sm{background:#2D8B8B;color:#fff;border:none;border-radius:7px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;margin-left:6px;}
   table{width:100%;border-collapse:collapse;background:#212E3F;border-radius:12px;overflow:hidden;}
   th,td{padding:12px 14px;text-align:left;font-size:13.5px;border-bottom:1px solid rgba(255,255,255,.05);}
   th{background:#2A3A4E;color:#A3BFC0;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em;}
@@ -123,6 +124,7 @@
     <span>✚ <b>SP thủ công</b>: SP chưa có trên Sandbox (VD: chỉ bán Pushsale)</span>
   </div>
   <div class="status" id="status">Đang tải…</div>
+  <div class="status" id="thuongSync"></div>
   <table id="tbl">
     <thead>
       <tr>
@@ -167,7 +169,7 @@ $('month').value = `${prevMonth.getFullYear()}-${String(prevMonth.getMonth()+1).
 let DATA = { managers: [], products: [], total: {} };
 let expanded = {};
 let MANUAL = {};
-let curMonth = '';
+let curMonth = '', GHIM_PTSP = false, THUONG_SP = {};
 // Ghim bảng lương: tháng đã ghim thì máy chủ trả bản đã lưu (hiện ngay)
 const SG = SalaryGhim('ptsp', () => load());
 
@@ -362,7 +364,7 @@ async function load(){
   const ym = $('month').value;
   if(!ym) return;
   const { since, until } = monthRange(ym);
-  $('refreshBtn').disabled = true; SG.set(null);
+  $('refreshBtn').disabled = true; SG.set(null); $('thuongSync').innerHTML = '';
   $('status').innerHTML = '<span class="warn">⏳ Đang tải báo cáo sản phẩm…</span>';
   try{
     curMonth = ym;
@@ -378,8 +380,9 @@ async function load(){
       $('rows').innerHTML='';
     } else {
       if (ym === $('month').value) SG.set(d, ym);   // chụp bản gốc trước khi render cộng số nhập tay vào DATA
-      DATA = d;
+      DATA = d; GHIM_PTSP = !!d.ghim;
       render();
+      loadThuongSp(ym);
       let note = `✓ Cập nhật ${new Date(d.lastUpdated).toLocaleString('vi-VN')} · tháng ${ym}`;
       note += ` · mốc phân loại mới/cũ: ${d.mocPhanLoai}`;
       if(!d.ownersCount) note += ' · ⚠ chưa đọc được Google Sheet';
@@ -391,6 +394,45 @@ async function load(){
   finally{ $('refreshBtn').disabled = false; }
 }
 
+
+/* Đồng bộ thưởng (người dùng yêu cầu 15/12/2026, chọn tự động khi mở trang): ô "Thưởng theo SP" / "Thưởng theo tháng"
+   của PTSP có thưởng ở tab Thưởng SP (trang Thưởng, Phạt) = số ở đó (ghi đè). Tháng đã ghim bảng lương: chỉ hiện nút. */
+async function loadThuongSp(ym){
+  THUONG_SP = {};
+  try{
+    const j = await (await fetch('/api/salary/thuong-sp?thang='+ym)).json();
+    if(!j.ok || ym !== curMonth) return;
+    Object.entries(j.tong||{}).forEach(([ql,o])=>{ THUONG_SP[normKey(ql)] = o; });
+  }catch(e){ return; }
+  dongBoThuongSp(ym, true);
+}
+async function dongBoThuongSp(ym, tuDong){
+  if(ym !== curMonth) return;
+  const box = $('thuongSync');
+  const can = (DATA.managers||[]).map(m=>m.manager).filter(mgr=>{
+    const o = THUONG_SP[normKey(mgr)]; if(!o || !o.tong) return false;
+    const man = manOf(mgr);
+    return (+man.thuongSP||0) !== (+o.sp||0) || (+man.thuongThang||0) !== (+o.thang||0);
+  });
+  if(!can.length){ box.innerHTML = Object.keys(THUONG_SP).length ? '🎁 Thưởng SP + thưởng tháng đã khớp trang <a href="/thuong-sp.html?month='+ym+'">Thưởng SP</a>.' : ''; return; }
+  if(tuDong && GHIM_PTSP){
+    box.innerHTML = '<span class="warn">🎁 '+can.length+' PTSP có thưởng ở trang Thưởng SP khác ô thưởng. Bảng lương tháng này đã ghim nên không tự ghi.</span> '
+      + '<button class="btn-sm" type="button" onclick="dongBoThuongSp(\''+ym+'\',false)">🔄 Đồng bộ thưởng</button>';
+    return;
+  }
+  box.innerHTML = '⏳ Đang đồng bộ thưởng cho '+can.length+' PTSP…';
+  let tam = 0;
+  for(const mgr of can){
+    const o = THUONG_SP[normKey(mgr)];
+    await saveField(mgr, 'thuongSP', +o.sp||0);
+    await saveField(mgr, 'thuongThang', +o.thang||0);
+    tam += +o.tamTinh||0;
+  }
+  if(ym !== curMonth) return;
+  render();
+  box.innerHTML = '🎁 Đã đồng bộ thưởng SP + thưởng tháng từ trang <a href="/thuong-sp.html?month='+ym+'">Thưởng SP</a> cho '+can.length+' PTSP'
+    + (tam ? ' <span class="warn">(gồm '+vnd(tam)+' ₫ tạm tính)</span>' : '') + '.';
+}
 
 // ─── Popup thưởng ───
 function toggleThuong(idx, mgr){
