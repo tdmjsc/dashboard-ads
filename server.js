@@ -4381,18 +4381,20 @@ async function buildSalaryReport(since, until) {
     /* Giá vốn theo đúng bộ lọc báo cáo nhân sự (người dùng chốt 15/12/2026: doanh thu đã đúng, giá vốn tính theo cùng
        cách lọc). Báo cáo SP gửi loaiDoanhSo 9 ra dư (Trà My T11: 194,1tr so với 168,2tr). Người dùng chụp báo cáo SP
        trên Sandbox: Ngày tạo contact + trạng thái "Đã giao hàng" + Không giới hạn ngày chốt = 168.237.994, khớp đúng báo
-       cáo nhân sự. Nên thử lần lượt các cách gọi báo cáo SP với NV doanh thu Sandbox cao nhất, lấy cách đầu tiên có
-       tổng doanh số khớp báo cáo nhân sự (lệch ≤ 0,5%) → số lượng từng SP chính xác. Không cách nào khớp thì dùng
-       loaiDoanhSo + co số lượng theo tổng SP báo cáo nhân sự (heSo). */
+       cáo nhân sự; người dùng chốt tiếp: phải cộng cả "Đã thanh toán" (VTP giao xong = Đã giao hàng, GHTK giao xong =
+       Đã thanh toán). Thử 2 dạng gọi (2 lần gọi cộng lại / 1 mảng) với NV doanh thu Sandbox cao nhất, lấy dạng đầu
+       tiên tổng doanh số khớp báo cáo nhân sự (lệch ≤ 0,5%). Không khớp thì vẫn dùng 31 + 32 nhưng co số lượng theo
+       tổng SP báo cáo nhân sự (heSo) + cảnh báo. */
     let spLoc = loc, coTyLe = false, locGiaVon = '';
     const spLocLoi = [];
     if (useConfig && loc.length === 1 && loc[0].loaiDoanhSo !== undefined) {
       const sbDT = e => e.doanhthu - (e.omsDT || 0);   // báo cáo SP chỉ có phần Sandbox
       const mau = emps.filter(e => e.id && !laAdminTen(e.name) && sbDT(e) > 0).sort((a, b) => sbDT(b) - sbDT(a))[0];
+      // Người dùng 15/12/2026: giao thành công = "Đã giao hàng" (VTP) + "Đã thanh toán" (GHTK) → cộng cả 2 trạng thái
+      const loc2 = [{ [p]: castVal(SALARY_VAL_GIAO) }, { [p]: castVal(SALARY_VAL_TT) }];
       const thu = [
-        ['Đã giao hàng', [{ [p]: castVal(SALARY_VAL_GIAO) }]],
-        ['Đã giao hàng', [{ [p]: [castVal(SALARY_VAL_GIAO)] }]],
-        ['DS giao thành công', loc],
+        ['Đã giao hàng + Đã thanh toán', loc2],
+        ['Đã giao hàng + Đã thanh toán', [{ [p]: [castVal(SALARY_VAL_GIAO), castVal(SALARY_VAL_TT)] }]],
       ];
       let khop = null; const daThu = [];
       if (mau) for (const [ten, l] of thu) {
@@ -4403,7 +4405,7 @@ async function buildSalaryReport(since, until) {
       }
       if (khop) { spLoc = khop[1]; locGiaVon = khop[0]; }
       else {
-        coTyLe = true; locGiaVon = 'DS giao thành công (co theo tổng SP)';
+        spLoc = loc2; coTyLe = true; locGiaVon = 'Đã giao hàng + Đã thanh toán (co theo tổng SP)';
         if (mau) spLocLoi.push('Báo cáo SP không khớp báo cáo nhân sự (' + mau.name + ' ' + Math.round(sbDT(mau)).toLocaleString('vi-VN') + '; ' + daThu.join(', ') + '): giá vốn co số lượng theo tổng SP');
       }
     }
