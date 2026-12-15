@@ -121,7 +121,7 @@
     <b>Cách tính</b> (cùng số với trang Lương MKT và Kết quả kinh doanh, công thức chung <code>salary-calc.js</code>):<br>
     • <b>Doanh thu, giá vốn</b> = số của nhân viên ở bảng Lương MKT (đơn đã giao + đã thanh toán trên Sandbox, đơn OMS chi nhánh được tick, các kênh nhập tay Thái / Pushsale / Sàn, phần TikTok-Shopee ghi nhận cho NV). Doanh thu đơn chưa ship chỉ tính khi đã tick ở trang Kết quả kinh doanh.<br>
     • <b>CP quảng cáo</b> = chi tiêu Meta của camp mang tên NV, đã cộng thuế (như cột Chi phí QC trang Lương MKT).<br>
-    • <b>Lương NV</b> = chi phí công ty trả cho NV = thực nhận ở trang Lương MKT (hoa hồng 2% + lương cứng + thưởng + HH leader − phạt − BHXH) <b>cộng lại BHXH</b> (BHXH vẫn là chi phí công ty nên tính cho chính NV đó). Dòng Admin không trừ lương (Admin là chủ; giống Kết quả kinh doanh).<br>
+    • <b>Lương NV</b> = chi phí công ty trả cho NV = thực nhận ở trang Lương MKT (hoa hồng 2% + lương cứng + thưởng + HH leader − phạt − BHXH; thưởng ngày + tuần lấy từ trang Thưởng, Phạt nếu NV có thưởng ở đó) <b>cộng lại BHXH</b> (BHXH vẫn là chi phí công ty nên tính cho chính NV đó). Dòng Admin không trừ lương (Admin là chủ; giống Kết quả kinh doanh).<br>
     • <b>Lợi nhuận NV mang về</b> = Doanh thu − Giá vốn − Chi phí quảng cáo − Lương NV.<br>
     • <b>Chi phí chung</b> (lương PTSP, sale, kế toán, kho, chi phí nhập ở Kết quả kinh doanh) không nằm trong công thức trên; chọn “Phân bổ theo doanh thu” để xem thêm cột <b>LN sau phân bổ</b> (chia theo tỷ lệ doanh thu).<br>
     • <b>LN / 1đ QC</b> = Lợi nhuận ÷ CP quảng cáo: mỗi 1 đồng quảng cáo NV tiêu mang về bao nhiêu đồng lợi nhuận.<br>
@@ -152,7 +152,7 @@ try{
 }catch(e){}
 function luuOpts(){ try{ localStorage.setItem('lnMktOpts', JSON.stringify({phanBo:$('phanBo').value, theoTeam:$('theoTeam').checked, hienAdmin:$('hienAdmin').checked})); }catch(e){} }
 
-let RAW=null, MKT=null, ROWS=[], SORT={k:'lnGop', dir:-1}, MO={};
+let TH={ok:false,theoNV:{}}, RAW=null, MKT=null, ROWS=[], SORT={k:'lnGop', dir:-1}, MO={};
 
 async function load(){
   const month=$('month').value;
@@ -161,6 +161,8 @@ async function load(){
   $('status').innerHTML='<span class="warn">Đang tính doanh thu, chi tiêu Meta, lương từng nhân viên… tháng chưa ghim bảng lương mất ~20–35 giây.</span>';
   $('kpis').innerHTML=''; $('tblCard').hidden=true; $('opts').hidden=true;
   try{
+    // Thưởng ngày + tuần lấy từ trang Thưởng, Phạt (song song; lỗi thì dùng số ở Lương MKT)
+    const thP=fetch('/api/salary/thuong-mkt?thang='+month).then(x=>x.json()).catch(e=>({ok:false,message:e.message}));
     const r=await fetch('/api/business-result?theoNV=1&month='+month);
     if(r.status===401){ location.href='/login'; return; }
     if(r.status===403){ $('status').innerHTML='<span class="err">Chỉ quản trị viên xem được trang này.</span>'; return; }
@@ -170,7 +172,20 @@ async function load(){
       $('status').innerHTML='Tháng <b>'+month+'</b> trước khi có hệ thống ads: chỉ có số tổng nhập tay, không có số theo từng nhân viên.'; return;
     }
     RAW=d;
-    MKT=SalaryCalc.tinhLuongMKT(d.mkt.rows, d.mktManual, {
+    const th=await thP;
+    TH={ ok:!!th.ok, loi:th.ok?'':(th.message||'lỗi'), theoNV:{} };
+    // Người dùng 15/12/2026: lương tháng chưa đồng bộ thưởng từ trang Thưởng → trang này dùng số của
+    // trang Thưởng cho ô "Thưởng Ngày+Tuần" (NV có thưởng ở đó); NV không có thì giữ số ở Lương MKT.
+    const man={};
+    Object.entries(d.mktManual||{}).forEach(([k,v])=>{ man[k]=Object.assign({},v); });
+    if(th.ok) Object.entries(th.tong||{}).forEach(([nv,o])=>{
+      if(!o || !(+o.tong)) return;
+      const k=SalaryCalc.normKey(nv);
+      const cu=+((man[k]||{}).thuongNgayTuan)||0;
+      man[k]=Object.assign({}, man[k]||{}, { thuongNgayTuan:+o.tong });
+      TH.theoNV[k]={ tong:+o.tong, cu, tuan:+o.tuan||0, ngay:+o.ngay||0, tamTinh:+o.tamTinh||0 };
+    });
+    MKT=SalaryCalc.tinhLuongMKT(d.mkt.rows, man, {
       tyLe:d.mkt.tyLe, teamLead:d.mkt.teamLead, roster:d.mkt.roster,
       ttsp:{ auto:d.mkt.ttsp, cfg:d.mktTtsp },
     });
@@ -178,6 +193,12 @@ async function load(){
     const sg=d.salGhim||{};
     if(sg.mkt) st+=' · <span style="color:#7BE3B5">🔒 bảng lương MKT đã ghim</span>';
     else st+=' · <span class="warn">bảng lương MKT chưa ghim (số tính mới, có thể còn đổi)</span>';
+    const lech=Object.values(TH.theoNV).filter(o=>o.tong!==o.cu);
+    if(!TH.ok) st+='<br><span class="err">⚠ Không đọc được trang Thưởng ('+esc(TH.loi)+') — thưởng ngày + tuần lấy theo Lương MKT.</span>';
+    else st+='<br>🏆 Thưởng ngày + tuần lấy từ trang <a href="/thuong-phat.html?month='+month+'" style="color:#A8DADC">Thưởng, Phạt</a>'
+      +(lech.length?' · <span class="warn">'+lech.length+' NV khác số đang nhập ở Lương MKT (chưa bấm “điền”)</span>':' · khớp Lương MKT');
+    const tam=Object.values(TH.theoNV).reduce((a,o)=>a+o.tamTinh,0);
+    if(tam) st+=' · <span class="warn">gồm '+vnd(tam)+' ₫ tạm tính</span>';
     $('status').innerHTML=st;
     ve();
   }catch(e){ $('status').innerHTML='<span class="err">Lỗi kết nối: '+esc(e.message)+'</span>'; }
@@ -366,7 +387,7 @@ function chiTiet(r){
     +line('Giá vốn tự động',x.autoGV)+line('Giá vốn kênh nhập tay',x.manGV+(x.ttsp.gv||0))
     ;
   let lg='<b>Lương'+(r.laAdmin?' (không tính vào chi phí)':'')+'</b>'+line('Hoa hồng 2%',x.l2)+line('Lương cứng',x.m.luongCung)
-    +line('Thưởng',x.thuong)+line('HH leader',x.hl)+line('Phạt',-x.m.phat)+line('BHXH (trừ vào thực nhận)',-x.m.bhxh)
+    +line('Thưởng',x.thuong)+(TH.theoNV[x.key]?'<div class="r dim"><span>↳ ngày + tuần theo trang Thưởng (tuần '+vnd(TH.theoNV[x.key].tuan)+', ngày '+vnd(TH.theoNV[x.key].ngay)+')'+(TH.theoNV[x.key].cu!==TH.theoNV[x.key].tong?' · Lương MKT đang ghi '+vnd(TH.theoNV[x.key].cu):'')+'</span><span>'+vnd(TH.theoNV[x.key].tong)+'</span></div>':'')+line('HH leader',x.hl)+line('Phạt',-x.m.phat)+line('BHXH (trừ vào thực nhận)',-x.m.bhxh)
     +line('Thực nhận',x.tn)+line('+ BHXH công ty vẫn chi',x.m.bhxh)
     +'<div class="r"><span>Lương NV tính vào chi phí</span><span><b style="display:inline;color:#F1FAEE">'+vnd(r.luong)+'</b></span></div>';
   return '<div class="det-grid"><div>'+dt+'</div><div>'+cp+'</div><div>'+lg+'</div></div>';
