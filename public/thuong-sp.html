@@ -90,6 +90,7 @@
   <div id="thang"></div>
   <div id="ngay"></div>
   <div id="sp"></div>
+  <div id="baoDuyet"></div>
   <details class="cfg" id="cfgBox">
     <summary>⚙️ Cài đặt quy tắc thưởng</summary>
     <div id="cfgForm"></div>
@@ -182,13 +183,34 @@ function render(){
   ds.forEach(x=>{ h+='<tr><td class="l">'+esc(x.sp)+'</td><td class="l">'+(esc(x.ql)||'<span class="muted">–</span>')+'</td><td>'+vnd(x.don)+'</td><td>'+mucTag(x.muc)+'</td><td>'+vnd(x.maxNgay)+(x.ngayMax?' <span class="muted">('+dm(x.ngayMax)+')</span>':'')+'</td><td>'+(x.mocCao?vnd(x.mocCao):'–')+(x.khopTruoc?' <span class="muted" title="Mốc đã thưởng trước nhập ở Cài đặt">(trước: '+esc(x.khopTruoc)+')</span>':'')+'</td></tr>'; });
   $('sp').innerHTML=h+'</tbody></table></div>';
   renderCfg();
+  loadBao();
+}
+// Báo duyệt thưởng (Công Việc → nhóm PTSP)
+async function loadBao(){
+  let d; try{ d=await (await fetch('/api/salary/thuong-sp/bao')).json(); }catch(e){ return; }
+  if(!d||!d.ok) return;
+  const lc=d.lanCuoi;
+  let h='<h2>Báo duyệt thưởng</h2><div class="note">Từ '+dm(d.baoTu)+': thưởng theo SP báo sau khi hết ngày, thưởng tháng báo từ ngày '+d.chotThang+' tháng sau → việc <b>💰 Thưởng</b> chờ duyệt trong <a href="/cong-viec.html" style="color:#7cc4ff">Công Việc</a> (admin + kế toán nhận tin). Duyệt → bot Công Việc gửi tin chúc mừng vào <b>nhóm PTSP</b> (cài nhóm: thêm bot vào nhóm chung PTSP, gõ <code>/nhomptsp</code>). '
+    +(CFG&&CFG.baoDuyet===false?'<b class="warn">Đang tắt (Cài đặt).</b> ':'')
+    +(lc?'Lần chạy cuối '+new Date(lc.at).toLocaleString('vi-VN')+': '+lc.moi+' khoản mới'+(lc.loi&&lc.loi.length?' · <span class="err">lỗi: '+esc(lc.loi.join(' · '))+'</span>':''):'Chưa chạy lần nào.')
+    +' <button class="btn ghost" style="padding:3px 10px;font-size:12px" onclick="chayBao(this)">Chạy ngay</button></div>';
+  if(d.daBao.length) h+='<div class="tblwrap"><table><thead><tr><th class="l">Đã báo lúc</th><th class="l">Khoản thưởng</th><th>Việc</th></tr></thead><tbody>'
+    +d.daBao.map(x=>'<tr><td class="l">'+new Date(x.at).toLocaleString('vi-VN')+'</td><td class="l">'+esc(x.tieuDe||x.key)+'</td><td>'+(x.cv?'<a href="/cong-viec.html?id='+x.cv+'" style="color:#7cc4ff">#'+x.cv+'</a>':'–')+'</td></tr>').join('')+'</tbody></table></div>';
+  $('baoDuyet').innerHTML=h;
+}
+async function chayBao(b){
+  b.disabled=true; b.textContent='Đang chạy…';
+  const d=await (await fetch('/api/salary/thuong-sp/bao',{method:'POST'})).json().catch(e=>({ok:false,message:e.message}));
+  alert(d.ok?('Xong: '+d.moi.length+' khoản mới'+(d.loi.length?'\nLỗi: '+d.loi.join('\n'):'')):(d.message||'Lỗi'));
+  loadBao();
 }
 
 // ── Cài đặt ──
 function renderCfg(){
   const c=CFG;
   let h='<div class="cfgrow"><label>Mốc tính từ ngày <input type="date" id="cBatDau" value="'+esc(c.batDau)+'"></label>'
-    +'<label>Đếm <select class="s" id="cDem"><option value="chot"'+(c.dem!=='contact'?' selected':'')+'>Đơn chốt</option><option value="contact"'+(c.dem==='contact'?' selected':'')+'>Contact (đơn về)</option></select></label></div>';
+    +'<label>Đếm <select class="s" id="cDem"><option value="chot"'+(c.dem!=='contact'?' selected':'')+'>Đơn chốt</option><option value="contact"'+(c.dem==='contact'?' selected':'')+'>Contact (đơn về)</option></select></label>'
+    +'<label><input type="checkbox" id="cBaoDuyet" '+(c.baoDuyet!==false?'checked':'')+'> Báo admin + kế toán duyệt khi PTSP đạt thưởng (duyệt → gửi nhóm PTSP)</label></div>';
   h+='<div class="bangs"><div class="bang" data-k="mocNgay"><b>Thưởng theo sản phẩm: mốc đơn / ngày</b>';
   c.mocNgay.forEach(x=>{ h+=rowM(x); });
   h+='<button class="add" onclick="this.insertAdjacentHTML(\'beforebegin\',rowM(null))">＋ thêm dòng</button>'
@@ -208,7 +230,7 @@ function rowM(x){ return '<div class="r"><span>Đơn ≥</span><input data-a val
 function rowDn(k,v){ return '<div class="r"><span>SP</span><input data-a class="ten" value="'+esc(k)+'"><span>mốc</span><input data-b value="'+(v?vnd(v):'')+'" inputmode="numeric"><button class="x" title="Xoá dòng" onclick="this.parentNode.remove()">✕</button></div>'; }
 async function luuCfg(macDinh){
   if(macDinh&&!confirm('Đưa mọi quy tắc về mặc định (theo bảng Chương trình thưởng PTSP)?')) return;
-  const cfg={batDau:$('cBatDau').value,dem:$('cDem').value,buocDon:so($('cBuocDon').value),buocTien:so($('cBuocTien').value)};
+  const cfg={batDau:$('cBatDau').value,dem:$('cDem').value,baoDuyet:$('cBaoDuyet').checked,buocDon:so($('cBuocDon').value),buocTien:so($('cBuocTien').value)};
   cfg.mocNgay=[...document.querySelectorAll('.bang[data-k="mocNgay"] .r')].filter(r=>r.querySelector('[data-a]')).map(r=>({moc:so(r.querySelector('[data-a]').value),tien:so(r.querySelector('[data-b]').value)}));
   cfg.mocDaNhan={}; document.querySelectorAll('.bang[data-k="daNhan"] .r').forEach(r=>{ const k=r.querySelector('[data-a]').value.trim(), v=so(r.querySelector('[data-b]').value); if(k&&v) cfg.mocDaNhan[k]=v; });
   cfg.mocSp=[0,1,2,3,4].map(j=>so(document.querySelector('[data-sp="'+j+'"]').value));

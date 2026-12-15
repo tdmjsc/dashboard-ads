@@ -80,3 +80,30 @@ test('mốc đã thưởng trước: tên ngắn khớp tên SP đầy đủ, n�
   assert.deepEqual(kq.ngay.map(a => [a.ngay, a.moc, a.truoc]), [['2026-12-02', 400, 300]]);
   assert.ok(kq.daNhanChuaKhop.includes('Hud') && !kq.daNhanChuaKhop.includes('Pickleball'));
 });
+
+test('báo duyệt: khoản SP sau khi hết ngày, thưởng tháng từ ngày 5 tháng sau; tin nhóm PTSP', async () => {
+  const { thuongCanBao, noiDungThuongSp } = await import('../thuong-sp.js');
+  const c = cfg({ mocDaNhan: {} });
+  const r = (sp, chot, ql = 'Lan') => ({ sp, ql, contact: chot, chot });
+  const ngay = { '2026-12-14': { rows: [r('A', 40)] }, '2026-12-16': { rows: [r('B', 60), r('C', 35, 'Admin')] }, '2026-12-17': { rows: [r('D', 30)] } };
+  const kq = tinhThuongSp({ thang: '2026-12', homNay: '2026-12-17', ngay, cfg: c });
+  const ds = thuongCanBao(kq, { homNay: '2026-12-17' });
+  // 14/12 trước ngày báo, C của Admin, D hôm nay chưa xong → chỉ B
+  assert.deepEqual(ds.map(a => a.key), ['sp|b|50']);
+  assert.deepEqual(thuongCanBao(kq, { homNay: '2026-12-17', du: () => false }), []);
+  const nd = noiDungThuongSp(ds[0], c);
+  assert.match(nd.nhom, /Chúc mừng Lan/); assert.match(nd.nhom, /200\.000đ/); assert.match(nd.chiTiet, /nhóm PTSP/);
+  // Thưởng tháng
+  const thang = { thang: '2026-12', ngay: [], theoThang: [{ ql: 'Lan', dem: [2, 0, 0], muc: 1, moc: 1, soSp: 2, tien: 500000 }] };
+  assert.equal(thuongCanBao(thang, { homNay: '2027-01-04' }).length, 0);
+  const t = thuongCanBao(thang, { homNay: '2027-01-05' });
+  assert.deepEqual(t.map(a => a.key), ['th|lan|2026-12']);
+  assert.match(noiDungThuongSp(t[0], c).nhom, /tháng 12\/2026 có 2 sản phẩm/);
+});
+
+test('lệnh cài nhóm Telegram: /nhommkt, /nhomptsp', async () => {
+  const { loaiNhomTuLenh } = await import('../oms-cong-viec.js');
+  assert.equal(loaiNhomTuLenh('/nhommkt'), 'mkt');
+  assert.equal(loaiNhomTuLenh('/nhomptsp@TdmBot'), 'ptsp');
+  assert.equal(loaiNhomTuLenh('/nhom'), null);
+});

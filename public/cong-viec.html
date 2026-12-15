@@ -625,6 +625,12 @@
         <div id="nhomBody" class="row" style="margin-top:8px"></div>
       </div>
       <div class="box">
+        <h3>🎁 Nhóm Phát triển sản phẩm (tin chúc mừng Thưởng SP)</h3>
+        <div class="empty">Khi PTSP đạt thưởng (trang Thưởng SP: mốc đơn / ngày của SP, thưởng tháng), hệ thống tạo việc <b>💰 Thưởng</b> chờ admin / kế toán duyệt. Bấm Duyệt → bot Công Việc gửi tin chúc mừng vào nhóm này (không gửi nhóm Marketing).
+          Cài nhóm: thêm bot Công Việc vào nhóm Telegram chung của PTSP, rồi một admin (đã kết nối Telegram ở trên) gõ <code>/nhomptsp</code> trong nhóm.</div>
+        <div id="nhomPtspBody" class="row" style="margin-top:8px"></div>
+      </div>
+      <div class="box">
         <h3>🤖 AI điều phối (Muse Spark của Meta)</h3>
         <div class="empty">AI đọc dữ liệu công việc để viết báo cáo sáng, nhận xét kết quả nhân viên gửi duyệt, và tách câu giao việc thành việc. AI chỉ gợi ý, người duyệt vẫn bấm duyệt.
           Dữ liệu việc (tên việc, mô tả, tên người, kết quả) được gửi tới nhà cung cấp AI. Lấy API key ở <a href="https://dev.meta.ai" target="_blank">dev.meta.ai</a>
@@ -1665,9 +1671,10 @@ async function taiCd() {
   if (!ME.admin) return;
   $('cdAdmin').classList.remove('hidden');
   const c = await api('/oms/api/cv/cau-hinh');
-  const nm = c.nhom_mkt;
-  $('nhomBody').innerHTML = nm ? `✅ Nhóm <b>${esc(nm.ten || nm.id)}</b>${nm.lech ? ' <span class="late">(cài bằng bot khác — gõ lại /nhommkt)</span>' : ''}<button class="btn sm" onclick="nhomMkt('thu')">Gửi thử</button><button class="btn sm bad" onclick="nhomMkt('xoa')">Bỏ nhóm</button>`
+  const nhomHtml = (nm, loai, lenh) => nm ? `✅ Nhóm <b>${esc(nm.ten || nm.id)}</b>${nm.lech ? ` <span class="late">(cài bằng bot khác — gõ lại ${lenh})</span>` : ''}<button class="btn sm" onclick="nhomMkt('thu','${loai}')">Gửi thử</button><button class="btn sm bad" onclick="nhomMkt('xoa','${loai}')">Bỏ nhóm</button>`
     : '<span class="empty" style="padding:0">Chưa cài nhóm.</span>';
+  $('nhomBody').innerHTML = nhomHtml(c.nhom_mkt, 'mkt', '/nhommkt');
+  $('nhomPtspBody').innerHTML = nhomHtml(c.nhom_ptsp, 'ptsp', '/nhomptsp');
   $('aiBat').checked = c.ai_bat === '1'; $('aiKiem').checked = c.ai_kiem === '1';
   $('aiBase').value = c.ai_base; $('aiModel').value = c.ai_model;
   $('aiKeyTt').textContent = c.co_key ? (c.key_env ? '(đang dùng key trong .env máy chủ)' : '(đã có key)') : '(chưa có)';
@@ -1695,9 +1702,9 @@ async function luuCfg() {
     bao_bat: $('baoBat').checked, bao_gio: $('baoGio').value, nhac_bat: $('nhacBat').checked, nhac_gio: $('nhacGio').value, nhac_truoc_gio: $('nhacTruoc').value, treo_gio: $('treoGio').value };
   try { await api('/oms/api/cv/cau-hinh', b); $('aiKey').value = ''; toast('Đã lưu'); taiCd(); } catch (e) { toast('❌ ' + e.message); }
 }
-async function nhomMkt(hd) {
-  if (hd === 'xoa' && !confirm('Bỏ nhóm Marketing? Duyệt thưởng sẽ không gửi tin vào nhóm.')) return;
-  try { const d = await api('/oms/api/cv/nhom-mkt', { [hd]: true }); toast(hd === 'thu' ? (d.ok ? 'Đã gửi — xem nhóm Telegram' : '❌ ' + d.error) : 'Đã bỏ nhóm'); taiCd(); }
+async function nhomMkt(hd, loai = 'mkt') {
+  if (hd === 'xoa' && !confirm('Bỏ nhóm ' + (loai === 'ptsp' ? 'PTSP' : 'Marketing') + '? Duyệt thưởng sẽ không gửi tin vào nhóm.')) return;
+  try { const d = await api('/oms/api/cv/nhom-mkt', { [hd]: true, loai }); toast(hd === 'thu' ? (d.ok ? 'Đã gửi — xem nhóm Telegram' : '❌ ' + d.error) : 'Đã bỏ nhóm'); taiCd(); }
   catch (e) { toast('❌ ' + e.message); }
 }
 async function xoaKey() { if (!confirm('Xoá API key AI?')) return; await api('/oms/api/cv/cau-hinh', { xoa_key: true }); taiCd(); }

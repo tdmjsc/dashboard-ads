@@ -10,6 +10,10 @@
 //  2. Thưởng theo tháng (`mucTu` × `mocSp` → `tienThang`): đếm SP của PTSP có tổng đơn tháng ≥ ngưỡng từng mức
 //     (mức 1: 600–999, mức 2: 1000–1799, mức 3: ≥ 1800). SP mức cao được tính cả ở mức thấp hơn (vd 6 SP mức 1 + 2 SP
 //     mức 2 → 8 SP mức 1). Mỗi tháng chỉ 1 mốc + 1 mức: lấy khoản thưởng lớn nhất.
+// Báo duyệt (người dùng 15/12/2026: tin đạt thưởng PTSP vào NHÓM PTSP RIÊNG): từ BAO_TU, mỗi khoản đã chốt (thưởng SP sau khi
+// hết ngày, ngày đọc đủ; thưởng tháng từ ngày CHOT_THANG tháng sau) → `global.__cvThuongTao({ nhomLoai: 'ptsp' })` tạo việc
+// "💰 Thưởng" chờ admin / kế toán duyệt; Duyệt → bot Công Việc gửi tin chúc mừng vào nhóm PTSP (cv_nhom_ptsp, gõ /nhomptsp).
+// Khoá đã báo `daBao` (SP: sp|<SP>|<mốc>, tháng: th|<PTSP>|<YYYY-MM>), đánh dấu trong commit trước khi tạo việc.
 // Cache số từng ngày ở DATA_DIR/thuong-sp.json { cfg, ngay: { 'YYYY-MM-DD': { v, at, full, rows:[{sp, ql, contact, chot}] } } }.
 // Nhiều tiến trình (CLAUDE.md): commit(fn) đọc file mới nhất → sửa → ghi file tạm rồi đổi tên, .bak; cả hai hỏng thì
 // từ chối ghi. API dưới /api/salary… nên middleware chỉ-admin trong server.js chặn sẵn.
@@ -31,6 +35,7 @@ export const CFG_MAC_DINH = () => ({
   // { 'Tên SP': mốc cao nhất (số đơn) đã thưởng trước khi có trang } — người dùng gửi 15/12/2026 (mốc 1 = 30 … mốc 6 = 400).
   // Tên ngắn khớp tên SP đầy đủ (`khopDaNhan`: chứa nhau nguyên từ, vd "hud" → "Hud hiển thị tốc độ ô tô").
   mocDaNhan: { ...MOC_DA_NHAN },
+  baoDuyet: true,       // báo admin + kế toán duyệt → duyệt thì gửi nhóm PTSP
 });
 export const MOC_DA_NHAN = {
   'Balo Phao Bơi': 200, 'Carplay': 50, 'Thanh phản xạ': 30, 'Dây Kháng Lực T-FIT': 30, 'Đài chườm chân tay': 50,
@@ -41,6 +46,11 @@ export const MOC_DA_NHAN = {
 };
 
 const CACHE_V = 1;
+export const BAO_TU = '2026-12-15';   // người dùng 15/12/2026
+export const CHOT_THANG = 5;          // thưởng tháng báo từ ngày 5 tháng sau (chờ đơn cuối tháng được chốt)
+const ddmm = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+const tienVN = n => Math.round(Number(n) || 0).toLocaleString('vi-VN');
+export const ngayChotThang = thang => congNgay(cuoiThang(thang), CHOT_THANG);
 const laNgay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const n0 = v => { const x = Math.round(Number(String(v == null ? '' : v).replace(/[^\d.-]/g, ''))); return Number.isFinite(x) && x > 0 ? x : 0; };
 export const congNgay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10);
@@ -62,6 +72,7 @@ export function chuanCfg(b) {
   return {
     batDau: laNgay(o.batDau) ? o.batDau : md.batDau,
     dem: o.dem === 'contact' ? 'contact' : 'chot',
+    baoDuyet: o.baoDuyet === undefined ? md.baoDuyet : !!o.baoDuyet,
     mocNgay,
     buocDon: o.buocDon === undefined ? md.buocDon : n0(o.buocDon),   // 0 = không có mốc sau mốc cuối
     buocTien: o.buocTien === undefined ? md.buocTien : n0(o.buocTien),
@@ -166,6 +177,40 @@ export function tinhThuongSp({ thang, homNay, ngay, cfg, qlOf = null, nt = ntMac
   return { ngay: awards, sp, theoThang: thangDs, tong, daNhanChuaKhop };
 }
 
+// Khoản thưởng đủ điều kiện báo duyệt. du(d) = ngày d đã đọc đủ số liệu.
+export function thuongCanBao(kq, { homNay, du = () => true, baoTu = BAO_TU, nt = ntMacDinh }) {
+  const out = [];
+  for (const a of kq.ngay || []) {
+    if (!a.coPtsp || a.tamTinh || a.ngay >= homNay || a.ngay < baoTu || !du(a.ngay)) continue;
+    out.push({ key: `sp|${nt(a.sp)}|${a.moc}`, loai: 'sp', ...a });
+  }
+  for (const t of kq.theoThang || []) {
+    if (!t.tien || homNay < ngayChotThang(kq.thang) || cuoiThang(kq.thang) < baoTu) continue;
+    out.push({ key: `th|${nt(t.ql)}|${kq.thang}`, loai: 'thang', thang: kq.thang, ...t });
+  }
+  return out;
+}
+// Tiêu đề việc duyệt, chi tiết cho người duyệt, tin chúc mừng gửi nhóm PTSP (HTML Telegram)
+export function noiDungThuongSp(a, cfg) {
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const don = cfg.dem === 'contact' ? 'contact' : 'đơn chốt';
+  if (a.loai === 'thang') {
+    const th = a.thang.slice(5, 7) + '/' + a.thang.slice(0, 4), tu = cfg.mucTu[a.muc - 1];
+    const tieuDe = `💰 Thưởng PTSP: ${a.ql} — tháng ${th} mức ${a.muc} mốc ${a.moc} — ${tienVN(a.tien)}đ`.slice(0, 250);
+    const chiTiet = [`PTSP: ${a.ql}`, `Thưởng theo tháng ${th}: mức ${a.muc} (SP từ ${tienVN(tu)} ${don} / tháng), mốc ${a.moc} (${a.soSp} SP)`,
+      `Số SP: ≥ mức 1: ${a.dem[0]} · ≥ mức 2: ${a.dem[1]} · ≥ mức 3: ${a.dem[2]}`, `Số tiền: ${tienVN(a.tien)}đ`,
+      '', 'Duyệt → bot Công Việc gửi tin chúc mừng vào nhóm PTSP. Không duyệt → không gửi.'].join('\n');
+    const nhom = `🏆 <b>Chúc mừng ${esc(a.ql)}</b> — tháng ${th} có ${a.soSp} sản phẩm đạt từ ${tienVN(tu)} ${don}!\n💰 Thưởng tháng <b>${tienVN(a.tien)}đ</b>`;
+    return { tieuDe, chiTiet, nhom };
+  }
+  const tieuDe = `💰 Thưởng PTSP: ${a.ql} — ${a.sp} đạt ${tienVN(a.moc)} ${don}/ngày ${ddmm(a.ngay)} — ${tienVN(a.tien)}đ`.slice(0, 250);
+  const chiTiet = [`PTSP: ${a.ql}`, `Sản phẩm: ${a.sp}`, `Ngày ${ddmm(a.ngay)}: ${tienVN(a.don)} ${don} → mốc ${tienVN(a.moc)} ${don}/ngày`,
+    `Mốc đã thưởng trước đó: ${a.truoc ? tienVN(a.truoc) : 'chưa có'}`, `Số tiền: ${tienVN(a.tien)}đ`,
+    '', 'Duyệt → bot Công Việc gửi tin chúc mừng vào nhóm PTSP. Không duyệt → không gửi.'].join('\n');
+  const nhom = `🎉 <b>Chúc mừng ${esc(a.ql)}</b>! Sản phẩm <b>${esc(a.sp)}</b> đạt ${tienVN(a.don)} ${don} ngày ${ddmm(a.ngay)} — mốc ${tienVN(a.moc)} ${don}/ngày.\n💰 Thưởng <b>${tienVN(a.tien)}đ</b>`;
+  return { tieuDe, chiTiet, nhom };
+}
+
 export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntMacDinh }) {
   const FILE = path.join(DATA_DIR, 'thuong-sp.json');
   const BAK = FILE + '.bak';
@@ -235,6 +280,84 @@ export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntM
     const thieuOms = Object.keys(s.ngay).filter(d => d >= dau && d <= het && !s.ngay[d].full).sort();
     return { ok: true, thang, homNay, cfg, ...kq, loi, loiQl, thieuOms };
   }
+
+  // ── Việc nền: báo duyệt thưởng (mỗi 30 phút, 1 tiến trình giành lượt qua bao.lastRun) ──
+  const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://ads.tdmjsc.com').replace(/\/+$/, '');
+  let dangBao = false;
+  async function baoThuong({ ep = false } = {}) {
+    if (dangBao) return { ok: false, message: 'Đang chạy' };
+    if (typeof global.__cvThuongTao !== 'function') return { ok: false, message: 'Chưa có module Công Việc (OMS)' };
+    const cfg = cfgOf(read());
+    if (!cfg.baoDuyet) return { ok: false, message: 'Đang tắt báo duyệt (Cài đặt)' };
+    let gianh = false;
+    commit(st => {
+      const b = st.bao ||= {};
+      if (!ep && b.lastRun && Date.now() - Date.parse(b.lastRun) < 25 * 60e3) return false;
+      b.lastRun = new Date().toISOString(); gianh = true;
+    });
+    if (!gianh) return { ok: false, message: 'Lượt khác vừa chạy' };
+    dangBao = true;
+    const kqBao = { ok: true, moi: [], loi: [] };
+    try {
+      const homNay = homNayVN();
+      const thangs = [...new Set([congNgay(homNay, -(CHOT_THANG + 2)).slice(0, 7), homNay.slice(0, 7)])];
+      const awards = [];
+      for (const th of thangs) {
+        let kq;
+        try { kq = await tinh(th, false); } catch (e) { kqBao.loi.push(th + ': ' + e.message); continue; }
+        if (kq.loiQl) { kqBao.loi.push(th + ': ' + kq.loiQl); continue; }   // không biết Quản lý → chờ lượt sau
+        const st = read();
+        const du = d => !!(st.ngay[d] && st.ngay[d].full);
+        // Thưởng tháng: mọi ngày trong tháng phải đọc đủ
+        const duThang = (() => { for (let d = th + '-01'; d <= cuoiThang(th); d = congNgay(d, 1)) if (!du(d)) return false; return true; })();
+        for (const a of thuongCanBao(kq, { homNay, du, nt })) {
+          if (a.loai === 'thang' && !duThang) continue;
+          if (!awards.some(x => x.key === a.key)) awards.push(a);
+        }
+      }
+      for (const a of awards) {
+        let claimed = false;
+        commit(st => {
+          const db = st.daBao ||= {};
+          if (db[a.key]) return false;
+          for (const [k, v] of Object.entries(db)) if (Date.parse(v.at) < Date.now() - 400 * 86400e3) delete db[k];
+          db[a.key] = { at: new Date().toISOString(), ql: a.ql, tien: a.tien, tieuDe: '' };
+          claimed = true;
+        });
+        if (!claimed) continue;
+        const nd = noiDungThuongSp(a, cfg);
+        const thang = a.loai === 'thang' ? a.thang : a.ngay.slice(0, 7);
+        try {
+          const r = await global.__cvThuongTao({ tieu_de: nd.tieuDe, ket_qua: nd.chiTiet, nhom: nd.nhom, key: 'ptsp|' + a.key, nhomLoai: 'ptsp',
+            lien_ket: [`${PUBLIC_URL}/thuong-sp.html?month=${thang}`] });
+          commit(st => { const x = st.daBao && st.daBao[a.key]; if (!x) return false; x.cv = r && r.id; x.tieuDe = nd.tieuDe; });
+          kqBao.moi.push(nd.tieuDe);
+        } catch (e) {
+          commit(st => { if (st.daBao) delete st.daBao[a.key]; });
+          kqBao.loi.push(nd.tieuDe + ': ' + e.message);
+        }
+      }
+    } finally { dangBao = false; }
+    commit(st => { (st.bao ||= {}).ketQua = { at: new Date().toISOString(), moi: kqBao.moi.length, loi: kqBao.loi.slice(0, 10) }; });
+    if (kqBao.moi.length || kqBao.loi.length) console.log('[THUONG-SP] báo duyệt:', kqBao.moi.length, 'khoản mới', kqBao.loi.length ? '· lỗi: ' + kqBao.loi.join('; ') : '');
+    return kqBao;
+  }
+  setTimeout(() => {
+    const chayBao = () => baoThuong().catch(e => console.error('[THUONG-SP] báo duyệt lỗi:', e.message));
+    chayBao();
+    setInterval(chayBao, 30 * 60e3);
+  }, 4 * 60e3);
+  app.get('/api/salary/thuong-sp/bao', (req, res) => {
+    const s = read();
+    const ds = Object.entries(s.daBao || {}).filter(([, v]) => Date.parse(v.at) > Date.now() - 60 * 86400e3)
+      .map(([key, v]) => ({ key, ...v })).sort((a, b) => b.at.localeCompare(a.at));
+    res.json({ ok: true, baoTu: BAO_TU, chotThang: CHOT_THANG, lanCuoi: (s.bao || {}).ketQua || null, daBao: ds });
+  });
+  app.post('/api/salary/thuong-sp/bao', async (req, res) => {
+    const me = (req.session && req.session.user) || {};
+    if (me.role !== 'admin') return res.status(403).json({ ok: false, message: 'Chỉ admin' });
+    try { res.json(await baoThuong({ ep: true })); } catch (e) { res.json({ ok: false, message: e.message }); }
+  });
 
   // GET /api/salary/thuong-sp?thang=YYYY-MM[&lamMoi=1]
   app.get('/api/salary/thuong-sp', async (req, res) => {
