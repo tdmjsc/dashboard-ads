@@ -1198,6 +1198,7 @@ app.use((req, res, next) => {
       '/salary-product.html',      // Lương Phát triển sản phẩm
       '/salary-khac.html',         // Lương NV khác (sale, kho, kế toán) — API /api/salary-khac
       '/thuong-phat.html',         // Thưởng, Phạt Marketing — API /api/salary/thuong-mkt
+      '/thuong-sp.html',           // Thưởng Sản phẩm (PTSP) — API /api/salary/thuong-sp
       '/ket-qua-kinh-doanh.html',  // Kết quả kinh doanh
       '/attribution.html',         // Đơn theo chiến dịch / nguồn
       '/ton-kho.html',             // Tồn kho (MISA AMIS)
@@ -5521,6 +5522,35 @@ app.post('/api/cash-flow/note', express.json(), (req, res) => {
     });
   } catch (e) {
     console.error('[THUONG-MKT] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);
+  }
+  // THƯỞNG SẢN PHẨM cho PTSP (mốc đơn / ngày của từng SP + số SP đạt mức trong tháng) — xem thuong-sp.js
+  try {
+    const { mountThuongSp } = await import('./thuong-sp.js');
+    mountThuongSp(app, { express, DATA_DIR, nt: _nt,
+      // Số đơn từng SP trong 1 ngày, như trang Sản phẩm: báo cáo SP Sandbox + đơn OMS chi nhánh được tick.
+      // full = đọc được OMS (không có module OMS thì coi như đủ)
+      layNgay: async d => {
+        const owners = await loadOwners(false);
+        const rp = await sandboxProductReport(d, d);
+        if (!(rp.json && (rp.json.success ?? rp.json.Success))) throw new Error((rp.json && (rp.json.message || rp.json.Message)) || 'Lỗi báo cáo sản phẩm Sandbox');
+        const rows = mapProductReport(rp.json, owners).map(r => ({ sp: r.product, ql: r.manager, contact: +r.contact || 0, chot: +r.chot || 0 }));
+        let oms = null, full = typeof global.__omsContactsByProduct !== 'function';
+        try { oms = await omsContacts(d, d, rows.map(r => r.sp)); if (oms) full = true; } catch (e) { full = false; }
+        if (oms) {
+          for (const r of rows) { const o = oms.by[r.sp]; if (o) { r.contact += o.contact; r.chot += o.chot; } }
+          for (const [name, o] of Object.entries(oms.extra)) { const own = owners[normProd(name)]; rows.push({ sp: name, ql: own ? own.manager : '', contact: o.contact, chot: o.chot }); }
+        }
+        return { full, rows: rows.filter(r => r.sp && (r.contact || r.chot)) };
+      },
+      // Quản lý hiện tại của SP (danh sách SP); tên không khớp thẳng thì ghép gần đúng như Lương PTSP
+      layQl: async () => {
+        const owners = await loadOwners(false);
+        const { matchName } = sbMatcher(Object.values(owners).map(o => o.productRaw));
+        return ten => { const o = owners[normProd(ten)] || owners[normProd(matchName(ten) || '')]; return o ? o.manager || '' : ''; };
+      },
+    });
+  } catch (e) {
+    console.error('[THUONG-SP] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);
   }
   // GIAO SẢN PHẨM MỚI PTSP → MARKETING, phạt khi quá hạn chưa chạy quảng cáo (xem giao-viec.js)
   try {

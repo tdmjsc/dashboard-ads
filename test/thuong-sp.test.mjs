@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CFG_MAC_DINH, chuanCfg, mocNgayDat, mucCua, thuongThang, tinhThuongSp } from '../thuong-sp.js';
+
+const cfg = (o = {}) => chuanCfg({ ...CFG_MAC_DINH(), batDau: '2026-12-01', ...o });
+
+test('mốc đơn / ngày + mốc nối dài sau mốc 6', () => {
+  const c = cfg();
+  assert.equal(mocNgayDat(29, c), null);
+  assert.deepEqual(mocNgayDat(30, c), { moc: 30, tien: 100000 });
+  assert.deepEqual(mocNgayDat(99, c), { moc: 50, tien: 200000 });
+  assert.deepEqual(mocNgayDat(400, c), { moc: 400, tien: 1000000 });
+  assert.deepEqual(mocNgayDat(499, c), { moc: 400, tien: 1000000 });
+  assert.deepEqual(mocNgayDat(500, c), { moc: 500, tien: 1200000 });
+  assert.deepEqual(mocNgayDat(650, c), { moc: 600, tien: 1400000 });
+});
+
+test('thưởng tháng: SP mức cao tính cả ở mức thấp, 1 mốc + 1 mức lớn nhất', () => {
+  const c = cfg();
+  assert.equal(mucCua(599, c), 0); assert.equal(mucCua(600, c), 1); assert.equal(mucCua(1000, c), 2); assert.equal(mucCua(1800, c), 3);
+  // 1 SP mức 1 + 2 SP mức 2 → mức 2 mốc 1 = 1tr
+  assert.equal(thuongThang([700, 1200, 1300], c).tien, 1000000);
+  // 6 SP mức 1 + 2 SP mức 2 → 8 SP mức 1 = 2tr
+  assert.equal(thuongThang([600, 600, 600, 600, 600, 600, 1000, 1000], c).tien, 2000000);
+  // 1 mức 1 + 1 mức 2 → 2 SP mức 1 = 500k
+  assert.equal(thuongThang([600, 1000], c).tien, 500000);
+  // 2 SP mức 3 → 2tr
+  const t = thuongThang([1800, 2000], c);
+  assert.deepEqual([t.muc, t.moc, t.tien], [3, 1, 2000000]);
+  assert.equal(thuongThang([600], c).tien, 0);
+});
+
+test('mỗi mốc / SP 1 lần, nhảy mốc chỉ tính mốc cao nhất, mốc đã nhận trước', () => {
+  const r = (sp, chot, ql = 'Lan') => ({ sp, ql, contact: chot, chot });
+  const ngay = {
+    '2026-12-01': { rows: [r('Máy A', 50), r('Gel B', 120)] },
+    '2026-12-02': { rows: [r('Máy A', 40), r('Gel B', 30)] },        // A 40 < 50 đã nhận → không
+    '2026-12-03': { rows: [r('máy a', 310)] },                        // nhảy lên 300 → 800k
+    '2026-12-04': { rows: [r('Máy A', 520), r('Hud', 60, 'Admin')] }, // 500 = 1,2tr; Hud admin không ai nhận
+  };
+  const kq = tinhThuongSp({ thang: '2026-12', homNay: '2026-12-10', ngay, cfg: cfg({ mocDaNhan: { 'Gel B': 100 } }) });
+  assert.deepEqual(kq.ngay.map(a => [a.ngay, a.moc, a.tien, a.coPtsp]), [
+    ['2026-12-01', 50, 200000, true],
+    ['2026-12-03', 300, 800000, true],
+    ['2026-12-04', 500, 1200000, true],
+    ['2026-12-04', 50, 200000, false],
+  ]);
+  assert.equal(kq.tong.Lan.sp, 2200000);
+  assert.equal(kq.tong.Admin, undefined);
+  // Quản lý hiện tại thay cho tên trong cache
+  const kq2 = tinhThuongSp({ thang: '2026-12', homNay: '2026-12-10', ngay, cfg: cfg(), qlOf: () => 'Hoa' });
+  assert.equal(kq2.tong.Hoa.sp, 200000 + 400000 + 800000 + 1200000 + 200000);
+});
+
+test('tháng trước không cộng vào tháng này nhưng vẫn giữ mốc đã dùng', () => {
+  const ngay = {
+    '2026-11-30': { rows: [{ sp: 'A', ql: 'Lan', chot: 100, contact: 100 }] },
+    '2026-12-01': { rows: [{ sp: 'A', ql: 'Lan', chot: 100, contact: 100 }] },
+  };
+  const kq = tinhThuongSp({ thang: '2026-12', homNay: '2026-12-02', ngay, cfg: cfg({ batDau: '2026-11-01' }) });
+  assert.equal(kq.ngay.length, 0);
+  assert.equal(kq.sp[0].don, 100);
+});

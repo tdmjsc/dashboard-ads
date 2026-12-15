@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="vi" data-ui="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thưởng Sản phẩm — Check ADS TDMJSC</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1A2332">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<style>
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:'Inter',system-ui,sans-serif;background:#1A2332;color:#F1FAEE;}
+  header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.07);padding:14px 18px;}
+  .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  h1{font-size:17px;margin:0;}
+  .sub{color:#A3BFC0;font-size:12px;margin:2px 0 0;}
+  .ctrl{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);padding:7px 11px;border-radius:9px;}
+  .ctrl label{font-size:11px;color:#A3BFC0;}
+  .ctrl input{font-family:inherit;font-size:13px;color:#fff;background:transparent;border:none;outline:none;color-scheme:dark;}
+  .btn{font-family:inherit;font-size:13px;font-weight:600;color:#fff;background:#2D8B8B;border:none;padding:8px 14px;border-radius:9px;cursor:pointer;white-space:nowrap;}
+  .btn:hover{background:#247474;} .btn:disabled{opacity:.5;cursor:not-allowed;}
+  .btn.ghost{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);}
+  .link{color:#D0E3E1;font-size:13px;text-decoration:none;border:1px solid rgba(255,255,255,.14);padding:7px 12px;border-radius:9px;white-space:nowrap;}
+  .link:hover{background:rgba(255,255,255,.08);color:#fff;}
+  main{padding:18px;max-width:1280px;margin:0 auto;}
+  .tabs{display:flex;gap:6px;margin-bottom:14px;}
+  .tab{font-family:inherit;font-size:13.5px;font-weight:600;color:#A3BFC0;background:transparent;border:1px solid rgba(255,255,255,.12);padding:8px 16px;border-radius:9px;cursor:pointer;}
+  .tab.on{background:#2D8B8B;color:#fff;border-color:#2D8B8B;}
+  .status{font-size:13px;color:#A3BFC0;margin:4px 0 14px;min-height:18px;line-height:1.6;}
+  .warn{color:#ffc56b;} .err{color:#ff9b8a;} .ok{color:#7BE3B5;} .muted{color:#80999B;}
+  h2{font-size:14.5px;margin:22px 0 10px;color:#fff;}
+  .tblwrap{overflow-x:auto;border-radius:12px;border:1px solid rgba(255,255,255,.06);margin-bottom:6px;}
+  table{width:100%;border-collapse:collapse;background:#212E3F;}
+  th,td{padding:8px 11px;text-align:right;font-size:13px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;}
+  th:first-child,td:first-child{text-align:left;} td.l,th.l{text-align:left;}
+  th{background:#2A3A4E;color:#A3BFC0;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.02em;}
+  td{font-variant-numeric:tabular-nums;}
+  tr.total td{background:#2A3A4E;font-weight:700;}
+  tr.win td{background:rgba(123,227,181,.08);}
+  .money{color:#FFD479;font-weight:700;}
+  .tag{display:inline-block;font-size:11px;border-radius:6px;padding:1px 6px;margin:1px 3px 1px 0;border:1px solid;}
+  .tag.nong{color:#ff9fb0;border-color:rgba(255,159,176,.4);} .tag.deal{color:#9fd3ff;border-color:rgba(159,211,255,.4);}
+  .tag.mocDon{color:#c4a8ff;border-color:rgba(196,168,255,.4);} .tag.tam{color:#ffc56b;border-color:rgba(255,196,107,.4);}
+  .tag.bo{color:#80999B;border-color:rgba(128,153,155,.35);text-decoration:line-through;}
+  .week{background:#1D2838;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px;margin-bottom:12px;}
+  .week .hd{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;font-size:13.5px;}
+  .note{font-size:12.5px;color:#93A9AB;line-height:1.7;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 12px;}
+  details.cfg{background:#1D2838;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 12px;margin-top:18px;}
+  details.cfg summary{cursor:pointer;font-weight:600;font-size:13.5px;}
+  .cfgrow{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0;font-size:13px;color:#D0E3E1;}
+  .cfgrow input[type=number],.cfgrow input[type=date],.bang input{font-family:inherit;font-size:13px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:4px 7px;color-scheme:dark;}
+  .bangs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:8px;}
+  .bang{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:8px 10px;min-width:0;overflow:hidden;}
+  .bang b{font-size:12.5px;display:block;margin-bottom:6px;}
+  .bang .r{display:flex;gap:6px;align-items:center;margin:4px 0;font-size:12px;color:#A3BFC0;white-space:nowrap;}
+  .bang .r > *{flex:none;}
+  .bang .r input{flex:1 1 0;min-width:0;width:auto!important;text-align:right;}
+  .bang .r input.ten{flex:1.6 1 0;text-align:left;}
+  .x{cursor:pointer;color:#ff9b8a;background:none;border:none;font-size:14px;padding:0 2px;}
+  .add{font-size:12px;color:#7BE3B5;background:none;border:none;cursor:pointer;padding:2px 0;}
+  .empty{padding:20px;text-align:center;color:#6F8B8D;}
+  @media(max-width:680px){ th,td{padding:7px 8px;font-size:12px;} }
+</style>
+<style>
+  .tag.muc1{color:#9fd3ff;border-color:rgba(159,211,255,.4);} .tag.muc2{color:#c4a8ff;border-color:rgba(196,168,255,.4);} .tag.muc3{color:#FFD479;border-color:rgba(255,212,121,.45);}
+  table.grid{width:auto;} .grid input{width:92px;font-family:inherit;font-size:13px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:4px 7px;text-align:right;}
+  .grid td,.grid th{padding:5px 6px;}
+  select.s{font-family:inherit;font-size:13px;color:#fff;background:#1A2332;border:1px solid rgba(255,255,255,.18);border-radius:6px;padding:4px 6px;}
+</style>
+<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div style="flex:1;min-width:200px">
+      <h1>Thưởng Sản phẩm (PTSP)</h1>
+      <p class="sub">Thưởng cho NV Phát triển sản phẩm theo số đơn của SP mình quản lý (cột Quản lý ở danh sách SP) · số đơn như trang Sản phẩm (Sandbox + OMS chi nhánh được tick)</p>
+    </div>
+    <div class="ctrl"><label>Tháng</label><input type="month" id="month"></div>
+    <button class="btn" id="xemBtn">Xem</button>
+    <button class="btn ghost" id="lamMoiBtn" title="Đọc lại số Sandbox / OMS của các ngày trong tháng">🔄 Tải lại số</button>
+    <a href="/" class="link">← Dashboard</a>
+    <a href="/salary-product.html" class="link">Lương PTSP</a>
+    <a href="/thuong-phat.html" class="link">🏆 Thưởng, Phạt MKT</a>
+  </div>
+</header>
+<main>
+  <div class="status" id="status"></div>
+  <div id="tong"></div>
+  <div id="thang"></div>
+  <div id="ngay"></div>
+  <div id="sp"></div>
+  <details class="cfg" id="cfgBox">
+    <summary>⚙️ Cài đặt quy tắc thưởng</summary>
+    <div id="cfgForm"></div>
+  </details>
+  <p class="note" style="margin-top:14px">
+    <b>Thưởng theo sản phẩm</b>: số đơn / ngày của 1 SP đạt mốc → PTSP quản lý SP được thưởng. <b>Mỗi mốc / SP chỉ thưởng 1 lần duy nhất</b>, không cộng dồn;
+    đơn vượt nhiều mốc trong 1 ngày (kể cả mốc chưa từng đạt) thì chỉ tính mốc cao nhất (vd từ 50 đơn/ngày lên 300 đơn/ngày → thưởng mốc 300, bỏ qua các mốc giữa).
+    Sau mốc cuối, mỗi lần tăng thêm 100 đơn là 1 mốc mới, tiền tăng 200.000 / mốc (500 đơn = 1.200.000, 600 đơn = 1.400.000…).
+    Mốc đã thưởng trước ngày áp dụng nhập ở Cài đặt.<br>
+    <b>Thưởng theo tháng</b>: đếm số SP của PTSP có tổng đơn trong tháng ở từng mức (mức 1: 600–999 · mức 2: 1000–1799 · mức 3: từ 1800).
+    SP mức cao được tính cả ở mức thấp hơn (vd 6 SP mức 1 + 2 SP mức 2 = 8 SP mức 1). <b>Mỗi tháng chỉ áp dụng 1 mốc + 1 mức</b>, lấy khoản thưởng lớn nhất.<br>
+    SP không có Quản lý hoặc Quản lý là Admin: vẫn tính mốc nhưng không ai nhận. <span class="tag tam">tạm tính</span> = ngày / tháng chưa xong (số còn tăng).
+    Số tiền không tự cộng vào Lương PTSP.
+  </p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const vnd=n=>(Math.round(Number(n)||0)).toLocaleString('vi-VN');
+const dm=d=>d?d.slice(8,10)+'/'+d.slice(5,7):'';
+const so=v=>Number(String(v||'').replace(/\D/g,''))||0;
+const now=new Date(Date.now()+7*3600e3);
+$('month').value=new URLSearchParams(location.search).get('month')||now.toISOString().slice(0,7);
+let DATA=null, CFG=null, SEQ=0;
+$('xemBtn').onclick=()=>load();
+$('lamMoiBtn').onclick=()=>load(true);
+$('month').onchange=()=>load();
+const DON=()=>CFG&&CFG.dem==='contact'?'contact':'đơn chốt';
+const mucTag=m=>m?'<span class="tag muc'+m+'">Mức '+m+'</span>':'<span class="muted">–</span>';
+
+async function load(lamMoi){
+  const mo=$('month').value, seq=++SEQ;
+  $('xemBtn').disabled=$('lamMoiBtn').disabled=true;
+  $('status').innerHTML='<span class="warn">Đang tính thưởng tháng '+esc(mo)+'… (lần đầu đọc số từng ngày từ Sandbox, có thể mất 1–2 phút)</span>';
+  try{
+    const r=await fetch('/api/salary/thuong-sp?thang='+mo+(lamMoi?'&lamMoi=1':''));
+    if(r.status===401){location.href='/login';return;}
+    if(r.status===403){$('status').innerHTML='<span class="err">Chỉ quản trị viên xem được mục này.</span>';return;}
+    const d=await r.json();
+    if(seq!==SEQ) return;
+    if(!d.ok){$('status').innerHTML='<span class="err">'+esc(d.message||'Lỗi')+'</span>';return;}
+    DATA=d; CFG=d.cfg; render();
+  }catch(e){ if(seq===SEQ) $('status').innerHTML='<span class="err">Không kết nối được máy chủ: '+esc(e.message)+'</span>'; }
+  finally{ if(seq===SEQ) $('xemBtn').disabled=$('lamMoiBtn').disabled=false; }
+}
+
+function render(){
+  const d=DATA;
+  let st='Tháng '+esc(d.thang)+' · mốc tính từ '+dm(d.cfg.batDau)+'/'+d.cfg.batDau.slice(0,4)+' · đếm <b>'+DON()+'</b>';
+  if(d.loi&&d.loi.length) st+='<br><span class="err">⚠ Không đọc được: '+esc(d.loi.join(' · '))+'</span>';
+  if(d.loiQl) st+='<br><span class="err">⚠ Không đọc được danh sách SP (Quản lý): '+esc(d.loiQl)+'</span>';
+  if(d.thieuOms&&d.thieuOms.length) st+='<br><span class="warn">Ngày chưa đọc được đơn OMS (tự đọc lại sau 1 giờ): '+d.thieuOms.map(dm).join(', ')+'</span>';
+  $('status').innerHTML=st;
+
+  // Tổng
+  const tong=Object.entries(d.tong||{}).sort((a,b)=>b[1].tong-a[1].tong);
+  let h='<h2>Tổng thưởng tháng</h2><div class="tblwrap"><table><thead><tr><th>PTSP</th><th>Thưởng theo SP</th><th>Thưởng theo tháng</th><th>Tổng</th><th>Trong đó tạm tính</th></tr></thead><tbody>';
+  if(!tong.length) h+='<tr><td colspan="5" class="empty">Chưa có ai được thưởng trong tháng này.</td></tr>';
+  const s={sp:0,thang:0,tong:0,tam:0};
+  tong.forEach(([ql,o])=>{ s.sp+=o.sp; s.thang+=o.thang; s.tong+=o.tong; s.tam+=o.tamTinh;
+    h+='<tr><td>'+esc(ql)+'</td><td>'+vnd(o.sp)+'</td><td>'+vnd(o.thang)+'</td><td class="money">'+vnd(o.tong)+'</td><td>'+(o.tamTinh?'<span class="warn">'+vnd(o.tamTinh)+'</span>':'–')+'</td></tr>'; });
+  if(tong.length>1) h+='<tr class="total"><td>Tổng</td><td>'+vnd(s.sp)+'</td><td>'+vnd(s.thang)+'</td><td class="money">'+vnd(s.tong)+'</td><td>'+(s.tam?vnd(s.tam):'–')+'</td></tr>';
+  $('tong').innerHTML=h+'</tbody></table></div>';
+
+  // Thưởng tháng
+  const c=d.cfg;
+  h='<h2>Thưởng theo tháng</h2><div class="tblwrap"><table><thead><tr><th>PTSP</th><th>SP ≥ mức 1 ('+vnd(c.mucTu[0])+')</th><th>SP ≥ mức 2 ('+vnd(c.mucTu[1])+')</th><th>SP ≥ mức 3 ('+vnd(c.mucTu[2])+')</th><th class="l">Áp dụng</th><th>Thưởng</th></tr></thead><tbody>';
+  if(!d.theoThang.length) h+='<tr><td colspan="6" class="empty">Không có SP nào của PTSP có đơn trong tháng.</td></tr>';
+  d.theoThang.forEach(t=>{
+    h+='<tr'+(t.tien?' class="win"':'')+'><td>'+esc(t.ql)+'</td><td>'+t.dem[0]+'</td><td>'+t.dem[1]+'</td><td>'+t.dem[2]+'</td><td class="l">'
+      +(t.tien?mucTag(t.muc)+' Mốc '+t.moc+' ('+t.soSp+' SP)':'<span class="muted">chưa đạt (cần '+c.mocSp[0]+' SP ≥ '+vnd(c.mucTu[0])+' '+DON()+')</span>')+(t.tamTinh?' <span class="tag tam">tạm tính</span>':'')
+      +'</td><td class="money">'+(t.tien?vnd(t.tien):'–')+'</td></tr>';
+  });
+  $('thang').innerHTML=h+'</tbody></table></div>';
+
+  // Thưởng theo SP
+  h='<h2>Thưởng theo sản phẩm (mốc '+DON()+' / ngày)</h2><div class="tblwrap"><table><thead><tr><th>Ngày</th><th class="l">Sản phẩm</th><th class="l">PTSP</th><th>'+esc(DON())+' trong ngày</th><th>Mốc</th><th class="l">Mốc đã thưởng trước đó</th><th>Thưởng</th></tr></thead><tbody>';
+  if(!d.ngay.length) h+='<tr><td colspan="7" class="empty">Chưa có SP nào đạt mốc mới trong tháng.</td></tr>';
+  d.ngay.slice().reverse().forEach(a=>{
+    h+='<tr><td>'+dm(a.ngay)+(a.tamTinh?' <span class="tag tam">tạm tính</span>':'')+'</td><td class="l">'+esc(a.sp)+'</td><td class="l">'+(a.coPtsp?esc(a.ql):'<span class="muted">'+(a.ql?esc(a.ql)+' (không tính)':'chưa có Quản lý')+'</span>')+'</td>'
+      +'<td>'+vnd(a.don)+'</td><td>'+vnd(a.moc)+'</td><td class="l">'+(a.truoc?vnd(a.truoc)+' đơn':'<span class="muted">chưa có</span>')+'</td><td class="'+(a.coPtsp?'money':'muted')+'">'+vnd(a.tien)+'</td></tr>';
+  });
+  $('ngay').innerHTML=h+'</tbody></table></div>';
+
+  // SP trong tháng
+  h='<h2>Sản phẩm trong tháng</h2><div class="tblwrap"><table><thead><tr><th class="l">Sản phẩm</th><th class="l">PTSP</th><th>Tổng '+esc(DON())+' tháng</th><th>Mức</th><th>Ngày cao nhất</th><th>Mốc ngày cao nhất đã thưởng</th></tr></thead><tbody>';
+  const ds=d.sp.filter(x=>x.don>0);
+  if(!ds.length) h+='<tr><td colspan="6" class="empty">Không có số liệu.</td></tr>';
+  ds.forEach(x=>{ h+='<tr><td class="l">'+esc(x.sp)+'</td><td class="l">'+(esc(x.ql)||'<span class="muted">–</span>')+'</td><td>'+vnd(x.don)+'</td><td>'+mucTag(x.muc)+'</td><td>'+vnd(x.maxNgay)+(x.ngayMax?' <span class="muted">('+dm(x.ngayMax)+')</span>':'')+'</td><td>'+(x.mocCao?vnd(x.mocCao):'–')+'</td></tr>'; });
+  $('sp').innerHTML=h+'</tbody></table></div>';
+  renderCfg();
+}
+
+// ── Cài đặt ──
+function renderCfg(){
+  const c=CFG;
+  let h='<div class="cfgrow"><label>Mốc tính từ ngày <input type="date" id="cBatDau" value="'+esc(c.batDau)+'"></label>'
+    +'<label>Đếm <select class="s" id="cDem"><option value="chot"'+(c.dem!=='contact'?' selected':'')+'>Đơn chốt</option><option value="contact"'+(c.dem==='contact'?' selected':'')+'>Contact (đơn về)</option></select></label></div>';
+  h+='<div class="bangs"><div class="bang" data-k="mocNgay"><b>Thưởng theo sản phẩm: mốc đơn / ngày</b>';
+  c.mocNgay.forEach(x=>{ h+=rowM(x); });
+  h+='<button class="add" onclick="this.insertAdjacentHTML(\'beforebegin\',rowM(null))">＋ thêm dòng</button>'
+    +'<div class="r"><span>Sau mốc cuối: mỗi</span><input id="cBuocDon" value="'+vnd(c.buocDon)+'" inputmode="numeric"><span>đơn +</span><input id="cBuocTien" value="'+vnd(c.buocTien)+'" inputmode="numeric"></div></div>';
+  h+='<div class="bang" data-k="daNhan"><b>Mốc / ngày đã thưởng trước ngày áp dụng (mốc cao nhất mỗi SP)</b>';
+  Object.entries(c.mocDaNhan||{}).forEach(([k,v])=>{ h+=rowDn(k,v); });
+  h+='<button class="add" onclick="this.insertAdjacentHTML(\'beforebegin\',rowDn(\'\',0))">＋ thêm dòng</button></div></div>';
+  h+='<div class="bang" style="margin-top:12px"><b>Thưởng theo tháng (số SP đạt mức → thưởng)</b><div class="tblwrap"><table class="grid"><thead><tr><th class="l">Mức · tổng đơn tháng từ</th>'
+    +c.mocSp.map((n,j)=>'<th>Mốc '+(j+1)+' · số SP <input data-sp="'+j+'" value="'+n+'" inputmode="numeric" style="width:54px"></th>').join('')+'</tr></thead><tbody>';
+  c.tienThang.forEach((r,i)=>{ h+='<tr><td class="l">Mức '+(i+1)+' · từ <input data-muc="'+i+'" value="'+vnd(c.mucTu[i])+'" inputmode="numeric" style="width:80px"> đơn</td>'+r.map((t,j)=>'<td><input data-t="'+i+'-'+j+'" value="'+vnd(t)+'" inputmode="numeric"></td>').join('')+'</tr>'; });
+  h+='</tbody></table></div></div>';
+  h+='<div class="cfgrow"><button class="btn" onclick="luuCfg()">💾 Lưu quy tắc</button><button class="btn ghost" onclick="luuCfg(true)">Về mặc định</button>'
+    +'<span class="muted" style="font-size:12px">Đổi ngày áp dụng / bảng mốc thì mốc đã nhận được tính lại từ ngày áp dụng.</span></div>';
+  $('cfgForm').innerHTML=h;
+}
+function rowM(x){ return '<div class="r"><span>Đơn ≥</span><input data-a value="'+(x?vnd(x.moc):'')+'" inputmode="numeric"><span>thưởng</span><input data-b value="'+(x?vnd(x.tien):'')+'" inputmode="numeric"><button class="x" title="Xoá dòng" onclick="this.parentNode.remove()">✕</button></div>'; }
+function rowDn(k,v){ return '<div class="r"><span>SP</span><input data-a class="ten" value="'+esc(k)+'"><span>mốc</span><input data-b value="'+(v?vnd(v):'')+'" inputmode="numeric"><button class="x" title="Xoá dòng" onclick="this.parentNode.remove()">✕</button></div>'; }
+async function luuCfg(macDinh){
+  if(macDinh&&!confirm('Đưa mọi quy tắc về mặc định (theo bảng Chương trình thưởng PTSP)?')) return;
+  const cfg={batDau:$('cBatDau').value,dem:$('cDem').value,buocDon:so($('cBuocDon').value),buocTien:so($('cBuocTien').value)};
+  cfg.mocNgay=[...document.querySelectorAll('.bang[data-k="mocNgay"] .r')].filter(r=>r.querySelector('[data-a]')).map(r=>({moc:so(r.querySelector('[data-a]').value),tien:so(r.querySelector('[data-b]').value)}));
+  cfg.mocDaNhan={}; document.querySelectorAll('.bang[data-k="daNhan"] .r').forEach(r=>{ const k=r.querySelector('[data-a]').value.trim(), v=so(r.querySelector('[data-b]').value); if(k&&v) cfg.mocDaNhan[k]=v; });
+  cfg.mocSp=[0,1,2,3,4].map(j=>so(document.querySelector('[data-sp="'+j+'"]').value));
+  cfg.mucTu=[0,1,2].map(i=>so(document.querySelector('[data-muc="'+i+'"]').value));
+  cfg.tienThang=[0,1,2].map(i=>[0,1,2,3,4].map(j=>so(document.querySelector('[data-t="'+i+'-'+j+'"]').value)));
+  const r=await fetch('/api/salary/thuong-sp/cfg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(macDinh?{macDinh:true}:{cfg})});
+  const d=await r.json().catch(()=>({ok:false,message:'Lỗi '+r.status}));
+  if(!d.ok){alert(d.message||'Lỗi');return;}
+  $('cfgBox').open=true; load();
+}
+load();
+</script>
+</body>
+</html>
