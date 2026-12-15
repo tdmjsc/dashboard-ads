@@ -2672,7 +2672,20 @@ function whLoadZx(){
   });
   return whZxReady;
 }
+// Tiếng "tít" khi camera đọc được mã (người dùng yêu cầu 15/12/2026). iPhone cần mở khoá âm thanh lúc bấm nút Camera.
+let whActx = null;
+function whBeep(unlockOnly){
+  try {
+    whActx = whActx || new (window.AudioContext || window.webkitAudioContext)();
+    if (whActx.state === 'suspended') whActx.resume();
+    if (unlockOnly) { const s = whActx.createBufferSource(); s.buffer = whActx.createBuffer(1, 1, 22050); s.connect(whActx.destination); s.start(0); return; }
+    const o = whActx.createOscillator(), g = whActx.createGain();
+    o.type = 'square'; o.frequency.value = 1250; g.gain.value = 0.08;
+    o.connect(g); g.connect(whActx.destination); o.start(); o.stop(whActx.currentTime + 0.09);
+  } catch(e) {}
+}
 async function whCamStart(){
+  whBeep(true);
   const m = document.getElementById('whCamModal'), msg = document.getElementById('whCamMsg');
   document.getElementById('whCamTitle').textContent = whScanMode==='hoan' ? '📥 Quét nhận hàng hoàn' : '📦 Quét đóng gói';
   msg.textContent = 'Đang mở camera…'; m.classList.remove('hidden');
@@ -2755,6 +2768,7 @@ async function whCamLoop(){
       if (code && code === whCam.last && Date.now() - whCam.lastAt < 4000) whCam.lastAt = Date.now();
       else if (code) {
         whCam.busy = true; whCam.last = code; whCam.lastAt = Date.now();
+        whBeep();
         try { navigator.vibrate?.(80); } catch(e) {}
         const msg = document.getElementById('whCamMsg');
         msg.textContent = '⏳ ' + code;

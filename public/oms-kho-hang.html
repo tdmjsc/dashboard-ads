@@ -283,9 +283,20 @@ $('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 
 // ---------------- Âm báo ----------------
 let actx = null;
+// iPhone (Safari) chỉ cho phát âm khi AudioContext được tạo / mở khoá trong lúc người dùng bấm → mở khoá ở lần chạm đầu + nút camera
+function audioUnlock() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource();
+    s.buffer = b; s.connect(actx.destination); s.start(0);
+  } catch {}
+}
+document.addEventListener('pointerdown', audioUnlock, { once: true, capture: true });
 function beep(ok = true) {
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
     const o = actx.createOscillator(), g = actx.createGain();
     o.frequency.value = ok === true ? 1250 : ok === 'dup' ? 700 : 300; o.type = 'square';
     g.gain.value = 0.08; o.connect(g); g.connect(actx.destination); o.start();
@@ -613,6 +624,7 @@ async function readFrame(v) {
   return '';
 }
 async function startCam() {
+  audioUnlock();
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Trình duyệt không cho dùng camera (cần mở bằng https)');
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
