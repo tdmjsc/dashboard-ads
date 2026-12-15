@@ -1204,6 +1204,7 @@ app.use((req, res, next) => {
       '/ton-kho.html',             // Tồn kho (MISA AMIS)
       '/ten-hoa-don.html',         // Tên xuất hoá đơn theo lô
       '/thu-chi.html',             // Sổ quỹ tiền mặt (menu trong Kết quả kinh doanh)
+      '/loi-nhuan-mkt.html',       // Lợi nhuận theo NV Marketing (menu trong KQKD) — API /api/business-result
     ];
     const API_CHI_ADMIN =
          p.startsWith('/api/attribution')       // Đơn theo chiến dịch / nguồn
@@ -5078,11 +5079,16 @@ app.get('/api/business-result', async (req, res) => {
   // Tháng ĐÃ GHIM → trả bản chụp doanh thu / ngân sách / lương đã lưu, không gọi Sandbox/Meta.
   //   Số nhập tay của trang này (chi phí, lương sale/kế toán/kho, tick đơn chưa ship) vẫn đọc mới.
   //   ?boGhim=1 (chỉ để xem thử số mới) → bỏ qua bản ghim, tính lại từ đầu.
+  // ?theoNV=1 (trang Lợi nhuận theo NV Marketing) cần số từng NV → luôn tính từ báo cáo lương,
+  //   chỉ báo kèm số đã ghim của KQKD (kqkdGhim) để trang so.
+  const theoNV = req.query.theoNV === '1';
+  let kqkdGhim = null;
   if (req.query.boGhim !== '1') {
     let ghim = null;
     try { ghim = kqkdGhimRead().months[month] || null; }
     catch (e) { console.error('[KQKD-GHIM]', e.message); }
-    if (ghim && ghim.so) {
+    if (ghim && ghim.so && theoNV) kqkdGhim = { at: ghim.at, by: ghim.by || '', so: ghim.so };
+    else if (ghim && ghim.so) {
       return res.json({
         ok: true, month, since, until, thueSuat: THUE_SUAT,
         tay: kqkdOf(month), luongKhac: luongKhacOf(month),
@@ -5109,6 +5115,8 @@ app.get('/api/business-result', async (req, res) => {
       ptsp: { managers: repPTSP.managers },
       ptspManual: PTSP_MANUAL[month] || {},
       tay: kqkdOf(month), luongKhac: luongKhacOf(month),
+      ...(kqkdGhim ? { kqkdGhim } : {}),
+      ...(theoNV ? { salGhim: { mkt: !!repMKT.ghim, ptsp: !!repPTSP.ghim } } : {}),
       lastUpdated: new Date().toISOString(),
     });
   } catch (e) {

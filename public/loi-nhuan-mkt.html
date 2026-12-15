@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="vi" data-ui="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lợi nhuận theo NV Marketing</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;}
+  body{margin:0;background:#1A2332;color:#F1FAEE;font-family:Inter,system-ui,sans-serif;}
+  header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.08);padding:14px 20px 0;position:sticky;top:0;z-index:20;}
+  .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+  h1{font-family:'Space Grotesk';font-size:17px;margin:0;font-weight:600;}
+  .sub{font-size:12px;color:#8EAAAB;margin:3px 0 0;}
+  .ctrl{display:flex;align-items:center;gap:7px;}
+  .ctrl label{font-size:12px;color:#A3BFC0;}
+  input[type=month],select{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#F1FAEE;border-radius:8px;padding:7px 10px;font-size:13px;font-family:inherit;color-scheme:dark;}
+  .btn{background:#2D8B8B;color:#fff;border:none;border-radius:8px;padding:8px 15px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
+  .btn:hover{opacity:.9;} .btn:disabled{opacity:.45;cursor:not-allowed;}
+  .link{color:#A8DADC;text-decoration:none;font-size:13px;padding:7px 11px;border:1px solid rgba(168,218,220,.25);border-radius:8px;white-space:nowrap;background:none;cursor:pointer;font-family:inherit;}
+  .link:hover{background:rgba(168,218,220,.1);}
+  .user-badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#A8DADC;background:rgba(168,218,220,.1);border:1px solid rgba(168,218,220,.2);padding:7px 12px;border-radius:9px;font-weight:600;white-space:nowrap;}
+  /* Menu nhỏ của mục Kết quả kinh doanh (giống ket-qua-kinh-doanh.html) */
+  .subnav{display:flex;gap:4px;margin-top:12px;overflow-x:auto;}
+  .subnav a{color:#A3BFC0;text-decoration:none;font-size:13px;font-weight:600;padding:9px 14px;border-bottom:2px solid transparent;white-space:nowrap;}
+  .subnav a:hover{color:#F1FAEE;}
+  .subnav a.on{color:#fff;border-bottom-color:#2D8B8B;}
+
+  main{padding:20px;max-width:1320px;margin:0 auto;}
+  .status{font-size:13px;color:#A3BFC0;margin-bottom:14px;line-height:1.6;}
+  .warn{color:#FFC56B;} .err{color:#ff9b8a;}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:18px;}
+  .kpi{background:#233142;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:15px 17px;}
+  .kpi .lb{font-size:11px;color:#A3BFC0;text-transform:uppercase;letter-spacing:.4px;font-weight:600;}
+  .kpi .vl{font-family:'Space Grotesk';font-size:22px;font-weight:600;margin-top:7px;letter-spacing:-.4px;font-variant-numeric:tabular-nums;}
+  .kpi .hint{font-size:11px;color:#6F8B8D;margin-top:4px;line-height:1.5;}
+  .kpi.pos .vl{color:#7BE3B5;} .kpi.neg .vl{color:#ff9b8a;}
+  .kpi.hl{background:linear-gradient(135deg,#2A3A4E,#2E4054);border-color:rgba(123,227,181,.28);}
+
+  .opts{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-bottom:12px;font-size:13px;color:#D0E3E1;}
+  .opts label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;}
+  .opts input[type=checkbox]{accent-color:#2D8B8B;width:15px;height:15px;}
+
+  .card{background:#233142;border:1px solid rgba(255,255,255,.07);border-radius:13px;overflow:hidden;margin-bottom:18px;}
+  .card-h{padding:13px 18px;border-bottom:1px solid rgba(255,255,255,.07);font-weight:600;font-size:14px;font-family:'Space Grotesk';display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .card-h .t{margin-right:auto;}
+  .scroll{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;}
+  th{padding:10px 12px;font-size:11px;color:#A3BFC0;text-transform:uppercase;letter-spacing:.3px;font-weight:600;text-align:right;white-space:nowrap;cursor:pointer;user-select:none;border-bottom:1px solid rgba(255,255,255,.08);background:#1F2B3A;}
+  th:first-child{text-align:left;}
+  th.sorted{color:#fff;}
+  td{padding:10px 12px;font-size:13px;border-top:1px solid rgba(255,255,255,.04);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  td:first-child{text-align:left;}
+  tr.nv{cursor:pointer;} tr.nv:hover td{background:rgba(255,255,255,.03);}
+  tr.nv.admin td:first-child{color:#A3BFC0;font-style:italic;}
+  tr.sum td{background:rgba(255,255,255,.04);font-weight:600;border-top:1px solid rgba(255,255,255,.14);}
+  tr.mem td:first-child{padding-left:30px;color:#A3BFC0;}
+  .pos{color:#7BE3B5;} .neg{color:#ff9b8a;} .dim{color:#6F8B8D;}
+  .bar{position:relative;display:inline-block;width:90px;height:8px;background:rgba(255,255,255,.06);border-radius:4px;vertical-align:middle;margin-right:8px;overflow:hidden;}
+  .bar i{position:absolute;top:0;bottom:0;border-radius:4px;}
+  .tag{font-size:10px;padding:2px 6px;border-radius:5px;margin-left:6px;font-weight:600;background:rgba(168,218,220,.12);color:#A8DADC;}
+  tr.det td{background:#1E2938;text-align:left;white-space:normal;padding:12px 18px 14px 30px;}
+  .det-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));max-width:min(900px,calc(100vw - 90px));gap:6px 28px;font-size:12.5px;color:#D0E3E1;}
+  .det-grid b{font-weight:600;color:#A3BFC0;display:block;margin:6px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.3px;}
+  .det-grid .r{display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums;}
+  .note{font-size:11.5px;color:#6F8B8D;line-height:1.75;}
+  .note b{color:#A3BFC0;}
+  @media (max-width:760px){
+    header{padding:10px 12px 0;} main{padding:12px;}
+    .kpi .vl{font-size:18px;}
+    .bar{display:none;}
+  }
+</style>
+<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div style="flex:1;min-width:180px;">
+      <h1>👥 Lợi nhuận theo NV Marketing</h1>
+      <p class="sub">Mỗi nhân viên marketing mang lại bao nhiêu lợi nhuận cho công ty trong tháng</p>
+    </div>
+    <div class="ctrl"><label>Tháng</label><input type="month" id="month"></div>
+    <button class="btn" id="refreshBtn">Xem</button>
+    <a href="/" class="link">← Dashboard</a>
+    <a href="/salary.html" class="link">Lương MKT</a>
+    <span class="user-badge" id="userBadge"></span>
+    <a href="/logout" class="link">Đăng xuất</a>
+  </div>
+  <nav class="subnav">
+    <a href="/ket-qua-kinh-doanh.html">📊 Kết quả kinh doanh</a>
+    <a href="/loi-nhuan-mkt.html" class="on">👥 Lợi nhuận theo NV MKT</a>
+    <a href="/thu-chi.html">💵 Thu chi tiền mặt</a>
+  </nav>
+</header>
+
+<main>
+  <div class="status" id="status">Đang tải…</div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="opts" id="opts" hidden>
+    <label title="Chi phí chung = lương PTSP, sale, kế toán, kho + các chi phí nhập ở trang Kết quả kinh doanh">
+      Chi phí chung:
+      <select id="phanBo">
+        <option value="khong">Không phân bổ</option>
+        <option value="dt">Phân bổ theo doanh thu</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="theoTeam"> Gộp theo team</label>
+    <label><input type="checkbox" id="hienAdmin" checked> Hiện dòng Admin</label>
+  </div>
+
+  <div class="card" id="tblCard" hidden>
+    <div class="card-h"><span class="t">Lợi nhuận từng nhân viên</span>
+      <button class="link" id="csvBtn" type="button">⬇ Xuất CSV</button></div>
+    <div class="scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  </div>
+
+  <div class="note">
+    <b>Cách tính</b> (cùng số với trang Lương MKT và Kết quả kinh doanh, công thức chung <code>salary-calc.js</code>):<br>
+    • <b>Doanh thu, giá vốn</b> = số của nhân viên ở bảng Lương MKT (đơn đã giao + đã thanh toán trên Sandbox, đơn OMS chi nhánh được tick, các kênh nhập tay Thái / Pushsale / Sàn, phần TikTok-Shopee ghi nhận cho NV). Doanh thu đơn chưa ship chỉ tính khi đã tick ở trang Kết quả kinh doanh.<br>
+    • <b>CP quảng cáo</b> = chi tiêu Meta của camp mang tên NV, đã cộng thuế (như cột Chi phí QC trang Lương MKT).<br>
+    • <b>Lương NV</b> = chi phí công ty trả cho NV = thực nhận ở trang Lương MKT (hoa hồng 2% + lương cứng + thưởng + HH leader − phạt − BHXH) <b>cộng lại BHXH</b> (BHXH vẫn là chi phí công ty nên tính cho chính NV đó). Dòng Admin không trừ lương (Admin là chủ; giống Kết quả kinh doanh).<br>
+    • <b>Lợi nhuận NV mang về</b> = Doanh thu − Giá vốn − Chi phí quảng cáo − Lương NV.<br>
+    • <b>Chi phí chung</b> (lương PTSP, sale, kế toán, kho, chi phí nhập ở Kết quả kinh doanh) không nằm trong công thức trên; chọn “Phân bổ theo doanh thu” để xem thêm cột <b>LN sau phân bổ</b> (chia theo tỷ lệ doanh thu).<br>
+    • <b>LN / 1đ QC</b> = Lợi nhuận ÷ CP quảng cáo: mỗi 1 đồng quảng cáo NV tiêu mang về bao nhiêu đồng lợi nhuận.<br>
+    • Bấm vào một dòng để xem chi tiết doanh thu theo kênh và các khoản lương.
+  </div>
+</main>
+
+<script src="/salary-calc.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const vnd=n=>(Math.round(Number(n)||0)).toLocaleString('vi-VN');
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pct=(a,b)=>b?(Math.round(a/b*1000)/10).toLocaleString('vi-VN')+'%':'—';
+const cls=n=>n>0?'pos':n<0?'neg':'dim';
+
+// Mặc định THÁNG TRƯỚC (như Kết quả kinh doanh)
+(function(){
+  const q=new URLSearchParams(location.search).get('month');
+  if(q && /^\d{4}-\d{2}$/.test(q)){ $('month').value=q; return; }
+  const n=new Date(), p=new Date(n.getFullYear(), n.getMonth()-1, 1);
+  $('month').value=`${p.getFullYear()}-${String(p.getMonth()+1).padStart(2,'0')}`;
+})();
+try{
+  const o=JSON.parse(localStorage.getItem('lnMktOpts')||'{}');
+  if(o.phanBo) $('phanBo').value=o.phanBo;
+  $('theoTeam').checked=!!o.theoTeam;
+  if(o.hienAdmin===false) $('hienAdmin').checked=false;
+}catch(e){}
+function luuOpts(){ try{ localStorage.setItem('lnMktOpts', JSON.stringify({phanBo:$('phanBo').value, theoTeam:$('theoTeam').checked, hienAdmin:$('hienAdmin').checked})); }catch(e){} }
+
+let RAW=null, MKT=null, ROWS=[], SORT={k:'lnGop', dir:-1}, MO={};
+
+async function load(){
+  const month=$('month').value;
+  $('refreshBtn').disabled=true;
+  RAW=null; MO={};
+  $('status').innerHTML='<span class="warn">Đang tính doanh thu, chi tiêu Meta, lương từng nhân viên… tháng chưa ghim bảng lương mất ~20–35 giây.</span>';
+  $('kpis').innerHTML=''; $('tblCard').hidden=true; $('opts').hidden=true;
+  try{
+    const r=await fetch('/api/business-result?theoNV=1&month='+month);
+    if(r.status===401){ location.href='/login'; return; }
+    if(r.status===403){ $('status').innerHTML='<span class="err">Chỉ quản trị viên xem được trang này.</span>'; return; }
+    const d=await r.json();
+    if(!d.ok){ $('status').innerHTML='<span class="err">❌ '+esc(d.message||'Lỗi')+'</span>'; return; }
+    if(d.manualOnly || !d.mkt || !d.mkt.rows){
+      $('status').innerHTML='Tháng <b>'+month+'</b> trước khi có hệ thống ads: chỉ có số tổng nhập tay, không có số theo từng nhân viên.'; return;
+    }
+    RAW=d;
+    MKT=SalaryCalc.tinhLuongMKT(d.mkt.rows, d.mktManual, {
+      tyLe:d.mkt.tyLe, teamLead:d.mkt.teamLead, roster:d.mkt.roster,
+      ttsp:{ auto:d.mkt.ttsp, cfg:d.mktTtsp },
+    });
+    let st='Tháng <b>'+month+'</b> ('+d.since+' → '+d.until+') · cập nhật '+new Date(d.lastUpdated).toLocaleString('vi-VN');
+    const sg=d.salGhim||{};
+    if(sg.mkt) st+=' · <span style="color:#7BE3B5">🔒 bảng lương MKT đã ghim</span>';
+    else st+=' · <span class="warn">bảng lương MKT chưa ghim (số tính mới, có thể còn đổi)</span>';
+    $('status').innerHTML=st;
+    ve();
+  }catch(e){ $('status').innerHTML='<span class="err">Lỗi kết nối: '+esc(e.message)+'</span>'; }
+  finally{ $('refreshBtn').disabled=false; }
+}
+
+/* Chi phí chung của tháng — đúng các khoản trang Kết quả kinh doanh trừ ngoài lương MKT */
+function chiPhiChung(){
+  const tay=RAW.tay||{}, lk=(RAW.luongKhac&&RAW.luongKhac.tong)||{};
+  const ptsp=SalaryCalc.tinhLuongPTSP((RAW.ptsp||{}).managers, RAW.ptspManual).tong||0;
+  const bp={ sale:+tay.luongSale||0, keToan:+tay.luongKeToan||0, kho:+tay.luongKho||0 };
+  ['sale','keToan','kho'].forEach(k=>{ if(+lk[k]) bp[k]=+lk[k]; });
+  const cpList=Array.isArray(tay.chiPhiList)?tay.chiPhiList:[];
+  const chiPhi=cpList.reduce((s,x)=>s+(+x.soTien||0),0);
+  const items=[['Lương PTSP',ptsp],['Lương sale',bp.sale],['Lương kế toán',bp.keToan],['Lương kho',bp.kho]]
+    .concat(cpList.map(x=>[x.ten||'Chi phí',+x.soTien||0])).filter(x=>x[1]);
+  return { tong:ptsp+bp.sale+bp.keToan+bp.kho+chiPhi, items };
+}
+
+/* Số từng NV (hàm thuần trên MKT.list) */
+function tinhDong(){
+  const tinhCS=!!(+(RAW.tay||{}).tinhDonChuaShip);
+  return MKT.list.map(x=>{
+    const ch=x.m.channels||{};
+    const chuaShip=+((ch.donchuaship||{}).dt)||0;
+    const DT=x.DT-(tinhCS?0:chuaShip);
+    // Lương NV = thực nhận + BHXH (người dùng 15/12/2026: BHXH vẫn là chi phí công ty, tính cho NV đó)
+    const luong=x.laAdmin?0:x.tn+(+x.m.bhxh||0);
+    // Công thức người dùng chốt 15/12/2026: Doanh thu − Giá vốn − Chi phí quảng cáo − Lương NV
+    const lnGop=DT-x.GV-x.QC-luong;
+    return { name:x.name, key:x.key, laAdmin:x.laAdmin, x, DT, QC:x.QC, GV:x.GV, PS:x.PS, luong, lnGop,
+      chuaShipBo: tinhCS?0:chuaShip };
+  }).filter(r=>r.DT||r.QC||r.GV||r.luong||r.PS);
+}
+
+function phanBo(rows){
+  const cp=chiPhiChung();
+  const tongDT=rows.reduce((s,r)=>s+Math.max(0,r.DT),0);
+  const on=$('phanBo').value==='dt' && tongDT>0;
+  let conLai=on?cp.tong:0;
+  const posRows=rows.filter(r=>r.DT>0);
+  rows.forEach(r=>{ r.cpChung=0; });
+  if(on){
+    posRows.forEach((r,i)=>{
+      // dòng cuối nhận phần dư làm tròn để tổng khớp đúng
+      r.cpChung = i===posRows.length-1 ? conLai : Math.round(cp.tong*r.DT/tongDT);
+      conLai-=r.cpChung;
+    });
+  }
+  rows.forEach(r=>{ r.lnRong=r.lnGop-r.cpChung; r.bien=r.DT?r.lnGop/r.DT:null; r.roi=r.QC?r.lnGop/r.QC:null; });
+  return cp;
+}
+
+// Gộp theo team: lead + thành viên (teamLead từ báo cáo lương = team ở trang Nhân viên)
+function gopTeam(rows){
+  const tl=RAW.mkt.teamLead||{}, K=SalaryCalc.normKey;
+  const byKey={}; rows.forEach(r=>byKey[r.key]=r);
+  const used=new Set(), out=[];
+  Object.keys(tl).forEach(lead=>{
+    const lk=K(lead);
+    const mem=[byKey[lk]].concat((tl[lead]||[]).map(n=>byKey[K(n)])).filter(Boolean).filter(r=>!used.has(r.key));
+    if(!mem.length) return;
+    mem.forEach(r=>used.add(r.key));
+    const g={ name:'Team '+lead, key:'team:'+lk, team:true, mem, laAdmin:false };
+    ['DT','QC','GV','PS','luong','lnGop','cpChung','lnRong'].forEach(f=>g[f]=mem.reduce((s,r)=>s+r[f],0));
+    g.bien=g.DT?g.lnGop/g.DT:null; g.roi=g.QC?g.lnGop/g.QC:null;
+    out.push(g);
+  });
+  rows.forEach(r=>{ if(!used.has(r.key)) out.push(r); });
+  return out;
+}
+
+const COLS=[
+  {k:'name',   lb:'Nhân viên'},
+  {k:'DT',     lb:'Doanh thu'},
+  {k:'GV',     lb:'Giá vốn'},
+  {k:'QC',     lb:'CP quảng cáo'},
+  {k:'luong',  lb:'Lương NV'},
+  {k:'lnGop',  lb:'Lợi nhuận'},
+  {k:'bien',   lb:'Biên LN'},
+  {k:'roi',    lb:'LN / 1đ QC'},
+  {k:'cpChung',lb:'CP chung', opt:'pb'},
+  {k:'lnRong', lb:'LN sau phân bổ', opt:'pb'},
+];
+
+function ve(){
+  if(!RAW||!MKT) return;
+  luuOpts();
+  const all=tinhDong();
+  const cp=phanBo(all);
+  const hienAdmin=$('hienAdmin').checked;
+  let rows=hienAdmin?all:all.filter(r=>!r.laAdmin);
+  if($('theoTeam').checked) rows=gopTeam(rows);
+  ROWS=rows;
+  const cols=COLS.filter(c=>!(false)&&!(c.opt==='pb'&&$('phanBo').value!=='dt'));
+
+  // ── KPI ──
+  MKT.list.forEach(x=>{ x.bhxhNv=+x.m.bhxh||0; });
+  const nv=all.filter(r=>!r.laAdmin), ad=all.find(r=>r.laAdmin);
+  const sum=(arr,f)=>arr.reduce((s,r)=>s+r[f],0);
+  const lnNV=sum(nv,'lnGop'), lnAll=sum(all,'lnGop');
+  const lnCty=lnAll-sum(all,'PS')-cp.tong;   // phí sàn không nằm trong LN từng NV nhưng là chi phí công ty
+  const best=nv.slice().sort((a,b)=>b.lnGop-a.lnGop)[0];
+  const lo=nv.filter(r=>r.lnGop<0);
+  let k='';
+  k+=kpi('Lợi nhuận NV marketing mang về', lnNV, 'hl '+(lnNV>=0?'pos':'neg'), nv.length+' nhân viên · biên '+pct(lnNV,sum(nv,'DT'))+' doanh thu');
+  if(ad) k+=kpi('Dòng Admin (TikTok/Shopee, đơn chưa gán NV)', ad.lnGop, ad.lnGop>=0?'pos':'neg', 'Doanh thu '+vnd(ad.DT)+' ₫');
+  k+=kpi('Chi phí chung', -cp.tong, 'neg', cp.items.map(i=>esc(i[0])+' '+vnd(i[1])).join(' · ')||'Chưa có');
+  k+=kpi('LN trước thuế công ty', lnCty, lnCty>=0?'pos':'neg',
+    'Tổng lợi nhuận các dòng − phí sàn − chi phí chung · lương MKT tính cả BHXH '+vnd(sum(MKT.list.filter(x=>!x.laAdmin),'bhxhNv'))+' ₫ (trang KQKD chưa tính)'+(RAW.kqkdGhim?' · KQKD đã ghim: '+vnd(lnGhim())+' ₫':''));
+  if(best) k+=kpi('Mang lại nhiều nhất', best.lnGop, 'pos', esc(best.name)+(lo.length?' · '+lo.length+' NV đang lỗ':''));
+  $('kpis').innerHTML=k;
+
+  // ── Bảng ──
+  const sk=SORT.k;
+  rows.sort((a,b)=>{
+    if(sk==='name') return SORT.dir*String(a.name).localeCompare(b.name,'vi');
+    const va=a[sk]==null?-Infinity:a[sk], vb=b[sk]==null?-Infinity:b[sk];
+    return SORT.dir*(va-vb);
+  });
+  $('thead').innerHTML='<tr>'+cols.map(c=>'<th data-k="'+c.k+'" class="'+(c.k===sk?'sorted':'')+'">'+c.lb+(c.k===sk?(SORT.dir>0?' ▲':' ▼'):'')+'</th>').join('')+'</tr>';
+  const maxAbs=Math.max(1,...rows.map(r=>Math.abs(r.lnGop)));
+  let h='';
+  rows.forEach(r=>{
+    h+=dongHtml(r,cols,maxAbs,'');
+    if(r.team && MO[r.key]) r.mem.slice().sort((a,b)=>b.lnGop-a.lnGop).forEach(m=>{
+      h+=dongHtml(m,cols,maxAbs,'mem');
+      if(MO[m.key]) h+='<tr class="det"><td colspan="'+cols.length+'">'+chiTiet(m)+'</td></tr>';
+    });
+    if(!r.team && MO[r.key]) h+='<tr class="det"><td colspan="'+cols.length+'">'+chiTiet(r)+'</td></tr>';
+  });
+  const T={name:'Tổng'+(hienAdmin?'':' (không gồm Admin)')};
+  const src=hienAdmin?all:nv;
+  ['DT','QC','GV','PS','luong','lnGop','cpChung','lnRong'].forEach(f=>T[f]=sum(src,f));
+  T.bien=T.DT?T.lnGop/T.DT:null; T.roi=T.QC?T.lnGop/T.QC:null;
+  h+='<tr class="sum">'+cols.map(c=>'<td>'+o(T,c.k,null)+'</td>').join('')+'</tr>';
+  $('tbody').innerHTML=h;
+  $('opts').hidden=false; $('tblCard').hidden=false;
+}
+function lnGhim(){
+  // LN trước thuế theo số đã ghim ở KQKD (như computeKQKD): phần tự động lấy bản ghim,
+  // lương sale / kế toán / kho + chi phí nhập tay đọc mới.
+  const so=RAW.kqkdGhim.so, tay=RAW.tay||{};
+  const dt=(+so.doanhThuTong||0)-((+tay.tinhDonChuaShip)?0:(+so.doanhThuChuaShip||0));
+  const ptspMoi=SalaryCalc.tinhLuongPTSP((RAW.ptsp||{}).managers, RAW.ptspManual).tong||0;
+  const cpKhac=chiPhiChung().tong-ptspMoi;
+  return dt-(+so.nganSach||0)-(+so.giaVon||0)-(+so.phiSan||0)-(+so.luongMkt||0)-(+so.luongPtsp||0)-cpKhac;
+}
+function kpi(lb,v,c,hint){ return '<div class="kpi '+c+'"><div class="lb">'+lb+'</div><div class="vl">'+vnd(v)+' ₫</div><div class="hint">'+(hint||'')+'</div></div>'; }
+function o(r,k,maxAbs){
+  if(k==='name') return '<b>'+esc(r.name)+'</b>';
+  if(k==='bien') return r.bien==null?'<span class="dim">—</span>':'<span class="'+cls(r.bien)+'">'+(Math.round(r.bien*1000)/10).toLocaleString('vi-VN')+'%</span>';
+  if(k==='roi') return r.roi==null?'<span class="dim">—</span>':'<span class="'+cls(r.roi)+'">'+(Math.round(r.roi*100)/100).toLocaleString('vi-VN')+'</span>';
+  const v=r[k]||0;
+  if(k==='lnGop'||k==='lnRong'){
+    let bar='';
+    if(maxAbs && k==='lnGop'){
+      const w=Math.min(50,Math.abs(v)/maxAbs*50);
+      bar='<span class="bar"><i style="'+(v>=0?'left:50%;background:#7BE3B5':'right:50%;background:#ff9b8a')+';width:'+w+'%"></i></span>';
+    }
+    return bar+'<b class="'+cls(v)+'">'+vnd(v)+'</b>';
+  }
+  return v?vnd(v):'<span class="dim">0</span>';
+}
+function dongHtml(r,cols,maxAbs,extra){
+  const c=['nv',r.laAdmin?'admin':'',extra].filter(Boolean).join(' ');
+  return '<tr class="'+c+'" data-key="'+esc(r.key)+'">'+cols.map((col,i)=>{
+    if(i===0){
+      let n=(r.team?(MO[r.key]?'▾ ':'▸ '):'')+'<b>'+esc(r.name)+'</b>';
+      if(r.team) n+='<span class="tag">'+r.mem.length+' người</span>';
+      if(r.laAdmin) n+='<span class="tag">không trừ lương</span>';
+      return '<td>'+n+'</td>';
+    }
+    return '<td>'+o(r,col.k,maxAbs)+'</td>';
+  }).join('')+'</tr>';
+}
+function chiTiet(r){
+  const x=r.x, ch=x.m.channels||{};
+  const line=(lb,v)=>v?'<div class="r"><span>'+lb+'</span><span>'+vnd(v)+'</span></div>':'';
+  let dt='<b>Doanh thu</b>'+line('Tự động (Sandbox + OMS)',x.autoDT)
+    +line('Thái Lan (nhập tay)',(ch.thailan||{}).dt)+line('Pushsale (nhập tay)',(ch.pushsale||{}).dt)
+    +line('Sàn TMĐT (nhập tay)',(ch.san||{}).dt)+line('Đơn chưa ship (nhập tay)',(ch.donchuaship||{}).dt)
+    +line('TikTok + Shopee ghi nhận',x.ttsp.dt)
+    +(r.chuaShipBo?line('− Đơn chưa ship (KQKD chưa tick)',-r.chuaShipBo):'');
+  let cp='<b>Chi phí</b>'+line('CP quảng cáo tự động',x.autoQC)+line('CP quảng cáo kênh nhập tay',x.manQC+(x.ttsp.qc||0))
+    +line('Giá vốn tự động',x.autoGV)+line('Giá vốn kênh nhập tay',x.manGV+(x.ttsp.gv||0))
+    ;
+  let lg='<b>Lương'+(r.laAdmin?' (không tính vào chi phí)':'')+'</b>'+line('Hoa hồng 2%',x.l2)+line('Lương cứng',x.m.luongCung)
+    +line('Thưởng',x.thuong)+line('HH leader',x.hl)+line('Phạt',-x.m.phat)+line('BHXH (trừ vào thực nhận)',-x.m.bhxh)
+    +line('Thực nhận',x.tn)+line('+ BHXH công ty vẫn chi',x.m.bhxh)
+    +'<div class="r"><span>Lương NV tính vào chi phí</span><span><b style="display:inline;color:#F1FAEE">'+vnd(r.luong)+'</b></span></div>';
+  return '<div class="det-grid"><div>'+dt+'</div><div>'+cp+'</div><div>'+lg+'</div></div>';
+}
+
+$('thead').addEventListener('click',e=>{
+  const th=e.target.closest('th'); if(!th) return;
+  const k=th.dataset.k;
+  SORT = SORT.k===k ? {k, dir:-SORT.dir} : {k, dir:k==='name'?1:-1};
+  ve();
+});
+$('tbody').addEventListener('click',e=>{
+  const tr=e.target.closest('tr.nv'); if(!tr) return;
+  const k=tr.dataset.key; MO[k]=!MO[k]; ve();
+});
+['phanBo','theoTeam','hienAdmin'].forEach(id=>$(id).addEventListener('change',ve));
+$('refreshBtn').addEventListener('click',load);
+$('month').addEventListener('change',load);
+
+$('csvBtn').addEventListener('click',()=>{
+  const cols=COLS.filter(c=>!(false)&&!(c.opt==='pb'&&$('phanBo').value!=='dt'));
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const val=(r,k)=>k==='name'?r.name:(k==='bien'||k==='roi')?(r[k]==null?'':Math.round(r[k]*10000)/10000):Math.round(r[k]||0);
+  const lines=[cols.map(c=>q(c.lb)).join(',')].concat(ROWS.map(r=>cols.map(c=>q(val(r,c.k))).join(',')));
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['﻿'+lines.join('\n')],{type:'text/csv;charset=utf-8'}));
+  a.download='loi-nhuan-nv-mkt-'+$('month').value+'.csv'; a.click();
+});
+
+fetch('/api/me').then(r=>r.ok?r.json():null).then(me=>{
+  if(me&&me.displayName){ $('userBadge').textContent='👤 '+me.displayName; }
+}).catch(()=>{});
+load();
+</script>
+</body>
+</html>
