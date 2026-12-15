@@ -4078,6 +4078,9 @@ global.__nvDaNghi = name => { try { refreshEmployees(); } catch (e) {} return la
 const SALARY_STATUS_PARAM = process.env.SALARY_STATUS_PARAM || 'giaoHangTrangThaiMa';
 const SALARY_VAL_GIAO = process.env.SALARY_VAL_GIAO || '31';  // 31 = Đã giao hàng
 const SALARY_VAL_TT = process.env.SALARY_VAL_TT || '32';      // 32 = Đã thanh toán
+// loaiDoanhSo của Sandbox (mã JS trang 15/12/2026): 1 tổng, 2 xác nhận, 3 tạm tính, 5 huỷ vận đơn, 6 đang hoàn, 7 đã hoàn,
+// 8 đang chuyển, 9 giao thành công, 10 thực tế, 11 chờ đối soát, 12 giao 1 phần. Bảng lương dùng 9 ('' = tắt).
+const SALARY_LOAI_DS = process.env.SALARY_LOAI_DS === '' ? null : +(process.env.SALARY_LOAI_DS || 9);
 const castVal = v => (v !== '' && !isNaN(+v)) ? +v : v;
 
 // Báo cáo lead theo nhân sự + tham số lọc thêm (vd trạng thái giao/thanh toán)
@@ -4119,6 +4122,12 @@ async function productQtyByUser(since, until, marketingUserId, extra) {
   if (payload.khongGioiHanNgayChot !== undefined && !(j && (j.success ?? j.Success))) {
     const { khongGioiHanNgayChot, ...rest } = extra || {};
     return productQtyByUser(since, until, marketingUserId, rest);
+  }
+  // Báo cáo SP không nhận loaiDoanhSo → cộng 2 trạng thái giao hàng (Đã giao + Đã thanh toán), không để giá vốn = 0
+  if (payload.loaiDoanhSo !== undefined && !(j && (j.success ?? j.Success))) {
+    const { loaiDoanhSo, ...rest } = extra || {};
+    const a = await Promise.all([SALARY_VAL_GIAO, SALARY_VAL_TT].map(v => productQtyByUser(since, until, marketingUserId, { ...rest, [SALARY_STATUS_PARAM]: castVal(v) })));
+    return a.flat();
   }
   const d = (j && j.data) || {};
   const arr = Array.isArray(d.productGridTable) ? d.productGridTable : [];
@@ -4276,7 +4285,7 @@ const SALARY_SAMPLE = {
    từng SP (giá vốn). Đã đối chiếu 14/10/2026 tháng 8: Shopee 85.252.625 + TikTok 39.894.000 = 125.146.625.
    Báo cáo lương theo nhân sự BỎ QUA strIdNguonDuLieu (chỉ nhận idLandingSanPham, mỗi lần 1 id). */
 const TTSP_TIKTOK = /tik\s*tok|tiktok|tt\s*shop/i, TTSP_SHOPEE = /shopee|shoppe/i;
-async function ttspAdminPortion(since, until, { p, vals, adminId, priceOf, kx }) {
+async function ttspAdminPortion(since, until, { loc, adminId, priceOf, kx }) {
   const src = await sandboxSourceReport(since, until);
   const srcRows = (((src.json || {}).data || {}).tableData) || [];
   const nguon = srcRows.map(r => ({ ten: String(r.landingTen || r.tenNguon || r.ten || '').trim(), id: r.id ? String(r.id) : '' }))
@@ -4286,7 +4295,7 @@ async function ttspAdminPortion(since, until, { p, vals, adminId, priceOf, kx })
   if (nguon.some(x => !x.id)) return { ok: false, ...base, loi: 'Không đọc được id nguồn TikTok/Shopee' };
   if (!adminId) return { ok: false, ...base, loi: 'Không thấy id Admin trong báo cáo' };
   const extra = { strIdNguonDuLieu: [...new Set(nguon.map(x => x.id))].join(',') };
-  const items = (await Promise.all(vals.map(v => productQtyByUser(since, until, adminId, { [p]: v, ...extra, ...(kx || {}) })))).flat();
+  const items = (await Promise.all(loc.map(l => productQtyByUser(since, until, adminId, { ...l, ...extra, ...(kx || {}) })))).flat();
   return {
     ok: true,
     dt: Math.round(items.reduce((s, x) => s + x.doanhSo, 0)),
@@ -4312,13 +4321,24 @@ async function buildSalaryReport(since, until) {
     const add = arr => { for (const r of arr) { if (!r.name) continue; const k = normProd(r.name); if (!map[k]) map[k] = { name: r.name, id: r.id, doanhthu: 0, soDon: 0, soSP: 0 }; map[k].doanhthu += r.doanhthu; map[k].soDon += r.soDon; map[k].soSP += r.soSP; if (r.id) map[k].id = r.id; } };
 
     let meta, kx = {}, kieuLoi = '';
+    // Bộ lọc doanh số: "DS giao thành công" của Sandbox (loaiDoanhSo 9, như báo cáo người dùng đối chiếu 15/12/2026);
+    // Sandbox từ chối thì quay về cộng 2 trạng thái giao hàng (Đã giao + Đã thanh toán) như trước.
+    let loc = [{ [p]: castVal(SALARY_VAL_GIAO) }, { [p]: castVal(SALARY_VAL_TT) }];
     if (useConfig) {
-      // Lấy doanh thu thật theo 2 trạng thái (đã giao + đã thanh toán), Ngày tạo contact + Không giới hạn ngày chốt
+      // Ngày tạo contact + Không giới hạn ngày chốt
       const mP = metaSpendByEmployee(since, until);
-      const g = await salaryLeadReport(since, until, { [p]: castVal(SALARY_VAL_GIAO) });
-      kx = g.kx; kieuLoi = g.loi || '';
-      const [ttJ, m] = await Promise.all([sandboxReportEx(since, until, { [p]: castVal(SALARY_VAL_TT), ...kx }), mP]);
-      meta = m; add(reportRowsEx(g.json)); add(reportRowsEx(ttJ));
+      let g = SALARY_LOAI_DS ? await salaryLeadReport(since, until, { loaiDoanhSo: SALARY_LOAI_DS }) : null;
+      if (g && (g.json && (g.json.success ?? g.json.Success))) {
+        loc = [{ loaiDoanhSo: SALARY_LOAI_DS }];
+        kx = g.kx; kieuLoi = g.loi || '';
+        meta = await mP; add(reportRowsEx(g.json));
+      } else {
+        if (SALARY_LOAI_DS) kieuLoi = 'Sandbox không nhận lọc "DS giao thành công": dùng trạng thái Đã giao + Đã thanh toán';
+        g = await salaryLeadReport(since, until, loc[0]);
+        kx = g.kx; if (g.loi) kieuLoi = (kieuLoi ? kieuLoi + ' · ' : '') + g.loi;
+        const [ttJ, m] = await Promise.all([sandboxReportEx(since, until, { ...loc[1], ...kx }), mP]);
+        meta = m; add(reportRowsEx(g.json)); add(reportRowsEx(ttJ));
+      }
     } else {
       // Dùng dữ liệu mẫu; lấy marketingUserId từ báo cáo mặc định (để tính giá vốn)
       const [baseJ, m] = await Promise.all([
@@ -4357,16 +4377,12 @@ async function buildSalaryReport(since, until) {
     // Chạy song song với phần tính giá vốn bên dưới.
     const adm = map[normProd('Admin')];
     const ttspP = useConfig
-      ? ttspAdminPortion(since, until, { p, vals: [castVal(SALARY_VAL_GIAO), castVal(SALARY_VAL_TT)], adminId: adm && adm.id, priceOf, kx })
+      ? ttspAdminPortion(since, until, { loc, adminId: adm && adm.id, priceOf, kx })
         .catch(e => ({ ok: false, loi: e.message, dt: 0, gv: 0, soSP: 0 }))
       : Promise.resolve({ ok: false, loi: 'Chỉ có khi lấy dữ liệu live', dt: 0, gv: 0, soSP: 0 });
     // Giá vốn CHÍNH XÁC: số lượng từng SP theo đúng trạng thái (giao + thanh toán) × giá nhập
-    const giaoVal = castVal(SALARY_VAL_GIAO), ttVal = castVal(SALARY_VAL_TT);
     const tasks = [];
-    for (const e of emps) {
-      tasks.push(e.id ? productQtyByUser(since, until, e.id, { [p]: giaoVal, ...kx }) : Promise.resolve([]));
-      tasks.push(e.id ? productQtyByUser(since, until, e.id, { [p]: ttVal, ...kx }) : Promise.resolve([]));
-    }
+    for (const e of emps) tasks.push(e.id ? Promise.all(loc.map(l => productQtyByUser(since, until, e.id, { ...l, ...kx }))).then(a => a.flat()) : Promise.resolve([]));
     const lists = await Promise.all(tasks);
     const ttsp = await ttspP;
 
@@ -4379,8 +4395,7 @@ async function buildSalaryReport(since, until) {
     const luongByName = {};
     const rows = emps.map((e, i) => {
       let giaVon = 0;
-      for (const pr of lists[i * 2]) giaVon += pr.soLuong * priceOf(pr.ten);
-      for (const pr of lists[i * 2 + 1]) giaVon += pr.soLuong * priceOf(pr.ten);
+      for (const pr of lists[i]) giaVon += pr.soLuong * priceOf(pr.ten);
       giaVon += e.omsGV || 0;
       giaVon = Math.round(giaVon);
       const chiPhiQC = Math.round((meta[normProd(e.name)] || 0) * (1 + QC_TAX));
@@ -4453,7 +4468,7 @@ async function buildSalaryReport(since, until) {
     rows.sort((a, b) => b.luong - a.luong);
     const roster = EMPLOYEES.filter(e => e.code && e.active !== false).map(e => e.full).concat('Admin');
     return { ok: true, since, until, nguon: useConfig ? 'live' : 'mau-t5', tyLe: LUONG_TY_LE, phiShipDon: PHI_SHIP_DON, roster, rows, teamLead: TEAM_LEAD, ttsp,
-      kieuNgay: kx.kieuNgay || 'NgayTao', khongGioiHan: kx.khongGioiHanNgayChot !== undefined, ...(kieuLoi ? { kieuLoi } : {}),
+      kieuNgay: kx.kieuNgay || 'NgayTao', locDoanhSo: loc.length === 1 ? 'DS giao thành công' : 'Đã giao + Đã thanh toán', khongGioiHan: kx.khongGioiHanNgayChot !== undefined, ...(kieuLoi ? { kieuLoi } : {}),
       oms: { cn: omsS.cn, doanhThu: omsS.rows.reduce((t, o) => t + o.doanhThu, 0), soDon: omsS.rows.reduce((t, o) => t + o.soDon, 0), loi: omsS.loi || '' },
       lastUpdated: new Date().toISOString() };
   }
