@@ -4366,6 +4366,7 @@ async function buildSalaryReport(since, until) {
         if (!e) { e = byKey[k] = map[k] = { name: o.nv, id: null, doanhthu: 0, soDon: 0, soSP: 0 }; }
         e.doanhthu += o.doanhThu; e.soDon += o.soDon; e.soSP += o.soSP;
         e.omsGV = (e.omsGV || 0) + o.soSP * priceOf(o.sp);
+        e.omsSP = (e.omsSP || 0) + o.soSP;
         e.omsDT = (e.omsDT || 0) + o.doanhThu;
       }
     }
@@ -4377,26 +4378,16 @@ async function buildSalaryReport(since, until) {
     // Lỗi thì trả ok:false, KHÔNG làm hỏng bảng lương.
     // Chạy song song với phần tính giá vốn bên dưới.
     const adm = map[normProd('Admin')];
-    /* Báo cáo SP có thể BỎ QUA loaiDoanhSo mà vẫn báo thành công (người dùng báo 15/12/2026 sau c2765ea: doanh thu
-       đổi ít, giá vốn mọi NV tăng mạnh = số lượng SP của mọi đơn, không chỉ đơn giao thành công). Thử với NV doanh
-       thu cao nhất: tổng doanh số báo cáo SP vượt doanh thu báo cáo nhân sự > 10% thì coi như bị bỏ qua → số lượng SP
-       (giá vốn, phần TikTok/Shopee) lấy theo 2 trạng thái giao hàng Đã giao + Đã thanh toán như trước. */
-    let spLoc = loc, spLocLoi = '';
-    if (useConfig && loc.length === 1 && loc[0].loaiDoanhSo !== undefined) {
-      const sbDT = e => e.doanhthu - (e.omsDT || 0);   // báo cáo SP chỉ có phần Sandbox
-      const mau = emps.filter(e => e.id && !laAdminTen(e.name) && sbDT(e) > 0).sort((a, b) => sbDT(b) - sbDT(a))[0];
-      if (mau) {
-        const thu = await productQtyByUser(since, until, mau.id, { ...loc[0], ...kx }).catch(() => null);
-        const tong = thu ? thu.reduce((t, x) => t + x.doanhSo, 0) : Infinity;
-        if (!(tong <= sbDT(mau) * 1.1 + 500000)) {
-          spLoc = [{ [p]: castVal(SALARY_VAL_GIAO) }, { [p]: castVal(SALARY_VAL_TT) }];
-          spLocLoi = 'Báo cáo SP không lọc "DS giao thành công" (' + mau.name + ': ' + Math.round(tong).toLocaleString('vi-VN') + ' so với ' + Math.round(sbDT(mau)).toLocaleString('vi-VN') + '): giá vốn tính theo SP Đã giao + Đã thanh toán';
-          console.warn('[salary] ' + spLocLoi);
-        }
-      }
-    }
+    /* Giá vốn theo đúng bộ lọc báo cáo nhân sự (người dùng chốt 15/12/2026: "chỉ lấy theo báo cáo này, giá vốn cũng
+       tính theo cách lọc này"). Báo cáo nhân sự chỉ có TỔNG số SP (soLuongSanPham) / NV, không có từng SP; báo cáo SP
+       cùng bộ lọc ra nhiều hơn (Trà My T11: 194,1tr so với 168,2tr). Nên: cơ cấu SP lấy từ báo cáo SP, số lượng co
+       theo hệ số = số SP báo cáo nhân sự ÷ tổng SL báo cáo SP của NV đó → tổng SL khớp báo cáo nhân sự. Doanh thu
+       không đổi (người dùng: đã đúng). Phần TikTok/Shopee (dòng Admin theo nguồn, báo cáo nhân sự không lọc được
+       nguồn) giữ trạng thái Đã giao + Đã thanh toán như bản người dùng xác nhận doanh thu đúng. */
+    const spLoc = loc, spLocLoi = [];
+    const ttspLoc = loc.length === 1 && loc[0].loaiDoanhSo !== undefined ? [{ [p]: castVal(SALARY_VAL_GIAO) }, { [p]: castVal(SALARY_VAL_TT) }] : loc;
     const ttspP = useConfig
-      ? ttspAdminPortion(since, until, { loc: spLoc, adminId: adm && adm.id, priceOf, kx })
+      ? ttspAdminPortion(since, until, { loc: ttspLoc, adminId: adm && adm.id, priceOf, kx })
         .catch(e => ({ ok: false, loi: e.message, dt: 0, gv: 0, soSP: 0 }))
       : Promise.resolve({ ok: false, loi: 'Chỉ có khi lấy dữ liệu live', dt: 0, gv: 0, soSP: 0 });
     // Giá vốn CHÍNH XÁC: số lượng từng SP theo đúng trạng thái (giao + thanh toán) × giá nhập
@@ -4404,6 +4395,12 @@ async function buildSalaryReport(since, until) {
     for (const e of emps) tasks.push(e.id ? Promise.all(spLoc.map(l => productQtyByUser(since, until, e.id, { ...l, ...kx }))).then(a => a.flat()) : Promise.resolve([]));
     const lists = await Promise.all(tasks);
     const ttsp = await ttspP;
+    const heSo = emps.map((e, i) => {
+      const sl = lists[i].reduce((t, x) => t + x.soLuong, 0), sbSP = e.soSP - (e.omsSP || 0);
+      if (sl > 0) return sbSP / sl;
+      if (sbSP > 0 && e.id) spLocLoi.push(e.name);
+      return 1;
+    });
 
     // ── Cấu hình Team Lead ────────────────────────────────────────────
     // Hoa hồng leader = ½ × tổng lương 2% của nhân viên trong nhóm
@@ -4414,7 +4411,7 @@ async function buildSalaryReport(since, until) {
     const luongByName = {};
     const rows = emps.map((e, i) => {
       let giaVon = 0;
-      for (const pr of lists[i]) giaVon += pr.soLuong * priceOf(pr.ten);
+      for (const pr of lists[i]) giaVon += pr.soLuong * heSo[i] * priceOf(pr.ten);
       giaVon += e.omsGV || 0;
       giaVon = Math.round(giaVon);
       const chiPhiQC = Math.round((meta[normProd(e.name)] || 0) * (1 + QC_TAX));
@@ -4488,8 +4485,8 @@ async function buildSalaryReport(since, until) {
     const roster = EMPLOYEES.filter(e => e.code && e.active !== false).map(e => e.full).concat('Admin');
     return { ok: true, since, until, nguon: useConfig ? 'live' : 'mau-t5', tyLe: LUONG_TY_LE, phiShipDon: PHI_SHIP_DON, roster, rows, teamLead: TEAM_LEAD, ttsp,
       kieuNgay: kx.kieuNgay || 'NgayTao', locDoanhSo: loc.length === 1 ? 'DS giao thành công' : 'Đã giao + Đã thanh toán',
-      locGiaVon: spLoc.length === 1 ? 'DS giao thành công' : 'Đã giao + Đã thanh toán', khongGioiHan: kx.khongGioiHanNgayChot !== undefined,
-      ...((kieuLoi || spLocLoi) ? { kieuLoi: [kieuLoi, spLocLoi].filter(Boolean).join(' · ') } : {}),
+      khongGioiHan: kx.khongGioiHanNgayChot !== undefined,
+      ...((kieuLoi || spLocLoi.length) ? { kieuLoi: [kieuLoi, spLocLoi.length ? 'Không đọc được SP của ' + spLocLoi.join(', ') + ': giá vốn Sandbox = 0' : ''].filter(Boolean).join(' · ') } : {}),
       oms: { cn: omsS.cn, doanhThu: omsS.rows.reduce((t, o) => t + o.doanhThu, 0), soDon: omsS.rows.reduce((t, o) => t + o.soDon, 0), loi: omsS.loi || '' },
       lastUpdated: new Date().toISOString() };
   }
