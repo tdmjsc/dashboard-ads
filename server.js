@@ -4115,9 +4115,31 @@ async function productQtyByUser(since, until, marketingUserId, extra) {
   let r = await call();
   if (r.status === 401 || r.status === 403) { await sandboxLogin(); r = await call(); }
   const j = await r.json().catch(() => ({}));
+  // Báo cáo SP từ chối cờ "Không giới hạn ngày chốt" → gọi lại không cờ (giữ kiểu ngày)
+  if (payload.khongGioiHanNgayChot !== undefined && !(j && (j.success ?? j.Success))) {
+    const { khongGioiHanNgayChot, ...rest } = extra || {};
+    return productQtyByUser(since, until, marketingUserId, rest);
+  }
   const d = (j && j.data) || {};
   const arr = Array.isArray(d.productGridTable) ? d.productGridTable : [];
   return arr.map(o => ({ ten: (o.tenSanPham || '').trim(), soLuong: +o.soLuongSanPham || 0, doanhSo: +o.doanhSo || 0 }));
+}
+
+/* Bảng lương MKT lọc như báo cáo Sandbox người dùng đối chiếu (15/12/2026): Ngày tạo contact + Không giới hạn ngày
+   chốt (trước đây 'NgayTao', số từng NV lệch Sandbox ±0,4–3tr / tháng). Thử lần lượt các dạng cờ như sandboxReport;
+   Sandbox không nhận dạng nào thì gọi không cờ + cảnh báo. → { json (báo cáo của extra), kx (tham số dùng tiếp), loi } */
+async function salaryLeadReport(since, until, extra) {
+  const ok = j => !!(j && (j.success ?? j.Success));
+  const values = khongGioiHanOk !== undefined
+    ? [khongGioiHanOk, ...KHONG_GIOI_HAN_VALUES.filter(v => v !== khongGioiHanOk)]
+    : KHONG_GIOI_HAN_VALUES;
+  for (const v of values) {
+    const kx = { kieuNgay: 'NgayTaoContact', khongGioiHanNgayChot: v };
+    const json = await sandboxReportEx(since, until, { ...extra, ...kx });
+    if (ok(json)) { khongGioiHanOk = v; return { json, kx }; }
+  }
+  const kx = { kieuNgay: 'NgayTaoContact' };
+  return { json: await sandboxReportEx(since, until, { ...extra, ...kx }), kx, loi: 'Sandbox không nhận cờ "Không giới hạn ngày chốt": doanh số chỉ gồm đơn chốt trong tháng' };
 }
 
 /* Doanh số theo SP của từng NV trong 1 ngày, cùng cách đếm trang Marketing (contact về trong ngày + mọi đơn chốt
@@ -4254,7 +4276,7 @@ const SALARY_SAMPLE = {
    từng SP (giá vốn). Đã đối chiếu 14/10/2026 tháng 8: Shopee 85.252.625 + TikTok 39.894.000 = 125.146.625.
    Báo cáo lương theo nhân sự BỎ QUA strIdNguonDuLieu (chỉ nhận idLandingSanPham, mỗi lần 1 id). */
 const TTSP_TIKTOK = /tik\s*tok|tiktok|tt\s*shop/i, TTSP_SHOPEE = /shopee|shoppe/i;
-async function ttspAdminPortion(since, until, { p, vals, adminId, priceOf }) {
+async function ttspAdminPortion(since, until, { p, vals, adminId, priceOf, kx }) {
   const src = await sandboxSourceReport(since, until);
   const srcRows = (((src.json || {}).data || {}).tableData) || [];
   const nguon = srcRows.map(r => ({ ten: String(r.landingTen || r.tenNguon || r.ten || '').trim(), id: r.id ? String(r.id) : '' }))
@@ -4264,7 +4286,7 @@ async function ttspAdminPortion(since, until, { p, vals, adminId, priceOf }) {
   if (nguon.some(x => !x.id)) return { ok: false, ...base, loi: 'Không đọc được id nguồn TikTok/Shopee' };
   if (!adminId) return { ok: false, ...base, loi: 'Không thấy id Admin trong báo cáo' };
   const extra = { strIdNguonDuLieu: [...new Set(nguon.map(x => x.id))].join(',') };
-  const items = (await Promise.all(vals.map(v => productQtyByUser(since, until, adminId, { [p]: v, ...extra })))).flat();
+  const items = (await Promise.all(vals.map(v => productQtyByUser(since, until, adminId, { [p]: v, ...extra, ...(kx || {}) })))).flat();
   return {
     ok: true,
     dt: Math.round(items.reduce((s, x) => s + x.doanhSo, 0)),
@@ -4289,15 +4311,14 @@ async function buildSalaryReport(since, until) {
     const map = {};
     const add = arr => { for (const r of arr) { if (!r.name) continue; const k = normProd(r.name); if (!map[k]) map[k] = { name: r.name, id: r.id, doanhthu: 0, soDon: 0, soSP: 0 }; map[k].doanhthu += r.doanhthu; map[k].soDon += r.soDon; map[k].soSP += r.soSP; if (r.id) map[k].id = r.id; } };
 
-    let meta;
+    let meta, kx = {}, kieuLoi = '';
     if (useConfig) {
-      // Lấy doanh thu thật theo 2 trạng thái (đã giao + đã thanh toán)
-      const [giaoJ, ttJ, m] = await Promise.all([
-        sandboxReportEx(since, until, { [p]: castVal(SALARY_VAL_GIAO) }),
-        sandboxReportEx(since, until, { [p]: castVal(SALARY_VAL_TT) }),
-        metaSpendByEmployee(since, until),
-      ]);
-      meta = m; add(reportRowsEx(giaoJ)); add(reportRowsEx(ttJ));
+      // Lấy doanh thu thật theo 2 trạng thái (đã giao + đã thanh toán), Ngày tạo contact + Không giới hạn ngày chốt
+      const mP = metaSpendByEmployee(since, until);
+      const g = await salaryLeadReport(since, until, { [p]: castVal(SALARY_VAL_GIAO) });
+      kx = g.kx; kieuLoi = g.loi || '';
+      const [ttJ, m] = await Promise.all([sandboxReportEx(since, until, { [p]: castVal(SALARY_VAL_TT), ...kx }), mP]);
+      meta = m; add(reportRowsEx(g.json)); add(reportRowsEx(ttJ));
     } else {
       // Dùng dữ liệu mẫu; lấy marketingUserId từ báo cáo mặc định (để tính giá vốn)
       const [baseJ, m] = await Promise.all([
@@ -4336,15 +4357,15 @@ async function buildSalaryReport(since, until) {
     // Chạy song song với phần tính giá vốn bên dưới.
     const adm = map[normProd('Admin')];
     const ttspP = useConfig
-      ? ttspAdminPortion(since, until, { p, vals: [castVal(SALARY_VAL_GIAO), castVal(SALARY_VAL_TT)], adminId: adm && adm.id, priceOf })
+      ? ttspAdminPortion(since, until, { p, vals: [castVal(SALARY_VAL_GIAO), castVal(SALARY_VAL_TT)], adminId: adm && adm.id, priceOf, kx })
         .catch(e => ({ ok: false, loi: e.message, dt: 0, gv: 0, soSP: 0 }))
       : Promise.resolve({ ok: false, loi: 'Chỉ có khi lấy dữ liệu live', dt: 0, gv: 0, soSP: 0 });
     // Giá vốn CHÍNH XÁC: số lượng từng SP theo đúng trạng thái (giao + thanh toán) × giá nhập
     const giaoVal = castVal(SALARY_VAL_GIAO), ttVal = castVal(SALARY_VAL_TT);
     const tasks = [];
     for (const e of emps) {
-      tasks.push(e.id ? productQtyByUser(since, until, e.id, { [p]: giaoVal }) : Promise.resolve([]));
-      tasks.push(e.id ? productQtyByUser(since, until, e.id, { [p]: ttVal }) : Promise.resolve([]));
+      tasks.push(e.id ? productQtyByUser(since, until, e.id, { [p]: giaoVal, ...kx }) : Promise.resolve([]));
+      tasks.push(e.id ? productQtyByUser(since, until, e.id, { [p]: ttVal, ...kx }) : Promise.resolve([]));
     }
     const lists = await Promise.all(tasks);
     const ttsp = await ttspP;
@@ -4432,6 +4453,7 @@ async function buildSalaryReport(since, until) {
     rows.sort((a, b) => b.luong - a.luong);
     const roster = EMPLOYEES.filter(e => e.code && e.active !== false).map(e => e.full).concat('Admin');
     return { ok: true, since, until, nguon: useConfig ? 'live' : 'mau-t5', tyLe: LUONG_TY_LE, phiShipDon: PHI_SHIP_DON, roster, rows, teamLead: TEAM_LEAD, ttsp,
+      kieuNgay: kx.kieuNgay || 'NgayTao', khongGioiHan: kx.khongGioiHanNgayChot !== undefined, ...(kieuLoi ? { kieuLoi } : {}),
       oms: { cn: omsS.cn, doanhThu: omsS.rows.reduce((t, o) => t + o.doanhThu, 0), soDon: omsS.rows.reduce((t, o) => t + o.soDon, 0), loi: omsS.loi || '' },
       lastUpdated: new Date().toISOString() };
   }
