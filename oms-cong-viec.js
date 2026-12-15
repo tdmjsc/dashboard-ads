@@ -1344,7 +1344,13 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
   // /nhommkt trong nhóm Telegram (bot = 'cv' | 'ads'): người gõ phải là admin đã kết nối Công Việc
   global.__cvTgNhom = async (msg, t, bot = 'ads') => {
     await ensure();
-    if (bot !== BOT) return;   // nhóm chỉ cài bằng bot đang gửi tin Công Việc
+    // Nhóm chỉ cài bằng bot đang gửi tin Công Việc. Lệnh tới nhầm bot (vd bot cảnh báo Ads khi Công Việc có bot riêng)
+    // → nói rõ cần bot nào (trước đây im lặng, người dùng 15/12/2026 gõ /nhomptsp không thấy phản hồi)
+    if (bot !== BOT) {
+      const ten = (tgApi() && tgApi().botName && tgApi().botName()) || '';
+      const lenh = (String(msg.text || '').trim().split('@')[0] || '/nhommkt');
+      return t.say(msg.chat.id, `⚠️ Bot này không gửi tin Công Việc. Thêm bot Công Việc${ten ? ' <b>@' + esc(ten) + '</b>' : ''} vào nhóm rồi gõ <code>${esc(lenh)}${ten ? '@' + esc(ten) : ''}</code>.`);
+    }
     const username = await usernameTuTg(msg.from.id);
     const me = username && await meTuUsername(username);
     if (!me || me.role !== 'admin') return t.say(msg.chat.id, '❌ Chỉ admin đã kết nối Telegram ở trang Công Việc mới cài được nhóm này.');
