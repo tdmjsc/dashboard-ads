@@ -28,8 +28,17 @@ export const CFG_MAC_DINH = () => ({
     [1000000, 2000000, 3000000, 4000000, 5000000],
     [2000000, 4000000, 6000000, 8000000, 10000000],
   ],
-  mocDaNhan: {},        // { 'Tên SP': mốc cao nhất đã thưởng trước batDau }
+  // { 'Tên SP': mốc cao nhất (số đơn) đã thưởng trước khi có trang } — người dùng gửi 15/12/2026 (mốc 1 = 30 … mốc 6 = 400).
+  // Tên ngắn khớp tên SP đầy đủ (`khopDaNhan`: chứa nhau nguyên từ, vd "hud" → "Hud hiển thị tốc độ ô tô").
+  mocDaNhan: { ...MOC_DA_NHAN },
 });
+export const MOC_DA_NHAN = {
+  'Balo Phao Bơi': 200, 'Carplay': 50, 'Thanh phản xạ': 30, 'Dây Kháng Lực T-FIT': 30, 'Đài chườm chân tay': 50,
+  'Tai nghe TD - G1': 30, 'Bình ủ trà 2 lớp': 50, 'Đèn Sinh Tồn TD-3': 400, 'Đài sen phun nước': 100,
+  'Máy vệ sinh hơi nước': 200, 'Đèn hoa hồng tú cầu': 30, 'Máy lọc không khí ô tô': 30, 'Bộ tập nhảy tăng chiều cao': 200,
+  'Túi đựng đồ trong cốp TD Stuff': 30, 'Túi đeo hông kháng nước': 30, 'Túi giữ lạnh insulin': 50, 'Máy đo nồng độ cồn': 100,
+  'X-Light': 100, 'Pickleball': 300, 'Thiết Bị Tập Luyện Hồi Phục Chức Năng Bàn Tay': 50, 'Hud': 100,
+};
 
 const CACHE_V = 1;
 const laNgay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -77,6 +86,19 @@ export function mocNgayDat(don, cfg) {
   return { moc: m.moc, tien: m.tien };
 }
 
+// Mốc đã nhận trước của SP có khoá (nt) k: tên trùng, hoặc tên này chứa tên kia nguyên từ (≥ 3 ký tự); nhiều tên khớp → tên dài nhất
+export function khopDaNhan(k, mocDaNhan, nt = ntMacDinh) {
+  let best = null, diem = 0;
+  for (const [ten, moc] of Object.entries(mocDaNhan || {})) {
+    const x = nt(ten);
+    if (!x || !k) continue;
+    const khop = x === k || (x.length >= 3 && (' ' + k + ' ').includes(' ' + x + ' ')) || (k.length >= 3 && (' ' + x + ' ').includes(' ' + k + ' '));
+    const d = !khop ? 0 : x === k ? Infinity : x.length;
+    if (d > diem) { best = { ten, moc }; diem = d; }
+  }
+  return best;
+}
+
 // Mức của 1 SP theo tổng đơn tháng: 0 = chưa đạt, 1..3
 export const mucCua = (don, cfg) => cfg.mucTu.reduce((m, tu, i) => (don >= tu ? i + 1 : m), 0);
 
@@ -98,9 +120,12 @@ export function tinhThuongSp({ thang, homNay, ngay, cfg, qlOf = null, nt = ntMac
   const het = cuoi < homNay ? cuoi : homNay;
   const donOf = r => (cfg.dem === 'contact' ? +r.contact : +r.chot) || 0;
   const qlCua = r => (qlOf && qlOf(r.sp)) || r.ql || '';
-  // Mốc đã nhận trước batDau
-  const daNhan = {};
-  for (const [k, v] of Object.entries(cfg.mocDaNhan || {})) daNhan[nt(k)] = Math.max(daNhan[nt(k)] || 0, v);
+  // Mốc đã nhận trước (nhập ở Cài đặt), khớp tên lần đầu gặp SP
+  const daNhan = {}, khopTruoc = {};
+  const lay = k => {
+    if (!(k in daNhan)) { const b = khopDaNhan(k, cfg.mocDaNhan, nt); daNhan[k] = b ? b.moc : 0; if (b) khopTruoc[k] = b.ten; }
+    return daNhan[k];
+  };
   const awards = [], spThang = {};
   for (let d = cfg.batDau; d <= het; d = congNgay(d, 1)) {
     const N = ngay[d];
@@ -117,15 +142,18 @@ export function tinhThuongSp({ thang, homNay, ngay, cfg, qlOf = null, nt = ntMac
         t.don += g.don; t.ql = g.ql;
         if (g.don > t.maxNgay) { t.maxNgay = g.don; t.ngayMax = d; }
       }
+      const truoc = lay(k);
       const m = mocNgayDat(g.don, cfg);
-      if (!m || m.moc <= (daNhan[k] || 0)) continue;
-      const truoc = daNhan[k] || 0;
+      if (!m || m.moc <= truoc) continue;
       daNhan[k] = m.moc;
       if (d >= dau) awards.push({ ngay: d, sp: g.sp, ql: g.ql, don: g.don, moc: m.moc, tien: m.tien, truoc, tamTinh: d >= homNay, coPtsp: coPtsp(g.ql, nt) });
     }
   }
-  const sp = Object.entries(spThang).map(([k, t]) => ({ ...t, muc: mucCua(t.don, cfg), mocCao: daNhan[k] || 0 }))
+  const sp = Object.entries(spThang).map(([k, t]) => ({ ...t, muc: mucCua(t.don, cfg), mocCao: daNhan[k] || 0, khopTruoc: khopTruoc[k] || '' }))
     .sort((a, b) => b.don - a.don);
+  // Tên ở "Mốc đã thưởng trước" không khớp SP nào có số liệu từ batDau (gõ khác tên Sandbox?)
+  const daDung = new Set(Object.values(khopTruoc));
+  const daNhanChuaKhop = Object.keys(cfg.mocDaNhan || {}).filter(t => !daDung.has(t));
   const theoQl = {};
   for (const t of sp) if (coPtsp(t.ql, nt)) (theoQl[t.ql] ||= []).push(t.don);
   const tamTinhThang = cuoi >= homNay;
@@ -135,7 +163,7 @@ export function tinhThuongSp({ thang, homNay, ngay, cfg, qlOf = null, nt = ntMac
   const T = ql => (tong[ql] ||= { sp: 0, thang: 0, tong: 0, tamTinh: 0 });
   for (const a of awards) if (a.coPtsp) { const x = T(a.ql); x.sp += a.tien; x.tong += a.tien; if (a.tamTinh) x.tamTinh += a.tien; }
   for (const t of thangDs) if (t.tien) { const x = T(t.ql); x.thang += t.tien; x.tong += t.tien; if (t.tamTinh) x.tamTinh += t.tien; }
-  return { ngay: awards, sp, theoThang: thangDs, tong };
+  return { ngay: awards, sp, theoThang: thangDs, tong, daNhanChuaKhop };
 }
 
 export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntMacDinh }) {
@@ -168,6 +196,9 @@ export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntM
     }
   }
   const cfgOf = s => chuanCfg(s.cfg || {});
+  // Cài đặt đã lưu trước khi có danh sách mốc đã thưởng (người dùng gửi 15/12/2026) → nạp danh sách đó
+  try { commit(s => { if (!s.cfg || (s.cfg.mocDaNhan && Object.keys(s.cfg.mocDaNhan).length) || s.cfg.napDaNhan) return false;
+    s.cfg.mocDaNhan = { ...MOC_DA_NHAN }; s.cfg.napDaNhan = 1; }); } catch (e) { console.error('[THUONG-SP]', e.message); }
   const homNayVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   // Hôm nay 10 phút, 3 ngày gần 1 giờ, 14 ngày gần 12 giờ, cũ hơn giữ luôn (thiếu OMS: 1 giờ)
   function conHan(N, d, homNay) {
@@ -218,7 +249,7 @@ export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntM
     if (me.role !== 'admin') return res.status(403).json({ ok: false, message: 'Chỉ admin' });
     const b = req.body || {};
     const cfg = b.macDinh ? CFG_MAC_DINH() : chuanCfg(b.cfg);
-    try { commit(s => { s.cfg = { ...cfg, suaLuc: new Date().toISOString(), suaBoi: me.user || '' }; }); res.json({ ok: true, cfg }); }
+    try { commit(s => { s.cfg = { ...cfg, napDaNhan: 1, suaLuc: new Date().toISOString(), suaBoi: me.user || '' }; }); res.json({ ok: true, cfg }); }
     catch (e) { res.json({ ok: false, message: e.message }); }
   });
 }

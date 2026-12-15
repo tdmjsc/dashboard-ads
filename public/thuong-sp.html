@@ -141,6 +141,7 @@ function render(){
   let st='Tháng '+esc(d.thang)+' · mốc tính từ '+dm(d.cfg.batDau)+'/'+d.cfg.batDau.slice(0,4)+' · đếm <b>'+DON()+'</b>';
   if(d.loi&&d.loi.length) st+='<br><span class="err">⚠ Không đọc được: '+esc(d.loi.join(' · '))+'</span>';
   if(d.loiQl) st+='<br><span class="err">⚠ Không đọc được danh sách SP (Quản lý): '+esc(d.loiQl)+'</span>';
+  if(d.daNhanChuaKhop&&d.daNhanChuaKhop.length) st+='<br><span class="warn">Tên ở "Mốc đã thưởng trước" chưa khớp SP nào có số liệu (gõ khác tên Sandbox, hoặc SP chưa có đơn từ ngày áp dụng): '+esc(d.daNhanChuaKhop.join(', '))+'</span>';
   if(d.thieuOms&&d.thieuOms.length) st+='<br><span class="warn">Ngày chưa đọc được đơn OMS (tự đọc lại sau 1 giờ): '+d.thieuOms.map(dm).join(', ')+'</span>';
   $('status').innerHTML=st;
 
@@ -178,7 +179,7 @@ function render(){
   h='<h2>Sản phẩm trong tháng</h2><div class="tblwrap"><table><thead><tr><th class="l">Sản phẩm</th><th class="l">PTSP</th><th>Tổng '+esc(DON())+' tháng</th><th>Mức</th><th>Ngày cao nhất</th><th>Mốc ngày cao nhất đã thưởng</th></tr></thead><tbody>';
   const ds=d.sp.filter(x=>x.don>0);
   if(!ds.length) h+='<tr><td colspan="6" class="empty">Không có số liệu.</td></tr>';
-  ds.forEach(x=>{ h+='<tr><td class="l">'+esc(x.sp)+'</td><td class="l">'+(esc(x.ql)||'<span class="muted">–</span>')+'</td><td>'+vnd(x.don)+'</td><td>'+mucTag(x.muc)+'</td><td>'+vnd(x.maxNgay)+(x.ngayMax?' <span class="muted">('+dm(x.ngayMax)+')</span>':'')+'</td><td>'+(x.mocCao?vnd(x.mocCao):'–')+'</td></tr>'; });
+  ds.forEach(x=>{ h+='<tr><td class="l">'+esc(x.sp)+'</td><td class="l">'+(esc(x.ql)||'<span class="muted">–</span>')+'</td><td>'+vnd(x.don)+'</td><td>'+mucTag(x.muc)+'</td><td>'+vnd(x.maxNgay)+(x.ngayMax?' <span class="muted">('+dm(x.ngayMax)+')</span>':'')+'</td><td>'+(x.mocCao?vnd(x.mocCao):'–')+(x.khopTruoc?' <span class="muted" title="Mốc đã thưởng trước nhập ở Cài đặt">(trước: '+esc(x.khopTruoc)+')</span>':'')+'</td></tr>'; });
   $('sp').innerHTML=h+'</tbody></table></div>';
   renderCfg();
 }
@@ -192,7 +193,7 @@ function renderCfg(){
   c.mocNgay.forEach(x=>{ h+=rowM(x); });
   h+='<button class="add" onclick="this.insertAdjacentHTML(\'beforebegin\',rowM(null))">＋ thêm dòng</button>'
     +'<div class="r"><span>Sau mốc cuối: mỗi</span><input id="cBuocDon" value="'+vnd(c.buocDon)+'" inputmode="numeric"><span>đơn +</span><input id="cBuocTien" value="'+vnd(c.buocTien)+'" inputmode="numeric"></div></div>';
-  h+='<div class="bang" data-k="daNhan"><b>Mốc / ngày đã thưởng trước ngày áp dụng (mốc cao nhất mỗi SP)</b>';
+  h+='<div class="bang" data-k="daNhan"><b>Mốc đã thưởng trước (số đơn của mốc cao nhất mỗi SP: mốc 1 = 30 … mốc 6 = 400; tên ngắn được, vd Hud)</b>';
   Object.entries(c.mocDaNhan||{}).forEach(([k,v])=>{ h+=rowDn(k,v); });
   h+='<button class="add" onclick="this.insertAdjacentHTML(\'beforebegin\',rowDn(\'\',0))">＋ thêm dòng</button></div></div>';
   h+='<div class="bang" style="margin-top:12px"><b>Thưởng theo tháng (số SP đạt mức → thưởng)</b><div class="tblwrap"><table class="grid"><thead><tr><th class="l">Mức · tổng đơn tháng từ</th>'

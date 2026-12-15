@@ -48,7 +48,7 @@ test('mỗi mốc / SP 1 lần, nhảy mốc chỉ tính mốc cao nhất, mốc
   assert.equal(kq.tong.Lan.sp, 2200000);
   assert.equal(kq.tong.Admin, undefined);
   // Quản lý hiện tại thay cho tên trong cache
-  const kq2 = tinhThuongSp({ thang: '2026-12', homNay: '2026-12-10', ngay, cfg: cfg(), qlOf: () => 'Hoa' });
+  const kq2 = tinhThuongSp({ thang: '2026-12', homNay: '2026-12-10', ngay, cfg: cfg({ mocDaNhan: {} }), qlOf: () => 'Hoa' });
   assert.equal(kq2.tong.Hoa.sp, 200000 + 400000 + 800000 + 1200000 + 200000);
 });
 
@@ -60,4 +60,18 @@ test('tháng trước không cộng vào tháng này nhưng vẫn giữ mốc đ
   const kq = tinhThuongSp({ thang: '2026-12', homNay: '2026-12-02', ngay, cfg: cfg({ batDau: '2026-11-01' }) });
   assert.equal(kq.ngay.length, 0);
   assert.equal(kq.sp[0].don, 100);
+});
+
+test('mốc đã thưởng trước: tên ngắn khớp tên SP đầy đủ, nạp sẵn danh sách người dùng gửi', async () => {
+  const { khopDaNhan, MOC_DA_NHAN } = await import('../thuong-sp.js');
+  const nt = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').trim();
+  assert.deepEqual(khopDaNhan(nt('Hud hiển thị tốc độ ô tô'), MOC_DA_NHAN, nt), { ten: 'Hud', moc: 100 });
+  assert.equal(khopDaNhan(nt('Đèn sinh tồn TD-3'), MOC_DA_NHAN, nt).moc, 400);
+  assert.equal(khopDaNhan(nt('Shudder'), MOC_DA_NHAN, nt), null);   // không khớp giữa từ
+  assert.equal(CFG_MAC_DINH().mocDaNhan.Pickleball, 300);
+  // Pickleball đã nhận mốc 300 → 300 đơn không thưởng, 400 đơn thưởng mốc 400
+  const ngay = { '2026-12-01': { rows: [{ sp: 'Vợt Pickleball', ql: 'Lan', chot: 310 }] }, '2026-12-02': { rows: [{ sp: 'Vợt Pickleball', ql: 'Lan', chot: 420 }] } };
+  const kq = tinhThuongSp({ thang: '2026-12', homNay: '2026-12-10', ngay, cfg: cfg({ mocDaNhan: undefined }) });
+  assert.deepEqual(kq.ngay.map(a => [a.ngay, a.moc, a.truoc]), [['2026-12-02', 400, 300]]);
+  assert.ok(kq.daNhanChuaKhop.includes('Hud') && !kq.daNhanChuaKhop.includes('Pickleball'));
 });
