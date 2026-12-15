@@ -17,6 +17,11 @@ const TRANG_THAI = [
   'Giao thất bại', 'Đang hoàn', 'Hoàn hàng', 'Đã hoàn', 'Hoàn tất', 'Thành công', 'Huỷ',
 ];
 
+// Đơn đã chốt thành công = Sale xác nhận trở đi (người dùng 15/12/2026), gồm cả 'Đã xác nhận' (nhập tay);
+// không tính Mới về / Chưa xử lý / Từ chối (kho từ chối) / Huỷ. Hoàn / giao thất bại vẫn tính (đã chốt, như Sandbox).
+export const THAI_CHOT = ['Đã xác nhận', 'Sale xác nhận', 'Chờ hàng', 'Đang xử lý', 'Đã đóng gói', 'Có vấn đề', 'Đang giao', 'Đã giao',
+  'Giao thành công', 'Giao thất bại', 'Đang hoàn', 'Hoàn hàng', 'Đã hoàn', 'Hoàn tất', 'Thành công'];
+
 // ---- Tách Số lượng + Giá từ combo (chuỗi tiếng Thái) ----
 // Quy tắc theo bảng người dùng cung cấp. Nếu không khớp mẫu nào → trả 0.
 function parseCombo(message) {
@@ -959,6 +964,18 @@ export function mountThailand(app, { mysql, requireLogin, express, getCampaigns,
   if (typeof exposeCounter === 'function') {
     exposeCounter(countThaiOrdersByEmployee);
   }
+  // Đơn Thái ĐÃ CHỐT theo ngày về × NV (Thưởng MKT, mốc đơn chốt / ngày; người dùng 15/12/2026: "sale đã xác nhận trở đi").
+  // → { 'YYYY-MM-DD': { 'tên NV': số đơn } }
+  global.__thaiChotTheoNgay = async (since, until) => {
+    const p = await db();
+    const [rows] = await p.query(
+      `SELECT DATE_FORMAT(ngay_ve, '%Y-%m-%d') AS d, nhan_vien, COUNT(*) AS n FROM th_orders
+       WHERE ngay_ve >= ? AND ngay_ve <= ? AND trang_thai IN (${THAI_CHOT.map(() => '?').join(',')})
+       GROUP BY d, nhan_vien`, [since, until, ...THAI_CHOT]);
+    const out = {};
+    for (const r of rows) { const nv = String(r.nhan_vien || '').trim(); if (r.d && nv) (out[r.d] ||= {})[nv] = ((out[r.d] || {})[nv] || 0) + (Number(r.n) || 0); }
+    return out;
+  };
 
   // ====== MARKETING THÁI LAN: chi tiêu QC (chiến dịch có "Thái Lan") + số đơn/doanh thu từ th_orders ======
   app.get('/thailand/api/mkt-report', thaiAuth, wrap(async (req, res) => {

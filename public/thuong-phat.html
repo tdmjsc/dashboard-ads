@@ -103,7 +103,7 @@
       <b>điểm tổng = điểm × đơn chốt thành công trong tuần</b>. Người điểm tổng cao nhất được thưởng theo số đơn chốt của chính họ
       (bằng điểm thì ai CPA thấp hơn thắng). Tuần tính vào tháng có ngày Chủ nhật.<br>
       <b>Thưởng ngày</b>: Thưởng nóng SP mới (SP có Ngày đăng ở danh sách SP OMS, trong thời hạn áp dụng; DTT của SP đó của NV trong ngày; mỗi mốc / NV / SP 1 lần),
-      Daily Deals (DTT cả ngày) và Mốc đơn chốt / ngày (mỗi mốc / NV 1 lần duy nhất, nhảy mốc thì chỉ tính mốc cao nhất; mốc đã thưởng trước đây nhập ở Cài đặt).
+      Daily Deals (DTT cả ngày) và Mốc đơn chốt / ngày (đơn chốt + đơn Thái đã chốt từ Sale xác nhận trở đi; mỗi mốc / NV 1 lần duy nhất, nhảy mốc thì chỉ tính mốc cao nhất; mốc đã thưởng trước đây nhập ở Cài đặt).
       Hai chương trình đầu cần CPQC &lt; % DTT của ngày (bỏ được ở Cài đặt). <b>Mỗi NV mỗi ngày chỉ nhận 1 khoản cao nhất</b>; khoản bị bỏ (gạch ngang) không tính là đã dùng mốc.<br>
       Số đơn chốt / doanh số theo ngày contact về, gồm đơn chốt muộn của contact đó, nên số ngày gần đây còn tăng: dòng <span class="tag tam">tạm tính</span> = ngày / tuần chưa xong.
       Admin không tham gia thi đua. Số tiền không tự cộng vào bảng lương: ở Lương MKT, ô Thưởng → "Thưởng Ngày+Tuần" có nút điền số này.
@@ -163,6 +163,7 @@ function render(){
   let st='Tháng '+esc(d.thang)+' · áp dụng từ '+dm(d.cfg.batDau)+'/'+d.cfg.batDau.slice(0,4)
     +' · CPQC <b>'+(d.cfg.cpqcThue==='sau'?'sau':'trước')+' thuế</b> · điều kiện CPQC &lt; '+d.cfg.tyLeQc+'% DTT: '+(d.cfg.dk40?'<b>bật</b>':'<b>tắt</b>');
   if(d.loi&&d.loi.length) st+='<br><span class="err">⚠ Không đọc được: '+esc(d.loi.join(' · '))+'</span>';
+  if(d.loiThai) st+='<br><span class="err">⚠ Không đọc được đơn Thái đã chốt (mốc đơn chốt chưa cộng đơn Thái): '+esc(d.loiThai)+'</span>';
   if(d.loiSp) st+='<br><span class="err">⚠ Không đọc được SP mới OMS: '+esc(d.loiSp)+'</span>';
   if(d.thieuGia&&d.thieuGia.length) st+='<br><span class="warn">SP chưa có giá nhập (DTT tính tiền nhập = 0): '+esc(d.thieuGia.join(', '))+'</span>';
   if(d.thieuMeta&&d.thieuMeta.length) st+='<br><span class="warn">Ngày chưa đọc đủ chi tiêu Meta (tự đọc lại sau 1 giờ): '+d.thieuMeta.map(dm).join(', ')+'</span>';
@@ -199,7 +200,7 @@ function render(){
   d.ngay.slice().reverse().forEach(x=>{
     const pct=x.dtt>0?Math.round(x.cpqc/x.dtt*1000)/10:null;
     h+='<tr><td>'+dm(x.ngay)+(x.tamTinh?' <span class="tag tam">tạm tính</span>':'')+'</td><td class="l">'+esc(x.nv)+'</td><td>'+vnd(x.cpqc)+'</td><td>'+vnd(x.doanhThu)+'</td><td>'+(x.dtt==null?'–':vnd(x.dtt))+'</td>'
-      +'<td class="'+(x.okQc?'ok':'err')+'">'+(pct==null?'–':pct.toLocaleString('vi-VN')+'%')+'</td><td>'+vnd(x.chot)+'</td>'
+      +'<td class="'+(x.okQc?'ok':'err')+'">'+(pct==null?'–':pct.toLocaleString('vi-VN')+'%')+'</td><td>'+vnd(x.chot)+(x.chotThai?' <span class="muted" title="Đơn Thái đã chốt (Sale xác nhận trở đi), chỉ tính cho Mốc đơn chốt">+'+vnd(x.chotThai)+' Thái</span>':'')+'</td>'
       +'<td class="l">'+(x.chon.length?x.chon.map(c=>tg(c)+' <span class="money">'+vnd(c.tien)+'</span>').join('<br>'):'–')+'</td>'
       +'<td class="l">'+x.boQua.map(c=>'<span class="tag bo">'+TEN[c.loai]+(c.sp?' · '+esc(c.sp):'')+' '+vnd(c.tien)+'</span>').join(' ')+'</td></tr>';
   });

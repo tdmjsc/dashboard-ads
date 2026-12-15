@@ -5519,6 +5519,8 @@ app.post('/api/cash-flow/note', express.json(), (req, res) => {
       },
       laySpNgay: thuongSpNgay,
       laySpMoi: async tu => (typeof global.__omsSpTheoNgayDang === 'function' ? global.__omsSpTheoNgayDang(tu) : []),
+      // Đơn Thái đã chốt theo ngày × NV (mốc đơn chốt / ngày); chưa có module Thái → không cộng
+      layThaiChot: async (tu, den) => (typeof global.__thaiChotTheoNgay === 'function' ? global.__thaiChotTheoNgay(tu, den) : null),
     });
   } catch (e) {
     console.error('[THUONG-MKT] KHÔNG gắn được module (app chính vẫn chạy bình thường):', e.message);

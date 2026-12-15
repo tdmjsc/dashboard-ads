@@ -16,7 +16,8 @@
 //     (2) và (3) cần CPQC < `tyLeQc`% DTT của ngày (tắt được: `dk40`). DTT cần dòng SP của NV trong ngày (`sp`);
 //     chỉ đọc cho NV-ngày có DT ≥ mốc nhỏ nhất (`canSp`). Đơn Thái có trong DT nhưng không trừ tiền nhập.
 //  4. Thưởng mốc đơn chốt / ngày (bảng `mocDon`): mỗi mốc / NV 1 lần duy nhất (tính từ `batDau`), không cộng dồn,
-//     nhảy mốc thì chỉ tính mốc cao nhất. Mốc đã thưởng trước khi có trang: `mocDonDaNhan` {tên NV: mốc cao nhất}
+//     nhảy mốc thì chỉ tính mốc cao nhất. Số đơn = đơn chốt trang Marketing + đơn Thái đã chốt (Sale xác nhận trở đi,
+//     `THAI_CHOT` trong thailand.js, theo ngày về; người dùng 15/12/2026 — thưởng nóng SP mới không tính Thái vì Thái chỉ chạy SP cũ). Mốc đã thưởng trước khi có trang: `mocDonDaNhan` {tên NV: mốc cao nhất}
 //     (người dùng gửi 14/12/2026; tên ngắn khớp tên NV kết thúc bằng tên đó).
 //  "Không áp dụng với chương trình khác cùng ngày": mỗi NV mỗi ngày chỉ nhận 1 khoản cao nhất trong (2), (3), (4)
 //  (`mocDonCongRieng` = true thì (4) cộng riêng). Khoản không được chọn thì mốc chưa bị dùng.
@@ -135,7 +136,13 @@ export function canSp(ngay, d, spMoi, cfg, nt = ntMacDinh) {
 
 /* Tính thưởng 1 tháng. ngay = { d: { rows:[{nv, tongDon, chot, doanhThu, chiTieu}], sp:{nv:{items}} } } đủ từ batDau.
    → { tuan:[...], ngay:[...], tong:{nv:{tuan, ngay, tong, tamTinh}} } */
-export function tinhThuong({ thang, homNay, ngay, spMoi, cfg, nt = ntMacDinh, tuanChot = {} }) {
+// Đơn Thái đã chốt của NV trong ngày d (thaiChot = { d: { tên NV: số } }; tên khớp không dấu, hoặc tên ngắn ở cuối)
+export function chotThaiNgay(thaiChot, d, nv, nt = ntMacDinh) {
+  const x = thaiChot && thaiChot[d];
+  if (!x) return 0;
+  return Object.entries(x).reduce((s, [k, n]) => s + (khopTen(nv, k, nt) ? (+n || 0) : 0), 0);
+}
+export function tinhThuong({ thang, homNay, ngay, spMoi, cfg, nt = ntMacDinh, tuanChot = {}, thaiChot = null }) {
   const dau = thang + '-01', cuoi = congNgay(congThang(dau, 1), -1);
   const het = cuoi < homNay ? cuoi : homNay;
   const tong = {};
@@ -164,9 +171,10 @@ export function tinhThuong({ thang, homNay, ngay, spMoi, cfg, nt = ntMacDinh, tu
           if (m && m.moc > (daNong[key] || 0)) cands.push({ loai: 'nong', moc: m.moc, tien: m.tien, gt: dt, sp: p.ten_sp, key });
         }
       }
-      const md = mocDat(r.chot, cfg.mocDon);
+      const chotThai = chotThaiNgay(thaiChot, d, r.nv, nt), chotMoc = r.chot + chotThai;
+      const md = mocDat(chotMoc, cfg.mocDon);
       if (daMocDon[r.nv] == null) daMocDon[r.nv] = daTruoc(r.nv);
-      const cMoc = md && md.moc > daMocDon[r.nv] ? { loai: 'mocDon', moc: md.moc, tien: md.tien, gt: r.chot } : null;
+      const cMoc = md && md.moc > daMocDon[r.nv] ? { loai: 'mocDon', moc: md.moc, tien: md.tien, gt: chotMoc } : null;
       let chon = [];
       const max = arr => arr.reduce((a, b) => (!a || b.tien > a.tien ? b : a), null);
       if (cfg.mocDonCongRieng) chon = [max(cands), cMoc].filter(Boolean);
@@ -181,7 +189,7 @@ export function tinhThuong({ thang, homNay, ngay, spMoi, cfg, nt = ntMacDinh, tu
       const tamTinh = d >= homNay;
       for (const c of chon) cong(r.nv, 'ngay', c.tien, tamTinh);
       const bo = ({ key, ...c }) => c;
-      dsNgay.push({ ngay: d, nv: r.nv, tamTinh, cpqc: cpqc(r, cfg), doanhThu: r.doanhThu, dtt, chot: r.chot, okQc,
+      dsNgay.push({ ngay: d, nv: r.nv, tamTinh, cpqc: cpqc(r, cfg), doanhThu: r.doanhThu, dtt, chot: r.chot, chotThai, okQc,
         chon: chon.map(bo), boQua: boQua.map(bo) });
     }
   }
@@ -238,7 +246,7 @@ export function thuongCanBao(kq, baoTu = BAO_TU) {
     for (const c of r.chon || []) {
       out.push({ key: ['n', r.ngay, r.nv, c.loai, c.moc, c.sp || ''].join('|'), nhomKey: 'n|' + r.ngay + '|' + r.nv,
         loai: c.loai, nv: r.nv, ngay: r.ngay, moc: c.moc, tien: c.tien, gt: c.gt, sp: c.sp || '',
-        dtt: r.dtt, doanhThu: r.doanhThu, cpqc: r.cpqc, chot: r.chot });
+        dtt: r.dtt, doanhThu: r.doanhThu, cpqc: r.cpqc, chot: r.chot, chotThai: r.chotThai || 0 });
     }
   }
   for (const w of kq.tuan || []) {
@@ -262,7 +270,7 @@ export function noiDungThuong(a, { truoc = null, cpqcThue = 'truoc' } = {}) {
       `Đơn phát sinh: ${tienVN(a.tongDon)} · Đơn chốt: ${tienVN(a.chot)} · Điểm tổng: ${tienVN(a.diemTong)}`,
       `Chốt vào Thứ 5 ${ddmm(ngayChotTuan(a.den))} (đã chờ đơn cuối tuần được chốt).`);
   } else {
-    dong.push(`Đơn chốt trong ngày: ${tienVN(a.chot)} · DT: ${tienVN(a.doanhThu)}đ` + (a.dtt != null ? ` · DTT: ${tienVN(a.dtt)}đ` : '')
+    dong.push(`Đơn chốt trong ngày: ${tienVN(a.chot)}` + (a.chotThai ? ` + ${tienVN(a.chotThai)} đơn Thái` : '') + ` · DT: ${tienVN(a.doanhThu)}đ` + (a.dtt != null ? ` · DTT: ${tienVN(a.dtt)}đ` : '')
       + ` · CPQC (${cpqcThue === 'sau' ? 'sau' : 'trước'} thuế): ${tienVN(a.cpqc)}đ`);
     if (a.loai === 'nong') dong.push(`DTT SP ${a.sp}: ${tienVN(a.gt)}đ`);
   }
@@ -274,7 +282,7 @@ export function noiDungThuong(a, { truoc = null, cpqcThue = 'truoc' } = {}) {
   return { tieuDe, chiTiet: dong.join('\n'), nhom };
 }
 
-export function mountThuongMkt(app, { express, DATA_DIR, layNgay, laySpNgay, laySpMoi, nt = ntMacDinh }) {
+export function mountThuongMkt(app, { express, DATA_DIR, layNgay, laySpNgay, laySpMoi, layThaiChot = null, nt = ntMacDinh }) {
   const FILE = path.join(DATA_DIR, 'thuong-mkt.json');
   const BAK = FILE + '.bak';
   const parse = f => {
@@ -364,14 +372,17 @@ export function mountThuongMkt(app, { express, DATA_DIR, layNgay, laySpNgay, lay
         });
       } catch (e) { loi.push(d + ' (doanh số theo SP): ' + e.message); }
     });
+    // Đơn Thái đã chốt (đọc mới mỗi lần: trạng thái đổi dần sau ngày về; 1 truy vấn MySQL cho cả khoảng)
+    let thaiChot = null, loiThai = '';
+    if (layThaiChot) { try { thaiChot = await layThaiChot(cfg.batDau, het); } catch (e) { loiThai = e.message; } }
     s = read();
-    const kq = tinhThuong({ thang, homNay, ngay: s.ngay, spMoi, cfg, nt, tuanChot: s.tuanChot || {} });
+    const kq = tinhThuong({ thang, homNay, ngay: s.ngay, spMoi, cfg, nt, tuanChot: s.tuanChot || {}, thaiChot });
     // SP chưa có giá nhập (DTT bị cao hơn thật)
     const thieuGia = [...new Set(Object.keys(s.ngay).filter(d => d >= dau && d <= het)
       .flatMap(d => Object.values(s.ngay[d].sp || {}).flatMap(x => (x.items || []).filter(it => it.thieuGia && it.doanhSo > 0).map(it => it.ten))))].sort();
     const thieuMeta = Object.keys(s.ngay).filter(d => d >= dau && d <= het && !s.ngay[d].full).sort();
     return { ok: true, thang, homNay, cfg, baoTu: BAO_TU, ...kq, spMoi: spMoi.map(p => ({ ten: p.ten_sp, ngayDang: p.ngay_dang, het: congThang(p.ngay_dang, cfg.spMoiThang) })),
-      loi, loiSp, thieuMeta, thieuGia };
+      loi, loiSp, loiThai, thieuMeta, thieuGia };
   }
 
   // GET /api/salary/thuong-mkt?thang=YYYY-MM[&lamMoi=1]

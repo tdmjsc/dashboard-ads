@@ -151,3 +151,19 @@ test('báo duyệt khoản thưởng ngày: chỉ ngày đã qua ≥ baoTu; nộ
   assert.match(nd.nhom, /Chúc mừng B<\/b> đạt mốc 50 đơn chốt ngày 14\/12/);
   assert.match(noiDungThuong({ ...ds[0], nv: '<x>' }).nhom, /&lt;x&gt;/);
 });
+
+test('mốc đơn chốt / ngày cộng đơn Thái đã chốt (Sale xác nhận trở đi); Daily Deals / nóng không đổi', async () => {
+  const { chotThaiNgay } = await import('../thuong-mkt.js');
+  const { THAI_CHOT } = await import('../thailand.js');
+  assert.ok(THAI_CHOT.includes('Sale xác nhận') && THAI_CHOT.includes('Giao thành công'));
+  assert.ok(!THAI_CHOT.includes('Mới về') && !THAI_CHOT.includes('Chưa xử lý') && !THAI_CHOT.includes('Huỷ'));
+  const thai = { '2026-12-08': { 'Phạm Quang Tùng': 6, 'Người khác': 50 } };
+  assert.equal(chotThaiNgay(thai, '2026-12-08', 'Phạm Quang Tùng'), 6);
+  assert.equal(chotThaiNgay(thai, '2026-12-09', 'Phạm Quang Tùng'), 0);
+  const ngay = { '2026-12-08': { rows: [row('Phạm Quang Tùng', { chot: 16, doanhThu: 0 })], sp: sp0('Phạm Quang Tùng') } };
+  const c = cfg();
+  const khong = tinhThuong({ thang: '2026-12', homNay: '2026-12-20', ngay, spMoi: [], cfg: c });
+  const co = tinhThuong({ thang: '2026-12', homNay: '2026-12-20', ngay, spMoi: [], cfg: c, thaiChot: thai });
+  assert.equal(khong.ngay[0].chon[0].moc, 15);
+  assert.deepEqual([co.ngay[0].chon[0].moc, co.ngay[0].chon[0].gt, co.ngay[0].chotThai], [20, 22, 6]);
+});
