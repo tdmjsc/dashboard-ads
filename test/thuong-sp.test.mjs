@@ -113,3 +113,14 @@ test('mặc định đếm đơn phát sinh (contact), chọn được đơn ch�
   assert.equal(chuanCfg({}).dem, 'contact');
   assert.equal(chuanCfg({ dem: 'chot' }).dem, 'chot');
 });
+
+test('cộng đơn phát sinh Thái theo SP (gộp cùng tên với Sandbox, SP chỉ có đơn Thái)', () => {
+  const c = cfg({ dem: 'contact', mocDaNhan: {} });
+  const ngay = { '2026-12-03': { full: true, rows: [{ sp: 'Máy đo', ql: 'Lan', contact: 20, chot: 5 }] } };
+  const thai = { '2026-12-03': [{ sp: 'Máy đo', ql: 'Lan', contact: 12, chot: 3 }, { sp: 'Gel', ql: 'Lan', contact: 31, chot: 1 }] };
+  const kq = tinhThuongSp({ thang: '2026-12', homNay: '2026-12-10', ngay, cfg: c, thai });
+  const md = kq.ngay.find(a => a.sp === 'Máy đo'), gel = kq.ngay.find(a => a.sp === 'Gel');
+  assert.deepEqual([md.don, md.thai, md.moc], [32, 12, 30]);
+  assert.deepEqual([gel.don, gel.thai, gel.moc], [31, 31, 30]);
+  assert.equal(tinhThuongSp({ thang: '2026-12', homNay: '2026-12-10', ngay, cfg: c }).ngay.length, 0);
+});

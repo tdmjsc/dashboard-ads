@@ -977,6 +977,28 @@ export function mountThailand(app, { mysql, requireLogin, express, getCampaigns,
     return out;
   };
 
+  // Đơn Thái theo ngày về × mã SP Thái (mã đầu tiên của ma_mau, trống = TDFFM_MA_MAU) — Thưởng SP PTSP (người dùng 16/12/2026).
+  // contact = đơn phát sinh (mọi trạng thái trừ Huỷ, như số đơn Thái ở trang Marketing), chot = THAI_CHOT.
+  // → { 'YYYY-MM-DD': { MÃ: { contact, chot } } }
+  global.__thaiDonTheoMaSp = async (since, until) => {
+    const p = await db();
+    const [rows] = await p.query(
+      `SELECT DATE_FORMAT(ngay_ve, '%Y-%m-%d') AS d, ma_mau, trang_thai, COUNT(*) AS n FROM th_orders
+       WHERE ngay_ve >= ? AND ngay_ve <= ? AND trang_thai NOT IN ('Huỷ','CANCEL')
+       GROUP BY d, ma_mau, trang_thai`, [since, until]);
+    const out = {};
+    for (const r of rows) {
+      if (!r.d) continue;
+      const ma = (String(r.ma_mau || '').trim() || TDFFM_MA_MAU).split(',').map(s => s.trim().toUpperCase()).filter(Boolean)[0];
+      if (!ma) continue;
+      const x = ((out[r.d] ||= {})[ma] ||= { contact: 0, chot: 0 });
+      const n = Number(r.n) || 0;
+      x.contact += n;
+      if (THAI_CHOT.includes(r.trang_thai)) x.chot += n;
+    }
+    return out;
+  };
+
   // ====== MARKETING THÁI LAN: chi tiêu QC (chiến dịch có "Thái Lan") + số đơn/doanh thu từ th_orders ======
   app.get('/thailand/api/mkt-report', thaiAuth, wrap(async (req, res) => {
     const { isAdmin, myName } = thaiWho(req);

@@ -150,6 +150,7 @@ function render(){
   let st='Tháng '+esc(d.thang)+' · mốc tính từ '+dm(d.cfg.batDau)+'/'+d.cfg.batDau.slice(0,4)+' · đếm <b>'+DON()+'</b>';
   if(d.loi&&d.loi.length) st+='<br><span class="err">⚠ Không đọc được: '+esc(d.loi.join(' · '))+'</span>';
   if(d.loiQl) st+='<br><span class="err">⚠ Không đọc được danh sách SP (Quản lý): '+esc(d.loiQl)+'</span>';
+  if(d.loiThai) st+='<br><span class="err">⚠ Không đọc được đơn Thái (chưa cộng đơn Thái): '+esc(d.loiThai)+'</span>';
   if(d.daNhanChuaKhop&&d.daNhanChuaKhop.length) st+='<br><span class="warn">Tên ở "Mốc đã thưởng trước" chưa khớp SP nào có số liệu (gõ khác tên Sandbox, hoặc SP chưa có đơn từ ngày áp dụng): '+esc(d.daNhanChuaKhop.join(', '))+'</span>';
   if(d.thieuOms&&d.thieuOms.length) st+='<br><span class="warn">Ngày chưa đọc được đơn OMS (tự đọc lại sau 1 giờ): '+d.thieuOms.map(dm).join(', ')+'</span>';
   $('status').innerHTML=st;
@@ -180,7 +181,7 @@ function render(){
   if(!d.ngay.length) h+='<tr><td colspan="7" class="empty">Chưa có SP nào đạt mốc mới trong tháng.</td></tr>';
   d.ngay.slice().reverse().forEach(a=>{
     h+='<tr><td>'+dm(a.ngay)+(a.tamTinh?' <span class="tag tam">tạm tính</span>':'')+'</td><td class="l">'+esc(a.sp)+'</td><td class="l">'+(a.coPtsp?esc(a.ql):'<span class="muted">'+(a.ql?esc(a.ql)+' (không tính)':'chưa có Quản lý')+'</span>')+'</td>'
-      +'<td>'+vnd(a.don)+'</td><td>'+vnd(a.moc)+'</td><td class="l">'+(a.truoc?vnd(a.truoc)+' đơn':'<span class="muted">chưa có</span>')+'</td><td class="'+(a.coPtsp?'money':'muted')+'">'+vnd(a.tien)+'</td></tr>';
+      +'<td>'+vnd(a.don)+(a.thai?' <span class="muted" title="Gồm đơn Thái">(Thái '+vnd(a.thai)+')</span>':'')+'</td><td>'+vnd(a.moc)+'</td><td class="l">'+(a.truoc?vnd(a.truoc)+' đơn':'<span class="muted">chưa có</span>')+'</td><td class="'+(a.coPtsp?'money':'muted')+'">'+vnd(a.tien)+'</td></tr>';
   });
   $('ngay').innerHTML=h+'</tbody></table></div>';
 
@@ -188,7 +189,7 @@ function render(){
   h='<h2>Sản phẩm trong tháng</h2><div class="tblwrap"><table><thead><tr><th class="l">Sản phẩm</th><th class="l">PTSP</th><th>Tổng '+esc(DON())+' tháng</th><th>Mức</th><th>Ngày cao nhất</th><th>Mốc ngày cao nhất đã thưởng</th></tr></thead><tbody>';
   const ds=d.sp.filter(x=>x.don>0);
   if(!ds.length) h+='<tr><td colspan="6" class="empty">Không có số liệu.</td></tr>';
-  ds.forEach(x=>{ h+='<tr><td class="l">'+esc(x.sp)+'</td><td class="l">'+(esc(x.ql)||'<span class="muted">–</span>')+'</td><td>'+vnd(x.don)+'</td><td>'+mucTag(x.muc)+'</td><td>'+vnd(x.maxNgay)+(x.ngayMax?' <span class="muted">('+dm(x.ngayMax)+')</span>':'')+'</td><td>'+(x.mocCao?vnd(x.mocCao):'–')+(x.khopTruoc?' <span class="muted" title="Mốc đã thưởng trước nhập ở Cài đặt">(trước: '+esc(x.khopTruoc)+')</span>':'')+'</td></tr>'; });
+  ds.forEach(x=>{ h+='<tr><td class="l">'+esc(x.sp)+'</td><td class="l">'+(esc(x.ql)||'<span class="muted">–</span>')+'</td><td>'+vnd(x.don)+(x.thai?' <span class="muted" title="Gồm đơn Thái">(Thái '+vnd(x.thai)+')</span>':'')+'</td><td>'+mucTag(x.muc)+'</td><td>'+vnd(x.maxNgay)+(x.ngayMax?' <span class="muted">('+dm(x.ngayMax)+')</span>':'')+'</td><td>'+(x.mocCao?vnd(x.mocCao):'–')+(x.khopTruoc?' <span class="muted" title="Mốc đã thưởng trước nhập ở Cài đặt">(trước: '+esc(x.khopTruoc)+')</span>':'')+'</td></tr>'; });
   $('sp').innerHTML=h+'</tbody></table></div>';
   renderCfg();
   loadBao();

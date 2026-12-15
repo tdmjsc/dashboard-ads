@@ -126,7 +126,8 @@ export function thuongThang(dsDon, cfg) {
 
 /* Tính thưởng 1 tháng. ngay = { d: { rows:[{sp, ql, contact, chot}] } } đủ từ batDau; qlOf(tenSP) → Quản lý hiện tại.
    → { ngay:[khoản thưởng SP], sp:[SP trong tháng], theoThang:[thưởng tháng từng PTSP], tong:{ql:{sp, thang, tong, tamTinh}} } */
-export function tinhThuongSp({ thang, homNay, ngay, cfg, qlOf = null, nt = ntMacDinh }) {
+// thai = { d: [{sp, ql, contact, chot}] } đơn Thái theo SP (người dùng 16/12/2026: cộng cả đơn phát sinh Thái), đọc mới mỗi lần
+export function tinhThuongSp({ thang, homNay, ngay, cfg, qlOf = null, nt = ntMacDinh, thai = null }) {
   const dau = thang + '-01', cuoi = cuoiThang(thang);
   const het = cuoi < homNay ? cuoi : homNay;
   const donOf = r => (cfg.dem === 'contact' ? +r.contact : +r.chot) || 0;
@@ -139,25 +140,26 @@ export function tinhThuongSp({ thang, homNay, ngay, cfg, qlOf = null, nt = ntMac
   };
   const awards = [], spThang = {};
   for (let d = cfg.batDau; d <= het; d = congNgay(d, 1)) {
-    const N = ngay[d];
-    if (!N) continue;
-    const gop = {};   // cùng SP 2 dòng (Sandbox + OMS riêng tên) → cộng
-    for (const r of N.rows || []) {
+    const N = ngay[d], T = (thai && thai[d]) || [];
+    if (!N && !T.length) continue;
+    const gop = {};   // cùng SP nhiều dòng (Sandbox + OMS riêng tên + Thái) → cộng
+    for (const r of [...((N && N.rows) || []), ...T.map(x => ({ ...x, laThai: 1 }))]) {
       const k = nt(r.sp); if (!k) continue;
-      const g = gop[k] ||= { sp: r.sp, ql: qlCua(r), don: 0 };
+      const g = gop[k] ||= { sp: r.sp, ql: qlCua(r), don: 0, thai: 0 };
       g.don += donOf(r);
+      if (r.laThai) g.thai += donOf(r);
     }
     for (const [k, g] of Object.entries(gop)) {
       if (d >= dau) {
-        const t = spThang[k] ||= { sp: g.sp, ql: g.ql, don: 0, maxNgay: 0, ngayMax: '' };
-        t.don += g.don; t.ql = g.ql;
+        const t = spThang[k] ||= { sp: g.sp, ql: g.ql, don: 0, thai: 0, maxNgay: 0, ngayMax: '' };
+        t.don += g.don; t.thai += g.thai; t.ql = g.ql;
         if (g.don > t.maxNgay) { t.maxNgay = g.don; t.ngayMax = d; }
       }
       const truoc = lay(k);
       const m = mocNgayDat(g.don, cfg);
       if (!m || m.moc <= truoc) continue;
       daNhan[k] = m.moc;
-      if (d >= dau) awards.push({ ngay: d, sp: g.sp, ql: g.ql, don: g.don, moc: m.moc, tien: m.tien, truoc, tamTinh: d >= homNay, coPtsp: coPtsp(g.ql, nt) });
+      if (d >= dau) awards.push({ ngay: d, sp: g.sp, ql: g.ql, don: g.don, thai: g.thai, moc: m.moc, tien: m.tien, truoc, tamTinh: d >= homNay, coPtsp: coPtsp(g.ql, nt) });
     }
   }
   const sp = Object.entries(spThang).map(([k, t]) => ({ ...t, muc: mucCua(t.don, cfg), mocCao: daNhan[k] || 0, khopTruoc: khopTruoc[k] || '' }))
@@ -204,14 +206,14 @@ export function noiDungThuongSp(a, cfg) {
     return { tieuDe, chiTiet, nhom };
   }
   const tieuDe = `💰 Thưởng PTSP: ${a.ql} — ${a.sp} đạt ${tienVN(a.moc)} ${don}/ngày ${ddmm(a.ngay)} — ${tienVN(a.tien)}đ`.slice(0, 250);
-  const chiTiet = [`PTSP: ${a.ql}`, `Sản phẩm: ${a.sp}`, `Ngày ${ddmm(a.ngay)}: ${tienVN(a.don)} ${don} → mốc ${tienVN(a.moc)} ${don}/ngày`,
+  const chiTiet = [`PTSP: ${a.ql}`, `Sản phẩm: ${a.sp}`, `Ngày ${ddmm(a.ngay)}: ${tienVN(a.don)} ${don}` + (a.thai ? ` (gồm ${tienVN(a.thai)} đơn Thái)` : '') + ` → mốc ${tienVN(a.moc)} ${don}/ngày`,
     `Mốc đã thưởng trước đó: ${a.truoc ? tienVN(a.truoc) : 'chưa có'}`, `Số tiền: ${tienVN(a.tien)}đ`,
     '', 'Duyệt → bot Công Việc gửi tin chúc mừng vào nhóm PTSP. Không duyệt → không gửi.'].join('\n');
   const nhom = `🎉 <b>Chúc mừng ${esc(a.ql)}</b>! Sản phẩm <b>${esc(a.sp)}</b> đạt ${tienVN(a.don)} ${don} ngày ${ddmm(a.ngay)} — mốc ${tienVN(a.moc)} ${don}/ngày.\n💰 Thưởng <b>${tienVN(a.tien)}đ</b>`;
   return { tieuDe, chiTiet, nhom };
 }
 
-export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntMacDinh }) {
+export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, layThai = null, nt = ntMacDinh }) {
   const FILE = path.join(DATA_DIR, 'thuong-sp.json');
   const BAK = FILE + '.bak';
   const parse = f => {
@@ -277,10 +279,13 @@ export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntM
     });
     let qlOf = null, loiQl = '';
     try { qlOf = await layQl(); } catch (e) { loiQl = e.message; }
+    // Đơn Thái theo SP (MySQL, đọc mới mỗi lần: đơn mới về / đổi trạng thái)
+    let thai = null, loiThai = '';
+    if (layThai) { try { thai = await layThai(cfg.batDau, het); } catch (e) { loiThai = e.message; } }
     const s = read();
-    const kq = tinhThuongSp({ thang, homNay, ngay: s.ngay, cfg, qlOf, nt });
+    const kq = tinhThuongSp({ thang, homNay, ngay: s.ngay, cfg, qlOf, nt, thai });
     const thieuOms = Object.keys(s.ngay).filter(d => d >= dau && d <= het && !s.ngay[d].full).sort();
-    return { ok: true, thang, homNay, cfg, ...kq, loi, loiQl, thieuOms };
+    return { ok: true, thang, homNay, cfg, ...kq, loi, loiQl, loiThai, thieuOms };
   }
 
   // ── Việc nền: báo duyệt thưởng (mỗi 30 phút, 1 tiến trình giành lượt qua bao.lastRun) ──
@@ -308,6 +313,7 @@ export function mountThuongSp(app, { express, DATA_DIR, layNgay, layQl, nt = ntM
         let kq;
         try { kq = await tinh(th, false); } catch (e) { kqBao.loi.push(th + ': ' + e.message); continue; }
         if (kq.loiQl) { kqBao.loi.push(th + ': ' + kq.loiQl); continue; }   // không biết Quản lý → chờ lượt sau
+        if (kq.loiThai) { kqBao.loi.push(th + ': đơn Thái: ' + kq.loiThai); continue; }   // thiếu đơn Thái → chờ lượt sau
         const st = read();
         const du = d => !!(st.ngay[d] && st.ngay[d].full);
         // Thưởng tháng: mọi ngày trong tháng phải đọc đủ

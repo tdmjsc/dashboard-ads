@@ -5552,6 +5552,17 @@ app.post('/api/cash-flow/note', express.json(), (req, res) => {
         }
         return { full, rows: rows.filter(r => r.sp && (r.contact || r.chot)) };
       },
+      // Đơn Thái theo SP: mã mẫu đơn Thái → "Mã SP Thái" ở danh sách SP (như giá vốn Thái); mã chưa khai → dòng tên = mã
+      layThai: async (tu, den) => {
+        if (typeof global.__thaiDonTheoMaSp !== 'function') return null;
+        const [owners, x] = await Promise.all([loadOwners(false), global.__thaiDonTheoMaSp(tu, den)]);
+        const theoMa = {};
+        for (const o of Object.values(owners)) if (o.maSPThai) theoMa[o.maSPThai] = o;
+        const out = {};
+        for (const [d, m] of Object.entries(x || {}))
+          out[d] = Object.entries(m).map(([ma, v]) => { const o = theoMa[ma]; return { sp: o ? o.productRaw : ma, ql: o ? o.manager || '' : '', contact: v.contact, chot: v.chot }; });
+        return out;
+      },
       // Quản lý hiện tại của SP (danh sách SP); tên không khớp thẳng thì ghép gần đúng như Lương PTSP
       layQl: async () => {
         const owners = await loadOwners(false);
