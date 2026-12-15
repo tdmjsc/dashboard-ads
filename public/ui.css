@@ -82,7 +82,9 @@ html[data-ui=dark] .tblwrap,html[data-ui=dark] .wrap{border-color:rgba(168,218,2
 html[data-ui=dark] th{background:linear-gradient(180deg,#2c3d52,#263649);color:#a8dadc;letter-spacing:.05em;
   border-bottom:1px solid rgba(168,218,220,.14);}
 html[data-ui=dark] tbody tr{transition:background .15s;}
-html[data-ui=dark] tbody tr:not(.total):not(.detail):hover>td{background-color:rgba(45,139,139,.10);}
+/* Tô dòng khi rê chuột: phủ lớp màu lên nền SẴN CÓ của ô (không thay background-color), để cột dính trái
+   (td.nm… nền đặc) vẫn che chữ các cột cuộn bên dưới — thay nền bằng màu trong suốt thì chữ lộ xuyên qua. */
+html[data-ui=dark] tbody tr:not(.total):not(.detail):hover>td{background-image:linear-gradient(rgba(45,139,139,.10),rgba(45,139,139,.10));}
 html[data-ui=dark] tbody tr:not(.total):not(.detail):hover>td:first-child{box-shadow:inset 3px 0 0 #2d8b8b;}
 html[data-ui=dark] tr.total td{background:linear-gradient(180deg,#2e4256,#283a4e);border-top:1px solid rgba(168,218,220,.2);}
 
