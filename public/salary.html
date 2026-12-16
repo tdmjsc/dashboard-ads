@@ -630,7 +630,9 @@ $('publishBtn').addEventListener('click', async ()=>{
     const d=await res.json();
     if(!d.ok){ alert('❌ '+(d.message||'Không gửi được')); }
     else{
-      alert('✅ Đã công khai bảng lương cho '+(d.count||0)+' nhân viên.\nNhân viên có thể xem trong trang "Lương của tôi".');
+      const t1=d.top1||{};
+      const t1s=t1.ok?(t1.daCo?'\n🏆 Chúc mừng Top 1 ('+t1.nv+') đã có yêu cầu duyệt trong Công Việc #'+t1.id+' — không gửi lại.':'\n🏆 Đã gửi yêu cầu duyệt chúc mừng Top 1 ('+t1.nv+') cho admin — duyệt trong Công Việc #'+t1.id+' là tin được gửi vào nhóm Marketing.'):(t1.message?'\n⚠️ Chúc mừng Top 1: '+t1.message:'');
+      alert('✅ Đã công khai bảng lương cho '+(d.count||0)+' nhân viên.\nNhân viên có thể xem trong trang "Lương của tôi".'+t1s);
     }
   }catch(e){ alert('❌ Lỗi: '+e.message); }
   finally{ $('publishBtn').disabled=false; $('publishBtn').textContent='📤 Công khai lương'; }

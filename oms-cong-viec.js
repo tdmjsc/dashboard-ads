@@ -1340,9 +1340,15 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
   // ---- Thưởng marketing: tạo việc chờ duyệt (thuong-mkt.js gọi) + gửi nhóm Marketing khi duyệt ----
   // Nhóm: admin thêm bot Công Việc vào nhóm Marketing rồi gõ /nhommkt trong nhóm (cv_nhom_mkt = chat id)
   // nhomLoai: 'mkt' (mặc định) | 'ptsp' (thưởng PTSP → nhóm PTSP)
-  global.__cvThuongTao = async ({ tieu_de, ket_qua, nhom, key, lien_ket = [], nhomLoai = 'mkt' }) => {
+  // motLan: đã có việc thưởng cùng key chưa huỷ thì không tạo thêm (chúc mừng Top 1: công khai lương nhiều lần chỉ 1 việc)
+  global.__cvThuongTao = async ({ tieu_de, ket_qua, nhom, key, lien_ket = [], nhomLoai = 'mkt', motLan = false }) => {
     const nl = nhomLoai === 'ptsp' ? 'ptsp' : 'mkt';
     await ensure();
+    if (motLan && key) {
+      const ex = await db(`SELECT id, trang_thai FROM oms_cv WHERE loai='thuong' AND trang_thai<>'huy' AND du_lieu LIKE ? ORDER BY id DESC LIMIT 1`,
+        ['%"key":' + JSON.stringify(String(key)) + '%']);
+      if (ex.length) return { id: ex[0].id, daCo: true, trang_thai: ex[0].trang_thai };
+    }
     const now = utcStr();
     const r = await db(`INSERT INTO oms_cv (tieu_de, mo_ta, nhom, uu_tien, loai, trang_thai, nguoi_giao, nguoi_giao_ten, nguoi_lam, nguoi_lam_ten,
       nguoi_duyet, can_duyet, han, ket_qua, lien_ket, phuong_an, dot, created_at, cap_nhat_at, gui_duyet_at, du_lieu)

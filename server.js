@@ -4926,8 +4926,28 @@ app.post('/api/salary/publish', express.json({ limit: '2mb' }), async (req, res)
   saveSnapshots();
   PUBLISHED['mkt-' + month] = { at: new Date().toISOString(), count: rows.length };
   savePublished();
-  res.json({ ok: true, count: rows.length });
+  let top1 = null;
+  try { top1 = await guiDuyetTop1Mkt(month, rows); } catch (e) { top1 = { ok: false, message: e.message }; }
+  res.json({ ok: true, count: rows.length, top1 });
 });
+
+// Chúc mừng Top 1 Marketing (người dùng yêu cầu 16/12/2026): công khai lương MKT → tạo việc 💰 Thưởng trong Công Việc
+// chờ admin / kế toán duyệt; Duyệt → bot Công Việc gửi tin vào nhóm Marketing (cv_nhom_mkt). Top 1 = người có
+// "Thưởng Top 1" tự động (lương 2% cao nhất, duy nhất — tinhLuongMKT). Mỗi tháng + NV chỉ 1 việc (motLan, key top1|tháng|tên):
+// công khai lại không báo trùng; huỷ việc thì lần công khai sau tạo lại.
+async function guiDuyetTop1Mkt(month, rows) {
+  const ds = rows.filter(r => r && r.name && r.name !== 'Admin' && +((r.extra || {}).thuongTop1) > 0);
+  if (ds.length !== 1) return { ok: false, message: ds.length ? 'Có nhiều người Top 1' : 'Tháng này không có Top 1 (không ai có Thưởng Top 1)' };
+  if (typeof global.__cvThuongTao !== 'function') return { ok: false, message: 'Chưa có module Công Việc (OMS)' };
+  const r = ds[0], [y, m] = month.split('-').map(Number);
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const nhom = `Chúc mừng <b>${esc(r.name)}</b> đạt top 1 Marketing tháng ${m} ❤️`;
+  const ket_qua = `Top 1 Marketing tháng ${m}/${y}: ${r.name}\nLương 2%: ${fmtVnd(r.luong)} đ · Thưởng Top 1: ${fmtVnd(r.extra.thuongTop1)} đ\n\n`
+    + `Duyệt → bot Công Việc gửi vào nhóm Marketing:\n"Chúc mừng ${r.name} đạt top 1 Marketing tháng ${m} ❤️"`;
+  const cv = await global.__cvThuongTao({ tieu_de: `🏆 Top 1 Marketing tháng ${m}/${y}: ${r.name}`, ket_qua, nhom,
+    key: `top1|${month}|${r.name}`, motLan: true, lien_ket: [`${(process.env.PUBLIC_URL || 'https://ads.tdmjsc.com').replace(/\/+$/, '')}/salary.html?month=${month}`] });
+  return { ok: true, nv: r.name, id: cv && cv.id, daCo: !!(cv && cv.daCo) };
+}
 
 // Soạn nội dung lương PTSP cho 1 người
 function buildPtspMessage(row, monthStr) {
