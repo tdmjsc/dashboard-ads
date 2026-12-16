@@ -139,7 +139,9 @@ export function chuanBi(D) {
   if (D._x) return D._x;
   const hdBy = new Map(D.hd.map(h => [Number(h.id), h]));
   const ctBy = new Map(D.ct.map(c => [Number(c.id), c]));
-  const hdLines = new Map(), ctLines = new Map();
+  const hdLines = new Map(), ctLines = new Map(), ctThue = new Map();
+  for (const x of D.ctThue || []) { const k = Number(x.ct_id); if (!ctThue.has(k)) ctThue.set(k, []); ctThue.get(k).push(x); }
+  for (const v of ctThue.values()) v.sort((x, y) => (x.stt - y.stt) || (x.id - y.id));
   for (const d of D.hdDong) { const k = Number(d.hd_id); if (!hdLines.has(k)) hdLines.set(k, []); hdLines.get(k).push(d); }
   for (const d of D.ctDong) { const k = Number(d.ct_id); if (!ctLines.has(k)) ctLines.set(k, []); ctLines.get(k).push(d); }
   for (const a of [hdLines, ctLines]) for (const v of a.values()) v.sort((x, y) => (x.stt - y.stt) || (x.id - y.id));
@@ -167,7 +169,7 @@ export function chuanBi(D) {
   }
   const sp = new Map((D.sps || []).map(p => [Number(p.id), p]));
   const kho = new Map((D.khos || []).map(k => [Number(k.id), k]));
-  return (D._x = { hdBy, ctBy, hdLines, ctLines, moves, gia, giaVon, tt, sp, kho });
+  return (D._x = { hdBy, ctBy, hdLines, ctLines, ctThue, moves, gia, giaVon, tt, sp, kho });
 }
 const trong = (d, since, until) => (!since || d >= since) && (!until || d <= until);
 const dtKey = o => String(o.dt_ma || '').trim() || String(o.dt_ten || '').trim() || '(Không có đối tượng)';
@@ -210,14 +212,26 @@ export function dongChiPhi(D, since, until) {
   }
   for (const c of D.ct) {
     if (!CT_CHI_PHI.has(c.loai_ct) || !trong(c.ngay_ht, since, until)) continue;
-    for (const d of X.ctLines.get(Number(c.id)) || []) {
-      const v = Number(d.so_tien); if (!v) continue;
+    const ls = X.ctLines.get(Number(c.id)) || [], thue = thueTheoDong(c, ls, X.ctThue.get(Number(c.id)) || []);
+    for (const [i, d] of ls.entries()) {
+      const v = Number(d.so_tien) + thue[i]; if (!v) continue;
       const txt = d.khoan_muc || d.dien_giai || c.ly_do;
       out.push({ ngay: c.ngay_ht, so: c.so_ct, km: kmOf(d.khoan_muc || d.dien_giai, c.loai_ct), s3: s3CotOf(txt, c.loai_ct), khl: Number(d.cp_khl) ? 1 : 0, tien: v, dt: c.dt_ten, ref: { ct: c.id },
         dien_giai: d.dien_giai || c.ly_do, khoan_muc: d.khoan_muc });
     }
   }
   return out.sort((a, b) => a.ngay.localeCompare(b.ngay) || String(a.so).localeCompare(String(b.so)));
+}
+// Thuế GTGT đầu vào (tab Kê khai hoá đơn của "Chi mua ngoài có hóa đơn") cộng vào chi phí từng dòng hạch toán:
+// HKD không khấu trừ thuế đầu vào (như mua dịch vụ ở chứng từ mua hàng). Không gộp: dòng thuế thứ i ↔ dòng hạch toán thứ i;
+// gộp nhiều hoá đơn: chia tổng thuế theo tỉ lệ số tiền các dòng.
+export function thueTheoDong(c, ls, thue) {
+  const out = ls.map(() => 0), tong = thue.reduce((a, x) => a + (Number(x.tien_thue) || 0), 0);
+  if (!tong || !ls.length) return out;
+  if (!Number(c.gop_hd)) { thue.forEach((x, i) => { if (i < out.length) out[i] += Number(x.tien_thue) || 0; }); return out; }
+  const st = ls.reduce((a, d) => a + Number(d.so_tien), 0); let con = tong;
+  ls.forEach((d, i) => { const v = i === ls.length - 1 ? con : st ? Math.round(tong * Number(d.so_tien) / st) : 0; out[i] = v; con -= v; });
+  return out;
 }
 // Lợi nhuận 1 kỳ (KQHĐKD)
 export function ketQua(D, since, until) {
@@ -688,7 +702,7 @@ export function mountKeToanBaoCao(app, { db, admin, jsonParser, wrap, ensure, cn
     const cn = cnOf(req), q = req.query;
     if (!BAO_CAO_MAP[q.ma]) return res.status(400).json({ error: 'Báo cáo không có' });
     const until = ngayOk(q.until) ? q.until : '9999-12-31';
-    const [ct, ctDong, hd, hdDong, tks, tq, sps, khos] = await Promise.all([
+    const [ct, ctDong, hd, hdDong, tks, tq, sps, khos, ctThue] = await Promise.all([
       db('SELECT * FROM oms_kt_ct WHERE chi_nhanh_id=? AND del_key=0 AND ngay_ht<=?', [cn, until]),
       db(`SELECT d.* FROM oms_kt_ct_dong d JOIN oms_kt_ct c ON c.id=d.ct_id WHERE c.chi_nhanh_id=? AND c.del_key=0 AND c.ngay_ht<=?`, [cn, until]),
       db('SELECT * FROM oms_kt_hd WHERE chi_nhanh_id=? AND del_key=0 AND ngay_ht<=?', [cn, until]),
@@ -697,9 +711,10 @@ export function mountKeToanBaoCao(app, { db, admin, jsonParser, wrap, ensure, cn
       cfg('kt_ton_quy_dau_' + cn),
       db('SELECT id, ma_sp, ten_sp FROM oms_products'),
       db('SELECT id, ten_kho, chi_nhanh_id FROM oms_warehouses'),
+      db(`SELECT x.* FROM oms_kt_ct_thue x JOIN oms_kt_ct c ON c.id=x.ct_id WHERE c.chi_nhanh_id=? AND c.del_key=0 AND c.ngay_ht<=?`, [cn, until]).catch(() => []),
     ]);
     const n = r => ({ ...r, tong_tt: Number(r.tong_tt ?? 0), tong_tien: Number(r.tong_tien ?? 0) });
-    const D = { ct: ct.map(n), ctDong, hd: hd.map(n), hdDong, tks, tonQuyDau: Number(tq) || 0, sps, khos };
+    const D = { ct: ct.map(n), ctDong, ctThue, hd: hd.map(n), hdDong, tks, tonQuyDau: Number(tq) || 0, sps, khos };
     let tncn = Number(q.tncn);
     if (!(tncn > 0)) tncn = Number(await cfg('kt_tncn_' + cn)) || 17;
     const out = lapBaoCao(q.ma, D, { since: q.since, until: q.until, kho: q.kho, sp: q.sp, tk: q.tk, hien: q.hien, theoLap: q.theoLap === '1', tncn });

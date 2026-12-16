@@ -55,3 +55,26 @@ test('đọc số tiền bằng chữ', () => {
   assert.equal(docSo(1000000000), 'Một tỷ đồng');
   assert.equal(docSo(1750265897), 'Một tỷ bảy trăm năm mươi triệu hai trăm sáu mươi lăm nghìn tám trăm chín mươi bảy đồng');
 });
+
+test('Chi mua ngoài có hóa đơn: tiền thuế cộng vào tổng tiền (như MISA UNC00301)', async () => {
+  const { kiemTraCt: k, tienThueTu } = await import('../oms-ke-toan.js');
+  const { thueTheoDong } = await import('../oms-ke-toan-bao-cao.js');
+  assert.equal(tienThueTu(810000, '8'), 64800);
+  assert.equal(tienThueTu(810000, 'KCT'), 0);
+  const c = k({ loai_ct: 'nh_chi_5', tk_id: 1, ngay_ht: '2026-11-18', dong: [{ dien_giai: 'Phô tô A4', so_tien: 810000 }],
+    thue: [{ co_hd: 1, pt_thue: '8', tien_thue: 64800, so_hd: '1032', ten_ncc: 'IN GIA VŨ' }] });
+  assert.equal(c.tong_tien, 874800);
+  assert.equal(c.thue[0].gia_tri, 810000);
+  assert.equal(c.thue[0].ngay_hd, '2026-11-18');
+  // Không có hoá đơn → không thuế; loại khác bỏ thuế
+  assert.equal(k({ loai_ct: 'nh_chi_5', tk_id: 1, ngay_ht: '2026-11-18', dong: [{ so_tien: 100 }], thue: [{ co_hd: 0, tien_thue: 10 }] }).tong_tien, 100);
+  assert.equal(k({ loai_ct: 'nh_chi_6', tk_id: 1, ngay_ht: '2026-11-18', dong: [{ so_tien: 100 }], thue: [{ tien_thue: 10 }] }).tong_tien, 100);
+  // Không gộp: dòng thuế đi theo đúng dòng hạch toán (dòng trống bị bỏ thì thuế của nó cũng bỏ)
+  const c2 = k({ loai_ct: 'tm_chi_4', ngay_ht: '2026-11-18', dong: [{ so_tien: 100 }, { so_tien: '' }, { so_tien: 200 }],
+    thue: [{ tien_thue: 10 }, { tien_thue: 99 }, { tien_thue: 20 }] });
+  assert.deepEqual(c2.thue.map(x => x.tien_thue), [10, 20]);
+  assert.equal(c2.tong_tien, 330);
+  // Gộp: chia thuế theo tỉ lệ số tiền
+  assert.deepEqual(thueTheoDong({ gop_hd: 1 }, [{ so_tien: 100 }, { so_tien: 300 }], [{ tien_thue: 40 }]), [10, 30]);
+  assert.deepEqual(thueTheoDong({ gop_hd: 0 }, [{ so_tien: 100 }, { so_tien: 300 }], [{ tien_thue: 8 }, { tien_thue: 24 }]), [8, 24]);
+});

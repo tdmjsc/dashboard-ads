@@ -131,6 +131,12 @@
   .ht table.g td.del { width: 36px; text-align: center; } .ht table.g td.del button { border: 0; background: none; color: #ef4444; }
   .ht table.g td.cb { text-align: center; width: 110px; }
   .ht .btns { padding: 10px 12px 0; display: flex; gap: 8px; }
+  .ht .dtabs { align-items: center; border-bottom: 1px solid #eef0f2; }
+  .ht .dtabs span.tb { cursor: pointer; } .ht .dtabs span.tb.off { border-bottom-color: transparent; color: #374151; font-weight: 500; }
+  .ht .dtabs label.gop { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #374151; cursor: pointer; }
+  .ht table.g td select { border: 0; border-radius: 0; height: 32px; background: transparent; width: 100%; }
+  .ht table.g td.ro { padding: 0 8px; color: #374151; } .ht table.g tr.khongHd td { background: #fafafa; }
+  #fThue table.g td input[type=checkbox] { width: auto; height: auto; }
   .hint { color: var(--mu); font-size: 12px; }
   .err { color: #dc2626; }
 
@@ -289,9 +295,17 @@
       </div>
     </div>
     <div class="ht">
-      <div class="dtabs"><span>Hạch toán</span></div>
-      <table class="g" id="fLines"><thead></thead><tbody></tbody><tfoot></tfoot></table>
-      <div class="btns" id="fLineBtns"><button class="wbtn" id="fAddLine">＋ Thêm dòng</button><button class="wbtn" id="fClrLine" style="color:#dc2626">🗑 Xóa hết dòng</button></div>
+      <div class="dtabs" id="fTabs"><span class="tb" data-tab="ht">Hạch toán</span><span class="tb off hidden" data-tab="thue">Kê khai hóa đơn và hạch toán thuế</span>
+        <label class="gop hidden" id="fGopWrap" title="Bỏ tick: mỗi dòng hạch toán có 1 dòng thuế đi kèm. Tick: tự nhập các hoá đơn (1 dòng chi trả cho nhiều hoá đơn), ghi Giá trị chưa thuế từng hoá đơn."><input type="checkbox" id="fGop" style="width:auto;height:auto"> Hạch toán gộp nhiều hóa đơn ⓘ</label></div>
+      <div id="fHt">
+        <table class="g" id="fLines"><thead></thead><tbody></tbody><tfoot></tfoot></table>
+        <div class="btns" id="fLineBtns"><button class="wbtn" id="fAddLine">＋ Thêm dòng</button><button class="wbtn" id="fClrLine" style="color:#dc2626">🗑 Xóa hết dòng</button></div>
+      </div>
+      <div id="fThue" class="hidden" style="overflow-x:auto">
+        <table class="g" id="fTLines" style="min-width:1100px"><thead></thead><tbody></tbody><tfoot></tfoot></table>
+        <div class="btns" id="fTBtns"><button class="wbtn" id="fTAdd">＋ Thêm dòng</button><button class="wbtn" id="fTClr" style="color:#dc2626">🗑 Xóa hết dòng</button></div>
+        <div class="hint" style="padding:8px 12px 0">Như MISA: Số tiền ở Hạch toán là tiền chưa thuế, Tiền thuế = Số tiền × % thuế (sửa tay được), Tổng tiền = Số tiền + Tiền thuế.</div>
+      </div>
     </div>
     <div class="hint" id="fMeta" style="margin-top:10px"></div>
   </div>
@@ -574,10 +588,11 @@ $('btnXuat').onclick = async () => {
 let F = null; // { ct, dong, view, dirty, kiemKeId }
 const nvList = () => INIT.nv || [];
 async function openCt(opt, view = false) {
-  let ct, dong = [];
+  let ct, dong = [], thue = [];
   try {
     if (opt.id) {
       const r = await api('/oms/api/kt/ct/' + opt.id); ct = r.ct; dong = r.dong;
+      thue = (r.thue || []).map(x => ({ ...x, tay: !!Number(ct.gop_hd) || Number(x.tien_thue) !== thueTu(x.gia_tri, x.pt_thue) }));
       if (opt.nhanBan) { ct = { ...ct, id: 0, so_ct: '', ngay_ht: INIT.homNay, ngay_ct: INIT.homNay }; view = false; }
     } else {
       const l = LM()[opt.loai_ct];
@@ -594,7 +609,7 @@ async function openCt(opt, view = false) {
       }
     }
   } catch (e) { return toast(e.message, 1); }
-  F = { ct, dong, view, dirty: false, kiemKeId: opt.kiemKeId || 0, dgTheo: !opt.id };
+  F = { ct, dong, thue, khongThue: !!ct.id && !opt.nhanBan && !thue.length, view, dirty: false, kiemKeId: opt.kiemKeId || 0, dgTheo: !opt.id, tab: 'ht' };
   if (!ct.id || opt.nhanBan) await layso();
   renderForm();
   $('frm').classList.remove('hidden');
@@ -686,6 +701,10 @@ function renderForm() {
     : `<tr><th style="width:40px">#</th><th>Diễn giải</th><th class="num" style="width:180px">Số tiền</th>${chi ? '<th style="width:110px;text-align:center">CP không hợp lý</th><th style="width:220px">Khoản mục CP</th>' : ''}<th style="width:36px"></th></tr>`;
   renderLines();
   $('fLineBtns').classList.toggle('hidden', view);
+  if (!l.thue) F.tab = 'ht';
+  $('fTabs').querySelector('[data-tab=thue]').classList.toggle('hidden', !l.thue);
+  $('fGop').checked = !!Number(c.gop_hd); $('fGop').disabled = view;
+  veTab();
   $('fAddLine').textContent = l.hd ? '＋ Chọn chứng từ ' + (l.hd === 'ban' ? 'bán hàng' : 'mua hàng') : '＋ Thêm dòng';
   $('fMeta').innerHTML = c.id ? `Lập bởi ${esc(c.nguoi_tao)} lúc ${vnTime(c.tao_at)}${c.sua_at ? ` · Sửa lần cuối ${esc(c.nguoi_sua)} lúc ${vnTime(c.sua_at)}` : ''}` : '';
   $('fLs').classList.toggle('hidden', !c.id);
@@ -716,9 +735,61 @@ function renderLines() {
     + `<datalist id="kmList">${['Chi phí nguyên liệu, vật liệu, nhiên liệu, năng lượng, hàng hóa sử dụng vào sản xuất, kinh doanh', 'Chi phí tiền lương, tiền công, phụ cấp, bảo hiểm cho người lao động', 'Chi phí khấu hao tài sản cố định', 'Chi phí dịch vụ mua ngoài như điện, nước, điện thoại, internet, vận chuyển, thuê tài sản, sửa chữa, bảo dưỡng', 'Chi phí lãi vay', 'Các khoản chi khác phục vụ trực tiếp hoạt động sản xuất, kinh doanh', 'Chi phí quảng cáo', 'Thuế môn bài / lệ phí'].map(x => `<option value="${x}">`).join('')}</datalist>`;
   $('fLines').tFoot.innerHTML = `<tr><td></td><td></td><td class="num" id="fLTong">0</td>${chi ? '<td></td><td></td>' : ''}<td></td></tr>`;
 }
+// ---- Tab "Kê khai hóa đơn và hạch toán thuế" (Chi mua ngoài có hóa đơn) ----
+// Không gộp: mỗi dòng hạch toán 1 dòng thuế (giá trị = Số tiền dòng đó). Gộp: tự thêm dòng, nhập giá trị từng hoá đơn.
+const PT_THUE = [['10', '10%'], ['8', '8%'], ['5', '5%'], ['0', '0%'], ['KCT', 'KCT'], ['KKKNT', 'KKKNT']];
+const thueTu = (gt, pt) => { const p = Number(pt); return p > 0 ? Math.round((Number(gt) || 0) * p / 100) : 0; }; // như MISA: số tiền (chưa thuế) × %
+function thueMoi(gt, dg) {
+  const c = F.ct;
+  return { dien_giai: 'Thuế GTGT - ' + (dg || c.ly_do || ''), co_hd: 1, pt_thue: '10', tien_thue: thueTu(gt, '10'), gia_tri: gt || 0, tay: false,
+    ngay_hd: c.ngay_ct || INIT.homNay, so_hd: '', ma_ncc: c.dt_ma || '', ten_ncc: c.dt_ten || '', mst_ncc: '' };
+}
+function dongBoThue() {
+  if (Number(F.ct.gop_hd)) return;
+  F.thue = F.dong.map((d, i) => {
+    // Chứng từ lập trước khi có tab thuế: dòng thuế mặc định "không có hoá đơn" để sửa lại không tự cộng thuế 10%
+    const x = F.thue[i] || (F.khongThue ? { ...thueMoi(d.so_tien, d.dien_giai), co_hd: 0, pt_thue: '', tien_thue: 0 } : thueMoi(d.so_tien, d.dien_giai));
+    x.gia_tri = Number(d.so_tien) || 0;
+    if (!x.tay && x.co_hd) x.tien_thue = thueTu(x.gia_tri, x.pt_thue);
+    return x;
+  });
+}
+function veTab() {
+  const thue = F.tab === 'thue';
+  $('fTabs').querySelectorAll('.tb').forEach(s => s.classList.toggle('off', s.dataset.tab !== F.tab));
+  $('fHt').classList.toggle('hidden', thue); $('fThue').classList.toggle('hidden', !thue);
+  $('fGopWrap').classList.toggle('hidden', !thue);
+  if (thue) renderThue();
+}
+function renderThue() {
+  dongBoThue();
+  const gop = !!Number(F.ct.gop_hd), v = F.view ? 'disabled' : '';
+  $('fTLines').tHead.innerHTML = `<tr><th style="width:40px">#</th><th style="width:220px">Diễn giải thuế</th><th style="width:80px;text-align:center">Có hóa đơn</th>${gop ? '<th class="num" style="width:130px">Giá trị chưa thuế</th>' : ''}<th style="width:90px">% Thuế GTGT</th><th class="num" style="width:120px">Tiền thuế GTGT</th><th style="width:130px">Ngày hóa đơn</th><th style="width:110px">Số hóa đơn</th><th style="width:110px">Mã NCC</th><th>Tên NCC</th><th style="width:130px">Mã số thuế NCC</th><th style="width:36px"></th></tr>`;
+  $('fTLines').tBodies[0].innerHTML = F.thue.map((x, i) => {
+    const k = x.co_hd ? '' : 'disabled';
+    return `<tr data-i="${i}" class="${x.co_hd ? '' : 'khongHd'}"><td class="idx">${i + 1}</td>
+    <td><input data-k="dien_giai" value="${esc(x.dien_giai)}" ${v}></td>
+    <td class="cb" style="width:80px"><input type="checkbox" data-k="co_hd" ${x.co_hd ? 'checked' : ''} ${v}></td>
+    ${gop ? `<td><input data-k="gia_tri" class="num" value="${x.gia_tri ? fmt(x.gia_tri) : ''}" ${v} inputmode="numeric"></td>` : ''}
+    <td><select data-k="pt_thue" ${v} ${k}><option value=""></option>${PT_THUE.map(([a, b]) => `<option value="${a}" ${String(x.pt_thue) === a ? 'selected' : ''}>${b}</option>`).join('')}</select></td>
+    <td><input data-k="tien_thue" class="num" value="${x.tien_thue ? fmt(x.tien_thue) : (x.co_hd ? '0' : '')}" ${v} ${k} inputmode="numeric"></td>
+    <td><input type="date" data-k="ngay_hd" value="${esc(x.ngay_hd || '')}" ${v} ${k}></td>
+    <td><input data-k="so_hd" value="${esc(x.so_hd || '')}" ${v} ${k}></td>
+    <td><input data-k="ma_ncc" value="${esc(x.ma_ncc || '')}" ${v} ${k}></td>
+    <td><input data-k="ten_ncc" value="${esc(x.ten_ncc || '')}" ${v} ${k}></td>
+    <td><input data-k="mst_ncc" value="${esc(x.mst_ncc || '')}" ${v} ${k}></td>
+    <td class="del">${F.view ? '' : '<button title="Xóa dòng" data-del>🗑</button>'}</td></tr>`;
+  }).join('') || `<tr><td colspan="12" class="empty">Chưa có dòng thuế</td></tr>`;
+  const tt = F.thue.reduce((a, x) => a + (Number(x.tien_thue) || 0), 0), gt = F.thue.reduce((a, x) => a + (Number(x.gia_tri) || 0), 0);
+  $('fTLines').tFoot.innerHTML = `<tr><td colspan="3"></td>${gop ? `<td class="num">${fmt(gt)}</td>` : ''}<td></td><td class="num" id="fTTong">${fmt(tt)}</td><td colspan="6"></td></tr>`;
+  $('fTBtns').classList.toggle('hidden', F.view);
+  tinhTong();
+}
 function tinhTong() {
   const t = F.dong.reduce((a, d) => a + (Number(d.so_tien) || 0), 0);
-  $('fTong').textContent = fmt(t); const e = $('fLTong'); if (e) e.textContent = fmt(t);
+  let thue = 0;
+  if (LM()[F.ct.loai_ct]?.thue) { dongBoThue(); thue = F.thue.reduce((a, x) => a + (x.co_hd ? Number(x.tien_thue) || 0 : 0), 0); }
+  $('fTong').textContent = fmt(t + thue); const e = $('fLTong'); if (e) e.textContent = fmt(t);
 }
 function readForm() {
   const c = F.ct, g = id => $('f_' + id);
@@ -727,11 +798,13 @@ function readForm() {
   if (g('tk_id')) c.tk_id = Number(g('tk_id').value) || 0;
   if (g('tk_den_id')) c.tk_den_id = Number(g('tk_den_id').value) || 0;
   if (g('loai')) c.loai_ct = g('loai').value;
+  c.gop_hd = $('fGop').checked ? 1 : 0;
 }
 function bindForm() {
   const c = F.ct, view = F.view;
   $('fClose').onclick = dongForm; $('fbHuy').onclick = dongForm;
   $('fLs').onclick = () => c.id && lichSu(c.id);
+  $('fTabs').onclick = e => { const s = e.target.closest('.tb'); if (s && !s.classList.contains('hidden')) { readForm(); F.tab = s.dataset.tab; veTab(); } };
   if (view) {
     $('fbSua').onclick = () => { F.view = false; renderForm(); };
     $('fbIn').onclick = () => inCt(c.id);
@@ -769,14 +842,46 @@ function bindForm() {
   };
   $('fLines').onchange = $('fLines').oninput;
   $('fLines').onclick = e => {
-    if (e.target.closest('[data-del]')) { const i = Number(e.target.closest('tr').dataset.i); F.dong.splice(i, 1); if (!F.dong.length && !LM()[c.loai_ct].hd) F.dong.push({ dien_giai: c.ly_do, so_tien: 0 }); renderLines(); tinhTong(); F.dirty = true; }
+    if (e.target.closest('[data-del]')) { const i = Number(e.target.closest('tr').dataset.i); F.dong.splice(i, 1); if (!Number(c.gop_hd)) F.thue.splice(i, 1); if (!F.dong.length && !LM()[c.loai_ct].hd) F.dong.push({ dien_giai: c.ly_do, so_tien: 0 }); renderLines(); tinhTong(); F.dirty = true; }
   };
   $('fLines').onkeydown = e => {
     // Enter ở ô Số tiền dòng cuối → thêm dòng (như lưới MISA)
     if (e.key === 'Enter' && e.target.dataset.k === 'so_tien' && Number(e.target.closest('tr').dataset.i) === F.dong.length - 1 && !LM()[F.ct.loai_ct].hd) { e.preventDefault(); $('fAddLine').click(); }
   };
   $('fAddLine').onclick = () => { readForm(); if (LM()[F.ct.loai_ct].hd) return chonHdNo(); F.dong.push({ dien_giai: F.ct.ly_do, so_tien: 0, cp_khl: 0, khoan_muc: '' }); renderLines(); tinhTong(); F.dirty = true; $('fLines').querySelector(`tr[data-i="${F.dong.length - 1}"] [data-k=so_tien]`)?.focus(); };
-  $('fClrLine').onclick = () => { if (LM()[F.ct.loai_ct].hd) { F.dong = []; renderLines(); tinhTong(); F.dirty = true; return; } F.dong = [{ dien_giai: F.ct.ly_do, so_tien: 0, cp_khl: 0, khoan_muc: '' }]; renderLines(); tinhTong(); F.dirty = true; };
+  $('fClrLine').onclick = () => { if (LM()[F.ct.loai_ct].hd) { F.dong = []; renderLines(); tinhTong(); F.dirty = true; return; } F.dong = [{ dien_giai: F.ct.ly_do, so_tien: 0, cp_khl: 0, khoan_muc: '' }]; if (!Number(F.ct.gop_hd)) F.thue = []; renderLines(); tinhTong(); F.dirty = true; };
+  $('fGop').onchange = () => {
+    readForm(); F.dirty = true;
+    if (!c.gop_hd) { F.thue = []; } else F.thue.forEach(x => { x.tay = true; });
+    renderThue();
+  };
+  $('fTLines').oninput = e => {
+    const tr = e.target.closest('tr[data-i]'); if (!tr) return;
+    const x = F.thue[tr.dataset.i], k = e.target.dataset.k; if (!x || !k) return; F.dirty = true;
+    if (k === 'tien_thue' || k === 'gia_tri') {
+      const n = parseTien(e.target.value); x[k] = n; e.target.value = n ? fmt(n) : '';
+      if (k === 'tien_thue') x.tay = true;
+      else if (!x.tay || Number(c.gop_hd)) { x.tien_thue = thueTu(n, x.pt_thue); const o = tr.querySelector('[data-k=tien_thue]'); if (o) o.value = fmt(x.tien_thue); }
+      const tt = F.thue.reduce((a, y) => a + (Number(y.tien_thue) || 0), 0); $('fTTong').textContent = fmt(tt);
+      tinhTong();
+    } else if (k === 'co_hd') { x.co_hd = e.target.checked ? 1 : 0; if (!x.co_hd) x.tien_thue = 0; else { x.tay = false; x.tien_thue = thueTu(x.gia_tri, x.pt_thue); } renderThue(); }
+    else if (k === 'pt_thue') { x.pt_thue = e.target.value; x.tay = false; x.tien_thue = thueTu(x.gia_tri, x.pt_thue); renderThue(); }
+    else x[k] = e.target.value;
+  };
+  $('fTLines').onchange = e => { if (['co_hd', 'pt_thue', 'ngay_hd'].includes(e.target.dataset.k)) $('fTLines').oninput(e); };
+  $('fTLines').onclick = e => {
+    if (!e.target.closest('[data-del]')) return;
+    const i = Number(e.target.closest('tr').dataset.i);
+    if (Number(c.gop_hd)) F.thue.splice(i, 1);
+    else { F.thue[i] = { ...F.thue[i], co_hd: 0, tien_thue: 0, pt_thue: '', so_hd: '' }; } // không gộp: dòng thuế đi theo dòng hạch toán → chỉ bỏ hoá đơn
+    F.dirty = true; renderThue(); tinhTong();
+  };
+  $('fTAdd').onclick = () => {
+    readForm();
+    if (!Number(c.gop_hd)) { $('fGop').checked = true; c.gop_hd = 1; F.thue.forEach(x => { x.tay = true; }); }
+    F.thue.push(thueMoi(0, c.ly_do)); F.dirty = true; renderThue();
+  };
+  $('fTClr').onclick = () => { readForm(); F.thue = []; if (!Number(c.gop_hd)) F.thue = F.dong.map(d => ({ ...thueMoi(d.so_tien, d.dien_giai), co_hd: 0, pt_thue: '', tien_thue: 0 })); F.dirty = true; renderThue(); };
   $('fbCat').onclick = () => luu('');
   $('fbCat2').onclick = () => luu(LM()[c.loai_ct].chieu === 'thu' ? 'them' : 'in');
   $('fbCatDd').onclick = e => { e.stopPropagation(); popMenu($('fbCatDd'), [{ t: 'Cất và Thêm', f: () => luu('them') }, { t: 'Cất và In', f: () => luu('in') }, { t: 'Cất và Đóng', f: () => luu('dong') }]); };
@@ -854,7 +959,9 @@ function dongForm() {
 }
 async function luu(sau) {
   readForm();
-  const c = F.ct, body = { ...c, cn: CN, dong: F.dong };
+  const c = F.ct, l = LM()[c.loai_ct];
+  if (l?.thue) dongBoThue();
+  const body = { ...c, cn: CN, dong: F.dong, thue: l?.thue ? F.thue : [] };
   try {
     const r = await api('/oms/api/kt/ct', body);
     if (F.kiemKeId) await api(`/oms/api/kt/kiem-ke/${F.kiemKeId}/ct`, { ct_id: r.id }).catch(() => {});
@@ -900,7 +1007,8 @@ async function inCt(id) {
   const mau = tm ? (thu ? 'Mẫu số 01-TT' : 'Mẫu số 02-TT') : '';
   const d = c.ngay_ct;
   const ky = tm ? (thu ? ['Người lập phiếu', 'Người nộp tiền', 'Thủ quỹ', 'Đại diện hộ kinh doanh'] : ['Người lập phiếu', 'Người nhận tiền', 'Thủ quỹ', 'Đại diện hộ kinh doanh']) : ['Người lập', 'Kế toán', 'Đại diện hộ kinh doanh'];
-  const dongs = r.dong.length > 1 ? `<table style="width:100%;border-collapse:collapse;margin:8px 0" border="1" cellpadding="4"><tr><th>#</th><th>Diễn giải</th><th>Số tiền</th></tr>${r.dong.map((x, i) => `<tr><td align="center">${i + 1}</td><td>${esc(x.dien_giai)}</td><td align="right">${fmt(x.so_tien)}</td></tr>`).join('')}</table>` : '';
+  const thueIn = (r.thue || []).filter(x => Number(x.co_hd) && Number(x.tien_thue));
+  const dongs = r.dong.length > 1 || thueIn.length ? `<table style="width:100%;border-collapse:collapse;margin:8px 0" border="1" cellpadding="4"><tr><th>#</th><th>Diễn giải</th><th>Số tiền</th></tr>${r.dong.map((x, i) => `<tr><td align="center">${i + 1}</td><td>${esc(x.dien_giai)}</td><td align="right">${fmt(x.so_tien)}</td></tr>`).join('')}${thueIn.map(x => `<tr><td></td><td>${esc(x.dien_giai || 'Thuế GTGT')}${x.so_hd ? ' (HĐ ' + esc(x.so_hd) + ')' : ''}${x.pt_thue ? ' — ' + esc(x.pt_thue) + '%' : ''}</td><td align="right">${fmt(x.tien_thue)}</td></tr>`).join('')}</table>` : '';
   const w = open('', '_blank'); if (!w) return toast('Trình duyệt chặn cửa sổ in — cho phép popup', 1);
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${ten} ${esc(c.so_ct)}</title><style>
     body{font:14px 'Times New Roman',serif;margin:24px 36px;color:#000} .hd{display:flex;justify-content:space-between} .c{text-align:center}

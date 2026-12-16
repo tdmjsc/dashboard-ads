@@ -22,7 +22,7 @@ export const LOAI_CT = [
   L('tm_chi_1', 'tm', 'chi', '1. Trả tiền nhà cung cấp (không theo hóa đơn)', 'Trả tiền nhà cung cấp'),
   L('tm_chi_2', 'tm', 'chi', '2. Trả lại tiền thừa cho khách hàng', 'Trả lại tiền thừa cho khách hàng'),
   L('tm_chi_3', 'tm', 'chi', '3. Tạm ứng cho nhân viên', 'Tạm ứng cho nhân viên'),
-  L('tm_chi_4', 'tm', 'chi', '4. Chi mua ngoài có hóa đơn', 'Chi mua ngoài có hóa đơn'),
+  L('tm_chi_4', 'tm', 'chi', '4. Chi mua ngoài có hóa đơn', 'Chi mua ngoài có hóa đơn', { thue: true }),
   L('tm_chi_5', 'tm', 'chi', '5. Gửi tiền vào ngân hàng', 'Gửi tiền vào ngân hàng', { tk: true, nhTac: 1 }),
   L('tm_chi_6', 'tm', 'chi', '6. Chi khác', 'Chi khác'),
   L('tm_chi_thue', 'tm', 'chi', 'Nộp thuế', 'Nộp thuế'),
@@ -38,7 +38,7 @@ export const LOAI_CT = [
   L('nh_chi_2', 'nh', 'chi', '2. Trả lại tiền thừa cho khách hàng', 'Trả lại tiền thừa cho khách hàng', { tk: true }),
   L('nh_chi_3', 'nh', 'chi', '3. Trả các khoản vay', 'Trả các khoản vay', { tk: true }),
   L('nh_chi_4', 'nh', 'chi', '4. Tạm ứng cho nhân viên', 'Tạm ứng cho nhân viên', { tk: true }),
-  L('nh_chi_5', 'nh', 'chi', '5. Chi mua ngoài có hóa đơn', 'Chi mua ngoài có hóa đơn', { tk: true }),
+  L('nh_chi_5', 'nh', 'chi', '5. Chi mua ngoài có hóa đơn', 'Chi mua ngoài có hóa đơn', { tk: true, thue: true }),
   L('nh_chi_6', 'nh', 'chi', '6. Chi khác', 'Chi khác', { tk: true }),
   L('nh_chi_thue', 'nh', 'chi', 'Nộp thuế', 'Nộp thuế', { tk: true }),
   L('nh_chi_bh', 'nh', 'chi', 'Nộp bảo hiểm', 'Nộp bảo hiểm', { tk: true }),
@@ -110,15 +110,20 @@ export function kiemTraCt(b) {
   if (!ngayOk(ngay_ht)) throw new Error('Ngày hạch toán không hợp lệ');
   if (!ngayOk(ngay_ct)) throw new Error('Ngày chứng từ không hợp lệ');
   if (ngay_ct > ngay_ht) throw new Error('Ngày chứng từ không được sau ngày hạch toán');
-  const dong = (Array.isArray(b.dong) ? b.dong : []).map(d => ({
+  const gop_hd = l.thue && b.gop_hd ? 1 : 0, thueVao = Array.isArray(b.thue) ? b.thue : [];
+  const dong = (Array.isArray(b.dong) ? b.dong : []).map((d, i) => ({
     dien_giai: s(d.dien_giai, 500), so_tien: tienSo(d.so_tien),
-    cp_khl: d.cp_khl ? 1 : 0, khoan_muc: s(d.khoan_muc, 120), hd_id: l.hd ? Number(d.hd_id) || 0 : 0,
+    cp_khl: d.cp_khl ? 1 : 0, khoan_muc: s(d.khoan_muc, 120), hd_id: l.hd ? Number(d.hd_id) || 0 : 0, _i: i,
   })).filter(d => d.so_tien || d.dien_giai);
   if (!dong.length) throw new Error(l.hd ? 'Chưa chọn chứng từ ' + (l.hd === 'ban' ? 'bán hàng' : 'mua hàng') + ' nào' : 'Chưa có dòng hạch toán');
   if (l.hd && dong.some(d => !d.hd_id)) throw new Error('Mỗi dòng phải gắn 1 chứng từ ' + (l.hd === 'ban' ? 'bán hàng' : 'mua hàng'));
   if (l.hd && new Set(dong.map(d => d.hd_id)).size !== dong.length) throw new Error('Một chứng từ bị chọn 2 lần');
   if (dong.some(d => d.so_tien <= 0)) throw new Error('Số tiền từng dòng phải lớn hơn 0');
-  const tong_tien = dong.reduce((a, d) => a + d.so_tien, 0);
+  // Không gộp: dòng thuế thứ i đi theo dòng hạch toán thứ i (giá trị = số tiền dòng đó). Gộp: các dòng thuế tự nhập.
+  const thue = !l.thue ? [] : gop_hd ? kiemTraThue(thueVao, ngay_ct)
+    : dong.map(d => kiemTraThue([{ ...(thueVao[d._i] || { co_hd: 0 }), gia_tri: d.so_tien }], ngay_ct, true)[0]);
+  dong.forEach(d => delete d._i);
+  const tong_tien = dong.reduce((a, d) => a + d.so_tien, 0) + thue.reduce((a, x) => a + x.tien_thue, 0);
   if (tong_tien > 1e14) throw new Error('Số tiền quá lớn');
   const tk_id = Number(b.tk_id) || 0, tk_den_id = Number(b.tk_den_id) || 0;
   if (l.tk && !tk_id) throw new Error(l.so === 'nh' ? (l.chieu === 'thu' ? 'Chưa chọn Nộp vào tài khoản' : 'Chưa chọn Tài khoản chi') : 'Chưa chọn tài khoản ngân hàng');
@@ -130,7 +135,26 @@ export function kiemTraCt(b) {
     ly_do: s(b.ly_do, 500) || l.lyDo, nv: s(b.nv, 120), kem_theo: Math.max(0, Math.min(999, parseInt(b.kem_theo) || 0)),
     tk_id: l.tk ? tk_id : 0, tk_den_id: l.den ? tk_den_id : 0, tk_nhan: l.so === 'nh' && l.chieu === 'chi' ? s(b.tk_nhan, 255) : '',
     tham_chieu: s(b.tham_chieu, 255), dong, tong_tien,
+    thue, gop_hd,
   };
+}
+
+// Tab "Kê khai hóa đơn và hạch toán thuế" (như MISA, người dùng yêu cầu 16/12/2026) của loại "Chi mua ngoài có hóa đơn".
+// Như MISA (đã xem UNC00301 trên AMIS HKD 16/12/2026: 810.000 thuế 8% → tiền thuế 64.800, Tổng tiền 874.800):
+// Số tiền ở Hạch toán là tiền chưa thuế, tiền thuế = số tiền × %, Tổng tiền = Σ số tiền + Σ tiền thuế.
+export const PT_THUE = ['0', '5', '8', '10', 'KCT', 'KKKNT'];
+export const tienThueTu = (gt, pt) => { const p = Number(pt); return PT_THUE.includes(String(pt)) && p > 0 ? Math.round((Number(gt) || 0) * p / 100) : 0; };
+export function kiemTraThue(ds, ngayMacDinh = '', giu = false) {
+  return (Array.isArray(ds) ? ds : []).map(x => {
+    const co = x.co_hd === undefined ? 1 : (x.co_hd ? 1 : 0);
+    const pt = PT_THUE.includes(String(x.pt_thue ?? '')) ? String(x.pt_thue) : '';
+    const ngay = s(x.ngay_hd, 10);
+    return {
+      dien_giai: s(x.dien_giai, 500), co_hd: co, pt_thue: co ? pt : '', tien_thue: co ? Math.max(0, tienSo(x.tien_thue)) : 0,
+      gia_tri: Math.max(0, tienSo(x.gia_tri)), ngay_hd: co && ngayOk(ngay) ? ngay : (co ? ngayMacDinh : ''),
+      so_hd: co ? s(x.so_hd, 30) : '', ma_ncc: co ? s(x.ma_ncc, 50) : '', ten_ncc: co ? s(x.ten_ncc, 255) : '', mst_ncc: co ? s(x.mst_ncc, 20) : '',
+    };
+  }).filter(x => giu || x.dien_giai || x.tien_thue || x.so_hd || x.gia_tri);
 }
 
 // ---- Đọc số tiền bằng chữ (phiếu thu / chi in ra) ----
@@ -225,7 +249,15 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
       INDEX idx_cn (chi_nhanh_id, ngay)
     ) CHARACTER SET utf8mb4`);
     for (const sql of ["ALTER TABLE oms_kt_ct_dong ADD COLUMN hd_id INT NOT NULL DEFAULT 0", "ALTER TABLE oms_kt_ct_dong ADD INDEX idx_hd (hd_id)",
-      "ALTER TABLE oms_kt_ct ADD COLUMN hd_goc_id INT NOT NULL DEFAULT 0"]) { try { await db(sql); } catch (e) { /* đã có */ } }
+      "ALTER TABLE oms_kt_ct ADD COLUMN hd_goc_id INT NOT NULL DEFAULT 0", "ALTER TABLE oms_kt_ct ADD COLUMN gop_hd TINYINT NOT NULL DEFAULT 0"]) { try { await db(sql); } catch (e) { /* đã có */ } }
+    // Kê khai hoá đơn + thuế GTGT đầu vào của phiếu chi / UNC "Chi mua ngoài có hóa đơn"
+    await db(`CREATE TABLE IF NOT EXISTS oms_kt_ct_thue (
+      id INT AUTO_INCREMENT PRIMARY KEY, ct_id INT NOT NULL, stt INT NOT NULL DEFAULT 0,
+      dien_giai VARCHAR(500) NOT NULL DEFAULT '', co_hd TINYINT NOT NULL DEFAULT 1, pt_thue VARCHAR(6) NOT NULL DEFAULT '',
+      tien_thue BIGINT NOT NULL DEFAULT 0, gia_tri BIGINT NOT NULL DEFAULT 0, ngay_hd VARCHAR(10) NOT NULL DEFAULT '',
+      so_hd VARCHAR(30) NOT NULL DEFAULT '', ma_ncc VARCHAR(50) NOT NULL DEFAULT '', ten_ncc VARCHAR(255) NOT NULL DEFAULT '',
+      mst_ncc VARCHAR(20) NOT NULL DEFAULT '', INDEX idx_ct (ct_id)
+    ) CHARACTER SET utf8mb4`);
     await db(`CREATE TABLE IF NOT EXISTS oms_kt_log (
       id INT AUTO_INCREMENT PRIMARY KEY, ct_id INT NOT NULL, at VARCHAR(19) NOT NULL,
       nguoi VARCHAR(160) NOT NULL DEFAULT '', hanh_dong VARCHAR(40) NOT NULL, chi_tiet TEXT,
@@ -290,8 +322,10 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
     const dong = await db(`SELECT d.*, h.so_ct AS hd_so_ct, h.ngay_ht AS hd_ngay, h.so_hd AS hd_so_hd, h.tong_tt AS hd_tong, h.dt_ten AS hd_dt_ten
       FROM oms_kt_ct_dong d LEFT JOIN oms_kt_hd h ON h.id=d.hd_id WHERE d.ct_id=? ORDER BY d.stt, d.id`, [ct.id]).catch(() => db('SELECT * FROM oms_kt_ct_dong WHERE ct_id=? ORDER BY stt, id', [ct.id]));
     const lichSu = await db('SELECT at, nguoi, hanh_dong, chi_tiet FROM oms_kt_log WHERE ct_id=? ORDER BY id DESC LIMIT 100', [ct.id]);
+    const thue = await db('SELECT * FROM oms_kt_ct_thue WHERE ct_id=? ORDER BY stt, id', [ct.id]);
     res.json({ ct: { ...ct, tong_tien: Number(ct.tong_tien), kieu: kieuCt(ct.loai_ct).ten },
-      dong: dong.map(d => ({ ...d, so_tien: Number(d.so_tien) })), lichSu });
+      dong: dong.map(d => ({ ...d, so_tien: Number(d.so_tien) })), lichSu,
+      thue: thue.map(x => ({ ...x, tien_thue: Number(x.tien_thue), gia_tri: Number(x.gia_tri) })) });
   }));
   async function soCtMoi(cn, loai) {
     const { tienTo } = kieuCt(loai);
@@ -317,13 +351,14 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
       const ok = await db(`SELECT id FROM oms_kt_tk WHERE chi_nhanh_id=? AND id IN (${tkIds.map(() => '?').join(',')})`, [cn, ...tkIds]);
       if (ok.length !== new Set(tkIds).size) return res.status(400).json({ error: 'Tài khoản ngân hàng không thuộc chi nhánh này' });
     }
-    let cu = null, dongCu = [];
+    let cu = null, dongCu = [], thueCu = [];
     if (id) {
       [cu] = await db('SELECT * FROM oms_kt_ct WHERE id=? AND del_key=0', [id]);
       if (!cu) return res.status(404).json({ error: 'Chứng từ không còn (đã bị xoá?)' });
       if (Number(cu.chi_nhanh_id) !== cn) return res.status(400).json({ error: 'Không đổi chi nhánh của chứng từ được' });
       if (cu.so !== c.so || cu.chieu !== c.chieu) return res.status(400).json({ error: 'Không đổi được phiếu thu ↔ phiếu chi / tiền mặt ↔ tiền gửi; xoá rồi lập phiếu mới' });
       dongCu = await db('SELECT dien_giai, so_tien FROM oms_kt_ct_dong WHERE ct_id=? ORDER BY stt, id', [id]);
+      thueCu = await db('SELECT pt_thue, tien_thue, so_hd, ten_ncc FROM oms_kt_ct_thue WHERE ct_id=? ORDER BY stt, id', [id]);
     }
     if (cu && Number(cu.hd_goc_id)) return res.status(400).json({ error: 'Phiếu này lập tự động từ chứng từ mua / bán hàng "thanh toán ngay": sửa ở chứng từ gốc' });
     if (LOAI_MAP[c.loai_ct].hd) {
@@ -339,11 +374,12 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
         try {
           await conn.beginTransaction();
           const cot = ['so', 'chieu', 'loai_ct', 'so_ct', 'ngay_ht', 'ngay_ct', 'dt_ma', 'dt_ten', 'dia_chi', 'nguoi', 'ly_do', 'nv',
-            'kem_theo', 'tham_chieu', 'tk_id', 'tk_den_id', 'tk_nhan', 'tong_tien'];
+            'kem_theo', 'tham_chieu', 'tk_id', 'tk_den_id', 'tk_nhan', 'tong_tien', 'gop_hd'];
           if (id) {
             await conn.query(`UPDATE oms_kt_ct SET ${cot.map(k => k + '=?').join(', ')}, nguoi_sua=?, sua_at=? WHERE id=?`,
               [...cot.map(k => c[k]), nguoi(req), utcStr(), id]);
             await conn.query('DELETE FROM oms_kt_ct_dong WHERE ct_id=?', [id]);
+            await conn.query('DELETE FROM oms_kt_ct_thue WHERE ct_id=?', [id]);
           } else {
             const [r] = await conn.query(`INSERT INTO oms_kt_ct (chi_nhanh_id, ${cot.join(', ')}, nguoi_tao, tao_at) VALUES (?, ${cot.map(() => '?').join(', ')}, ?, ?)`,
               [cn, ...cot.map(k => c[k]), nguoi(req), utcStr()]);
@@ -351,6 +387,8 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
           }
           await conn.query('INSERT INTO oms_kt_ct_dong (ct_id, stt, dien_giai, so_tien, cp_khl, khoan_muc, hd_id) VALUES ?',
             [c.dong.map((d, i) => [ctId, i + 1, d.dien_giai, d.so_tien, d.cp_khl, d.khoan_muc, d.hd_id])]);
+          if (c.thue.length) await conn.query('INSERT INTO oms_kt_ct_thue (ct_id, stt, dien_giai, co_hd, pt_thue, tien_thue, gia_tri, ngay_hd, so_hd, ma_ncc, ten_ncc, mst_ncc) VALUES ?',
+            [c.thue.map((x, i) => [ctId, i + 1, x.dien_giai, x.co_hd, x.pt_thue, x.tien_thue, x.gia_tri, x.ngay_hd, x.so_hd, x.ma_ncc, x.ten_ncc, x.mst_ncc])]);
           await conn.commit();
           break;
         } catch (e) {
@@ -372,6 +410,8 @@ export function mountKeToan(app, { db, getPool, requireRole, jsonParser, wrap, e
       so('ly_do', 'Lý do'); so('nv', 'Nhân viên'); so('tk_id', 'TK'); so('tk_den_id', 'TK nhận');
       const dg = a => a.map(d => `${d.dien_giai}: ${Number(d.so_tien).toLocaleString('vi-VN')}`).join('; ');
       if (dg(dongCu) !== dg(c.dong)) doi.push(`Hạch toán: ${dg(dongCu)} → ${dg(c.dong)}`);
+      const tg = a => a.map(x => `HĐ ${x.so_hd || '?'} ${x.ten_ncc || ''} thuế ${x.pt_thue || '-'}%: ${Number(x.tien_thue).toLocaleString('vi-VN')}`).join('; ');
+      if (tg(thueCu) !== tg(c.thue)) doi.push(`Thuế: ${tg(thueCu) || '(trống)'} → ${tg(c.thue) || '(trống)'}`);
       await log(ctId, req, 'Sửa', doi.join('\n') || 'Lưu (không đổi)');
     }
     res.json({ ok: true, id: ctId, so_ct: c.so_ct });
