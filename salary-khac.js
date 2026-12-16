@@ -1,7 +1,7 @@
 // salary-khac.js — LƯƠNG NV KHÁC (sale, kho, kế toán…) nhập tay — trang /salary-khac.html
 //
 // Dữ liệu: DATA_DIR/salary-khac.json
-//   { staff: [{ id, name, boPhan, active }],
+//   { staff: [{ id, name, boPhan, active }],   (thứ tự mảng = thứ tự hiển thị, đổi bằng action 'move')
 //     months: { 'YYYY-MM': { [id]: { luong, thuong, phat, bhxh, ghiChu } } } }
 // Thực nhận = Lương + Thưởng − Phạt − BHXH. Tổng thực nhận theo bộ phận đổ sang Kết quả kinh doanh
 // (global.__salaryKhacTong → /api/business-result trả luongKhac).
@@ -135,7 +135,7 @@ export function mountSalaryKhac(app, { express, DATA_DIR }) {
     } catch (e) { res.json({ ok: false, message: e.message }); }
   });
 
-  // Danh sách NV: { action: 'add'|'edit'|'remove', id?, name?, boPhan? }
+  // Danh sách NV: { action: 'add'|'edit'|'remove'|'move', id?, name?, boPhan?, dir? ('top'|'up'|'down') }
   app.post('/api/salary-khac/staff', chiAdmin, express.json(), (req, res) => {
     const { action, id } = req.body || {};
     const name = str((req.body || {}).name, 80);
@@ -153,6 +153,19 @@ export function mountSalaryKhac(app, { express, DATA_DIR }) {
         if (!st) return false;
         if (action === 'edit') { if (name) st.name = name; st.boPhan = boPhan; return; }
         if (action === 'remove') { st.active = false; return; }   // giữ số các tháng cũ
+        if (action === 'move') {
+          // Đổi thứ tự hiển thị (người dùng yêu cầu 16/12/2026): dir 'top' | 'up' | 'down' trong các NV đang làm;
+          // NV đã nghỉ giữ nguyên chỗ trong mảng
+          const viTri = s.staff.map((x, i) => (x.active !== false ? i : -1)).filter(i => i >= 0);
+          const ds = viTri.map(i => s.staff[i]);
+          const k = ds.indexOf(st), dir = (req.body || {}).dir;
+          if (k < 0) return false;
+          const to = dir === 'top' ? 0 : dir === 'up' ? k - 1 : dir === 'down' ? k + 1 : -1;
+          if (to < 0 || to >= ds.length) return false;
+          ds.splice(k, 1); ds.splice(to, 0, st);
+          viTri.forEach((i, j) => { s.staff[i] = ds[j]; });
+          return;
+        }
         return false;
       });
       if (out === false) return res.json({ ok: false, message: 'Không thực hiện được (thiếu tên hoặc không thấy NV)' });

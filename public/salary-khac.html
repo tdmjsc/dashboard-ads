@@ -52,6 +52,9 @@
   .srow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:13px;}
   .srow:last-child{border-bottom:none;}
   .srow .n{flex:1;min-width:150px;}
+  .srow .mv{display:inline-flex;gap:2px;}
+  .srow .mv .btn{padding:2px 7px;min-width:0;}
+  .srow .mv .btn:disabled{opacity:.3;cursor:default;}
   .inp,select.inp{font-family:inherit;font-size:13px;color:#F1FAEE;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:7px;padding:6px 9px;outline:none;}
   select.inp option{background:#1A2332;}
   .user-badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#A8DADC;background:rgba(168,218,220,.1);border:1px solid rgba(168,218,220,.2);padding:7px 12px;border-radius:9px;font-weight:600;white-space:nowrap;}
@@ -112,6 +115,7 @@
 
   <div class="card">
     <h2>Danh sách nhân viên</h2>
+    <div style="font-size:12px;color:#6F8B8D;margin:-4px 0 6px">Bấm ⤒ (lên đầu), ↑ ↓ để đổi thứ tự hiển thị trong bảng lương.</div>
     <div id="staffList"></div>
     <div class="srow" style="margin-top:6px;">
       <input class="inp" id="newName" placeholder="Tên nhân viên mới" style="flex:1;min-width:160px;">
@@ -222,11 +226,16 @@ async function onEdit(e){
 function renderStaff(){
   const box=$('staffList');
   const list=STAFF.filter(s=>s.active!==false);
-  box.innerHTML=list.map(st=>'<div class="srow"><span class="n">'+esc(st.name)+'</span>'
+  box.innerHTML=list.map((st,k)=>'<div class="srow">'
+    +'<span class="mv"><button class="btn sm ghost" data-mv="'+st.id+'" data-dir="top" title="Lên đầu"'+(k?'':' disabled')+'>⤒</button>'
+    +'<button class="btn sm ghost" data-mv="'+st.id+'" data-dir="up" title="Lên 1 bậc"'+(k?'':' disabled')+'>↑</button>'
+    +'<button class="btn sm ghost" data-mv="'+st.id+'" data-dir="down" title="Xuống 1 bậc"'+(k<list.length-1?'':' disabled')+'>↓</button></span>'
+    +'<span class="n">'+esc(st.name)+'</span>'
     +'<select class="inp" data-bp="'+st.id+'">'+Object.entries(BP).map(([k,v])=>'<option value="'+k+'"'+(st.boPhan===k?' selected':'')+'>'+v+'</option>').join('')+'</select>'
     +'<button class="btn sm ghost" data-ren="'+st.id+'">Đổi tên</button>'
     +'<button class="btn sm ghost" data-del="'+st.id+'" style="color:#ff9b8a">Xoá</button></div>').join('')
     ||'<div class="srow" style="color:#6F8B8D">Chưa có nhân viên.</div>';
+  box.querySelectorAll('[data-mv]').forEach(el=>el.addEventListener('click',()=>staffAct({action:'move',id:el.dataset.mv,dir:el.dataset.dir})));
   box.querySelectorAll('[data-bp]').forEach(el=>el.addEventListener('change',()=>{const st=STAFF.find(s=>s.id===el.dataset.bp);staffAct({action:'edit',id:st.id,name:st.name,boPhan:el.value});}));
   box.querySelectorAll('[data-ren]').forEach(el=>el.addEventListener('click',()=>{const st=STAFF.find(s=>s.id===el.dataset.ren);const n=prompt('Tên mới cho '+st.name+':',st.name);if(n&&n.trim()&&n.trim()!==st.name)staffAct({action:'edit',id:st.id,name:n.trim(),boPhan:st.boPhan});}));
   box.querySelectorAll('[data-del]').forEach(el=>el.addEventListener('click',()=>{const st=STAFF.find(s=>s.id===el.dataset.del);if(confirm('Xoá '+st.name+' khỏi danh sách?\n\nSố lương các tháng đã nhập vẫn được giữ (tháng có số vẫn hiện người này).'))staffAct({action:'remove',id:st.id});}));
