@@ -3298,6 +3298,25 @@ const _nt = s => String(s == null ? '' : s).replace(/[đĐ]/g, 'd').normalize('N
 const _linkNorm = u => String(u || '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '')
   .replace(/[?#].*$/, '').replace(/\/+$/, '');
 const _pathOf = L => { const i = L.indexOf('/'); return i > 0 && /\./.test(L.slice(0, i)) ? L.slice(i) : (L.startsWith('/') ? L : ''); };
+/* Giá nhập theo tên SP Sandbox (người dùng báo 16/12/2026: giá vốn Trà My T11 thiếu đúng phần gel, 3.780.000).
+   Tên đúng như danh sách SP; không thì so không dấu, bỏ khoảng trắng ("Ô tô" = "ÔTÔ"). Tên combo "<n> <SP>"
+   (vd "4 Gel Đuổi Chuột Ô tô" = 4 gel) chưa có giá riêng → n × giá nhập SP đó. Không ra → 0. */
+const _giaIdx = new WeakMap();
+function giaNhapTen(owners, ten) {
+  if (!owners) return 0;
+  let idx = _giaIdx.get(owners);
+  if (!idx) {
+    idx = new Map();
+    for (const o of Object.values(owners)) { const k = _nt(o.productRaw || o.product || '').replace(/ /g, ''); const g = +o.giaNhap || 0; if (k && g && !idx.has(k)) idx.set(k, g); }
+    _giaIdx.set(owners, idx);
+  }
+  const mot = t => { const o = owners[normProd(t)]; const g = o ? (+o.giaNhap || 0) : 0; return g || idx.get(_nt(t).replace(/ /g, '')) || 0; };
+  const g = mot(ten);
+  if (g) return g;
+  const m = /^\s*(\d{1,2})\s*(?:x\s+)?(\S.*)$/i.exec(String(ten || ''));
+  if (m && +m[1] > 0) { const g1 = mot(m[2]); if (g1) return +m[1] * g1; }
+  return 0;
+}
 // Tên SP (OMS / bảng link) → tên SP Sandbox: trùng tên không dấu, không thì tên này chứa tên kia (chỉ khi ra đúng 1 SP)
 function sbMatcher(sbNames) {
   const sb = [...new Set(sbNames.filter(Boolean))].map(n => ({ n, k: _nt(n) })).filter(x => x.k.length >= 3);
@@ -3880,7 +3899,7 @@ async function buildPtspReport(since, until, me) {
       const soDon = o.soDon;
       const own = owners[normProd(name)];
       const manager = own ? own.manager : '';
-      const giaNhap = own ? (own.giaNhap || 0) : 0;
+      const giaNhap = giaNhapTen(owners, name);
       const ngayDang = own ? own.ngayDang : null;
       const giaVon = soLuongSP * giaNhap;
       const phiShip = soDon * PHI_SHIP_DON_PTSP;  // phí ship = số đơn × 30.000
@@ -4171,7 +4190,7 @@ async function thuongSpNgay(d, nvs) {
   };
   const owners = await loadOwners(false);
   const { matchName } = sbMatcher(Object.values(owners).map(o => o.productRaw));
-  const giaOf = ten => { const o = owners[normProd(ten)] || owners[normProd(matchName(ten) || '')]; return o ? (+o.giaNhap || 0) : 0; };
+  const giaOf = ten => giaNhapTen(owners, ten) || giaNhapTen(owners, matchName(ten) || '');
   const voiGia = it => { const g = giaOf(it.ten); return { ...it, giaVon: Math.round(it.soLuong * g), ...(g ? {} : { thieuGia: true }) }; };
   const out = {};
   for (const { nv, id } of nvs) {
@@ -4351,7 +4370,7 @@ async function buildSalaryReport(since, until) {
     }
 
     const owners = await loadOwners(false);
-    const priceOf = ten => { const o = owners[normProd(ten)]; return o ? (o.giaNhap || 0) : 0; };
+    const priceOf = ten => giaNhapTen(owners, ten);
 
     // Đơn OMS Ship thành công của HKD không đẩy về Sandbox (tick ở trang Marketing) → cộng vào NV (giá vốn theo SP)
     const omsS = await omsShipped(since, until, owners, []);
