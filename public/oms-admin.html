@@ -699,8 +699,18 @@
   </div>
   <p class="text-xs text-gray-500 mb-3">Thông tin bên phát triển sản phẩm gửi cho marketing khi giao SP mới (Công Việc → 📦 SP mới): link web, tài liệu Google Doc, ghi chú, giá bán. Sửa / thêm thông tin ở tab SP mới, trang này tự cập nhật.</p>
   <input type="text" id="siSearch" placeholder="🔍 Tìm tên / mã SP..." class="text-sm w-full mb-3" oninput="renderSpInfo()">
-  <div id="siList" class="grid gap-3"></div>
+  <div id="siList" class="bg-white rounded-xl shadow-sm divide-y"></div>
   <p id="siCount" class="text-sm text-gray-400 mt-2 text-center"></p>
+</div>
+<!-- Hộp chi tiết 1 SP (bấm dòng ở tab Thông tin SP) -->
+<div id="siModal" class="fixed inset-0 modal-bg flex items-center justify-center z-50 hidden" onclick="if(event.target===this)closeModal('siModal')">
+  <div class="bg-white w-full max-w-2xl mx-2 flex flex-col" style="max-height:92vh">
+    <div class="flex items-start gap-3 p-4 border-b">
+      <div id="siMHead" class="min-w-0 flex-1"></div>
+      <button onclick="closeModal('siModal')" class="text-gray-400 hover:text-gray-700 text-2xl leading-none px-1" title="Đóng">×</button>
+    </div>
+    <div id="siMBody" class="p-4 overflow-y-auto"></div>
+  </div>
 </div>
 
 <!-- ============================================================ -->
@@ -3813,42 +3823,51 @@ function toggleDoc(btn, url){
   else f.innerHTML = '';
   btn.textContent = f.innerHTML ? '▲ Ẩn tài liệu' : '👁 Xem tài liệu';
 }
+// Danh sách gọn (tên, mã, giá bán, ngày gửi); bấm dòng → hộp chi tiết (người dùng yêu cầu 16/12/2026: nhiều SP thì danh sách dài)
 function renderSpInfo(){
   const q = khongDau(document.getElementById('siSearch').value.trim());
   const ds = SPINFO.filter(g => !q || khongDau(g.ten + ' ' + g.ma).includes(q));
-  const lnk = (u, t, cls) => u ? `<a href="${escA(u)}" target="_blank" rel="noopener" class="${cls}">${t}</a>` : '';
   document.getElementById('siList').innerHTML = ds.map(g => {
-    const moi = g.lan[0];
-    const giaBan = moi.giaBan || g.giaBanOms;
-    const lan = g.lan.map((l, i) => {
-      const pv = docPreview(l.linkDoc);
-      return `<div class="si-lan ${i ? 'border-t pt-3 mt-3' : ''}">
-        <div class="text-xs text-gray-500 mb-1">📅 Gửi ngày ${ngayVi(l.ngayGiao)}${l.byTen ? ' · bởi ' + esc(l.byTen) : ''}${l.sua ? ' · đã sửa ' + esc(fmtDate(l.sua)) : ''}${i ? ' <span class="text-gray-400">(lần gửi trước)</span>' : ''}</div>
-        <div class="flex flex-wrap gap-2 mb-2">
-          ${lnk(l.linkWeb, '🌐 Trang web SP', 'bg-indigo-50 text-indigo-700 px-3 py-1 rounded-lg text-sm')}
-          ${lnk(l.linkDoc, '📄 Mở tài liệu', 'bg-blue-50 text-blue-700 px-3 py-1 rounded-lg text-sm')}
-          ${pv ? `<button onclick="toggleDoc(this, '${escA(pv)}')" class="bg-gray-100 text-gray-700 px-3 py-1 rounded-lg text-sm">👁 Xem tài liệu</button>` : ''}
-        </div>
-        ${l.ghiChu ? `<div class="text-sm whitespace-pre-wrap bg-amber-50 rounded-lg p-2 mb-1">${esc(l.ghiChu)}</div>` : ''}
-        ${i && (l.giaBan || (SPINFO_ADMIN && l.giaNhap)) ? `<div class="text-xs text-gray-500">${l.giaBan ? 'Giá bán ' + fmt(l.giaBan) : ''}${SPINFO_ADMIN && l.giaNhap ? ' · Giá nhập ' + fmt(l.giaNhap) : ''}</div>` : ''}
-        <div class="si-doc"></div>
-      </div>`;
-    }).join('');
-    const trang = g.trang.length ? `<div class="mt-3 pt-3 border-t"><div class="text-xs text-gray-500 mb-1">Trang bán hàng đã đăng ký (${g.trang.length})</div>
-      <div class="flex flex-col gap-0.5">${g.trang.map(u => { const h = /^https?:\/\//i.test(u) ? u : 'https://' + u; return `<a href="${escA(h)}" target="_blank" rel="noopener" class="text-sm text-indigo-600 break-all">${esc(u)}</a>`; }).join('')}</div></div>` : '';
-    return `<div class="bg-white rounded-xl shadow-sm p-4">
-      <div class="flex gap-3 items-start mb-3">
-        ${g.anh ? `<img src="${escA(g.anh)}" class="w-16 h-16 object-cover rounded-lg border flex-none" loading="lazy" onerror="this.remove()">` : ''}
-        <div class="min-w-0 flex-1">
-          <div class="font-semibold text-base">${esc(g.ten)}${g.an ? ' <span class="text-xs text-gray-400">(đang ẩn)</span>' : ''}</div>
-          <div class="text-xs text-gray-500">${g.ma ? 'Mã ' + esc(g.ma) + ' · ' : ''}${g.productId ? '' : '<span class="text-orange-600">chưa có trên OMS</span> · '}${g.quanLy ? 'PTSP: ' + esc(g.quanLy) : ''}</div>
-          <div class="text-sm mt-1">${giaBan ? 'Giá bán: <b>' + fmt(giaBan) + '</b>' : ''}${SPINFO_ADMIN && moi.giaNhap ? ' <span class="text-gray-500">· Giá nhập ' + fmt(moi.giaNhap) + '</span>' : ''}</div>
-        </div>
+    const moi = g.lan[0], giaBan = moi.giaBan || g.giaBanOms;
+    return `<button onclick="openSpInfo('${escA(g.key)}')" class="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-indigo-50">
+      ${g.anh ? `<img src="${escA(g.anh)}" class="w-10 h-10 object-cover rounded-lg border flex-none" loading="lazy" onerror="this.remove()">` : `<div class="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center flex-none">📦</div>`}
+      <div class="min-w-0 flex-1">
+        <div class="font-medium truncate">${esc(g.ten)}</div>
+        <div class="text-xs text-gray-500 truncate">${g.ma ? esc(g.ma) + ' · ' : ''}Gửi ${ngayVi(moi.ngayGiao)}${g.lan.length > 1 ? ' · ' + g.lan.length + ' lần' : ''}${moi.byTen ? ' · ' + esc(moi.byTen) : ''}</div>
       </div>
-      ${lan}${trang}
-    </div>`;
+      <div class="text-sm font-semibold text-right flex-none">${giaBan ? fmt(giaBan) : ''}</div>
+      <span class="text-gray-300 flex-none">›</span>
+    </button>`;
   }).join('') || '<p class="text-sm text-gray-400 text-center py-6">Chưa có sản phẩm nào' + (q ? ' khớp tìm kiếm' : ' — thông tin hiện ở đây khi PTSP giao SP mới cho marketing') + '.</p>';
   document.getElementById('siCount').textContent = ds.length ? ds.length + ' sản phẩm' : '';
+}
+function openSpInfo(key){
+  const g = SPINFO.find(x => x.key === key);
+  if (!g) return;
+  const moi = g.lan[0], giaBan = moi.giaBan || g.giaBanOms;
+  const lnk = (u, t, cls) => u ? `<a href="${escA(u)}" target="_blank" rel="noopener" class="${cls}">${t}</a>` : '';
+  document.getElementById('siMHead').innerHTML = `<div class="flex gap-3 items-start">
+      ${g.anh ? `<img src="${escA(g.anh)}" class="w-14 h-14 object-cover rounded-lg border flex-none" onerror="this.remove()">` : ''}
+      <div class="min-w-0">
+        <div class="font-semibold text-base">${esc(g.ten)}${g.an ? ' <span class="text-xs text-gray-400">(đang ẩn)</span>' : ''}</div>
+        <div class="text-xs text-gray-500">${g.ma ? 'Mã ' + esc(g.ma) + ' · ' : ''}${g.productId ? '' : '<span class="text-orange-600">chưa có trên OMS</span> · '}${g.quanLy ? 'PTSP: ' + esc(g.quanLy) : ''}</div>
+        <div class="text-sm mt-1">${giaBan ? 'Giá bán: <b>' + fmt(giaBan) + '</b>' : ''}${SPINFO_ADMIN && moi.giaNhap ? ' <span class="text-gray-500">· Giá nhập ' + fmt(moi.giaNhap) + '</span>' : ''}</div>
+      </div></div>`;
+  document.getElementById('siMBody').innerHTML = g.lan.map((l, i) => {
+    const pv = docPreview(l.linkDoc);
+    return `<div class="si-lan ${i ? 'border-t pt-3 mt-3' : ''}">
+      <div class="text-xs text-gray-500 mb-2">📅 Gửi ngày ${ngayVi(l.ngayGiao)}${l.byTen ? ' · bởi ' + esc(l.byTen) : ''}${l.sua ? ' · đã sửa ' + esc(fmtDate(l.sua)) : ''}${i ? ' <span class="text-gray-400">(lần gửi trước)</span>' : ''}</div>
+      <div class="flex flex-wrap gap-2 mb-2">
+        ${lnk(l.linkWeb, '🌐 Trang web SP', 'bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg text-sm')}
+        ${lnk(l.linkDoc, '📄 Mở tài liệu', 'bg-blue-50 text-blue-700 px-3 py-1.5 rounded-lg text-sm')}
+        ${pv ? `<button onclick="toggleDoc(this, '${escA(pv)}')" class="bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg text-sm">👁 Xem tài liệu</button>` : ''}
+      </div>
+      ${l.ghiChu ? `<div class="text-sm whitespace-pre-wrap bg-amber-50 rounded-lg p-2 mb-1">${esc(l.ghiChu)}</div>` : ''}
+      ${i && (l.giaBan || (SPINFO_ADMIN && l.giaNhap)) ? `<div class="text-xs text-gray-500">${l.giaBan ? 'Giá bán ' + fmt(l.giaBan) : ''}${SPINFO_ADMIN && l.giaNhap ? ' · Giá nhập ' + fmt(l.giaNhap) : ''}</div>` : ''}
+      <div class="si-doc"></div>
+    </div>`;
+  }).join('');
+  document.getElementById('siModal').classList.remove('hidden');
 }
 
 async function loadProducts(){
