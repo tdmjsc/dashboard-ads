@@ -9,7 +9,6 @@
 <link rel="manifest" href="/oms-manifest.json">
 <title>OMS Admin — Quản lý đơn hàng</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js" defer></script>
 <meta name="theme-color" content="#ffffff">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -248,11 +247,6 @@
   /* Notification badge */
   #notifBadge { position: absolute; top: -4px; right: -4px; background: #ef4444; color: #fff; font-size: 10px; font-weight: 700;
     min-width: 18px; height: 18px; border-radius: 9px; display: none; align-items: center; justify-content: center; padding: 0 4px; }
-  @media print {
-    body * { visibility: hidden; }
-    #printArea, #printArea * { visibility: visible; }
-    #printArea { position: absolute; left: 0; top: 0; width: 100%; }
-  }
 </style>
 <link rel="stylesheet" href="/ui.css">
 <link rel="stylesheet" href="/oms-pro.css?v=20261203">
@@ -615,8 +609,7 @@
     <button onclick="whHuyDang(getWhSelectedIds(), true)" class="bg-red-50 text-red-600 border border-red-200 px-3 py-1.5 rounded text-sm font-medium" title="Không gọi hãng: dùng khi đơn đã được huỷ bên hãng vận chuyển, chỉ đưa đơn trên OMS về Đã chốt">Huỷ đăng (bỏ qua API)</button>
     <button onclick="whVtpDuyet(getWhSelectedIds(),'hoan')" class="bg-orange-100 text-orange-700 px-3 py-1.5 rounded text-sm font-medium" title="Đơn ViettelPost đang 505 Yêu cầu chuyển hoàn: đồng ý cho hàng hoàn về">↩ Duyệt hoàn</button>
     <button onclick="whVtpDuyet(getWhSelectedIds(),'phat_tiep')" class="bg-teal-100 text-teal-700 px-3 py-1.5 rounded text-sm font-medium" title="Đơn ViettelPost đang 505 Yêu cầu chuyển hoàn: yêu cầu bưu tá giao lại">🔁 Phát tiếp</button>
-    <button onclick="whInNhanHang(getWhSelectedIds())" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium" title="Đơn đã đăng GHTK / ViettelPost: in nhãn chính thức của hãng. Đơn khác (giao thủ công, chưa đăng): phiếu OMS">🖨️ In nhãn / phiếu giao</button>
-    <button onclick="whPrintSelected()" class="bg-gray-100 text-gray-600 px-3 py-1.5 rounded text-sm" title="In phiếu giao mẫu OMS cho mọi đơn đã chọn (không phải nhãn hãng)">Phiếu mẫu OMS</button>
+    <button onclick="whInNhanHang(getWhSelectedIds())" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium" title="In nhãn chính thức của GHTK / ViettelPost cho đơn đã đăng">🖨️ In nhãn vận chuyển</button>
     <button onclick="whBulkDoiSoat()" class="bg-emerald-600 text-white px-4 py-1.5 rounded text-sm font-medium">💰 Đối soát đã chọn</button>
     <button onclick="whBulkXuatHd()" class="bg-sky-600 text-white px-4 py-1.5 rounded text-sm font-medium">🧾 Xuất HĐ đã chọn</button>
     <span id="whSelectedInfo" class="text-sm text-gray-500 leading-8 ml-2"></span>
@@ -1284,7 +1277,6 @@
 </div>
 
 <!-- Print Area -->
-<div id="printArea" class="hidden"></div>
 
 <!-- Modal: Chuyển Sale -->
 <div id="transferSaleModal" class="fixed inset-0 modal-bg z-50 flex items-center justify-center hidden">
@@ -3206,9 +3198,8 @@ function renderWhOrders(page) {
           <button onclick="whKetQuaTC(${o.id},'hoan')" class="${btn} bg-purple-100 text-purple-700">↩ Hoàn</button>
           <button onclick="whKetQuaTC(${o.id},'huy')" class="${btn} bg-gray-100 text-gray-600">✖ Huỷ giao</button>`:''}
         ${isTC(o)?'':`<button onclick="whSyncSingle(${o.id},this)" class="${btn} bg-yellow-100 text-yellow-700 hover:bg-yellow-200">🔄 TT</button>`}
-        ${['GHTK','VTP'].includes(o.don_vi_vc)?`<button onclick="whInNhanHang([${o.id}])" class="${btn} bg-blue-100 text-blue-800 hover:bg-blue-200" title="In nhãn chính thức của ${o.don_vi_vc==='VTP'?'ViettelPost':'GHTK'}">🖨️ Nhãn ${o.don_vi_vc==='VTP'?'VTP':'GHTK'}</button>`:`<button onclick="whPrintOne(${o.id})" class="${btn} bg-gray-100 text-gray-700 hover:bg-gray-200" title="In phiếu giao mẫu OMS">🖨️</button>`}`
+        ${['GHTK','VTP'].includes(o.don_vi_vc)?`<button onclick="whInNhanHang([${o.id}])" class="${btn} bg-blue-100 text-blue-800 hover:bg-blue-200" title="In nhãn chính thức của ${o.don_vi_vc==='VTP'?'ViettelPost':'GHTK'}">🖨️ Nhãn ${o.don_vi_vc==='VTP'?'VTP':'GHTK'}</button>`:''}`
       : `
-        <button onclick="whPrintOne(${o.id})" class="${btn} bg-gray-100 text-gray-700 hover:bg-gray-200">🖨️ In</button>
         <button onclick="openChotDon(${o.id})" class="${btn} bg-blue-100 text-blue-700 hover:bg-blue-200">✏️ Sửa</button>`;
     return `
     <tr id="whCard-${o.id}" class="border-t align-top hover:bg-amber-50/40 ${whQuaHan(o)?'bg-red-50':''}">
@@ -3392,7 +3383,6 @@ async function whSyncSingle(id,btn){
   }catch(e){ alert('❌ Lỗi: '+e.message); }
   loadWhView();
 }
-function whPrintOne(id){ const o=whOrders.find(x=>x.id===id); if(o) printShipLabel([o]); }
 
 async function whChangeOrderCode(id){
   const o = whOrders.find(x=>x.id===id);
@@ -3406,13 +3396,12 @@ async function whChangeOrderCode(id){
     else alert('❌ '+(d.error||'Lỗi'));
   } catch(e) { alert('❌ '+e.message); }
 }
-function whPrintSelected(){ const ids=getWhSelectedIds(); if(!ids.length) return alert('Chọn đơn'); printShipLabel(whOrders.filter(o=>ids.includes(o.id))); }
 // ===== In nhãn chính thức của hãng (người dùng yêu cầu 16/12/2026) =====
 // GHTK: máy chủ chuyển tiếp PDF nhãn (/kho/nhan-ghtk/:id), nhiều đơn thì gộp bằng pdf-lib (CDN) thành 1 file.
 // ViettelPost: máy chủ lấy mã in (printing-code) → mở trang in của VTP (chưa kiểm chứng với tài khoản thật).
-// Đơn giao thủ công / chưa đăng → phiếu OMS (printShipLabel).
+// Chỉ in nhãn hãng (người dùng bỏ phiếu giao mẫu OMS 16/12/2026); đơn giao thủ công / chưa đăng thì báo không có nhãn.
 const NHAN_CFG_KEY='omsNhanHang';
-function nhanCfg(){ try{ return Object.assign({ghtk:'A6|portrait',vtp:'2',oms:true}, JSON.parse(localStorage.getItem(NHAN_CFG_KEY)||'{}')); }catch(e){ return {ghtk:'A6|portrait',vtp:'2',oms:true}; } }
+function nhanCfg(){ try{ return Object.assign({ghtk:'A6|portrait',vtp:'2'}, JSON.parse(localStorage.getItem(NHAN_CFG_KEY)||'{}')); }catch(e){ return {ghtk:'A6|portrait',vtp:'2'}; } }
 function whInNhanHang(ids){
   if(!ids||!ids.length) return alert('Chọn đơn');
   const ds=whOrders.filter(o=>ids.includes(o.id));
@@ -3427,12 +3416,13 @@ function whInNhanHang(ids){
     ${ghtk.length?`<div class="mb-2 flex items-center gap-2 flex-wrap"><b>GHTK</b> ${ghtk.length} đơn · khổ ${sel('nhanGhtk',[['A6|portrait','A6 dọc'],['A5|portrait','A5 dọc'],['A5|landscape','A5 ngang'],['A6|landscape','A6 ngang']],c.ghtk)}</div>`:''}
     ${vtp.length?`<div class="mb-1 flex items-center gap-2 flex-wrap"><b>ViettelPost</b> ${vtp.length} đơn · khổ ${sel('nhanVtp',[['2','A6'],['1','A5'],['100','A7']],c.vtp)}</div>
       <div class="text-xs text-amber-700 mb-2">In nhãn ViettelPost chưa kiểm chứng với tài khoản thật: lỗi thì xem thông báo, hoặc in trên trang ViettelPost.</div>`:''}
-    ${khac.length?`<label class="mb-2 flex items-center gap-2"><input type="checkbox" id="nhanOms"${c.oms?' checked':''}> ${khac.length} đơn chưa đăng GHTK / VTP (giao thủ công, chưa đăng): in phiếu OMS</label>`:''}
+    ${khac.length?`<div class="mb-2 text-gray-500">Bỏ qua ${khac.length} đơn không có nhãn hãng (chưa đăng GHTK / ViettelPost hoặc giao thủ công): ${khac.map(o=>'#'+o.id).join(', ')}</div>`:''}
+    ${!ghtk.length&&!vtp.length?`<div class="mb-2 text-red-600">Không có đơn nào đã đăng GHTK / ViettelPost để in nhãn.</div>`:''}
     <div id="nhanKq" class="text-xs space-y-1 my-2"></div>
     <div class="flex justify-end gap-2 mt-3">
       <button onclick="document.getElementById('nhanModal').remove()" class="px-3 py-1.5 rounded bg-gray-100">Đóng</button>
       <button id="nhanGo" class="px-4 py-1.5 rounded bg-blue-600 text-white font-medium">🖨️ In</button></div></div>`;
-  document.getElementById('nhanGo').onclick=()=>nhanIn(ghtk,vtp,khac);
+  const go=document.getElementById('nhanGo'); if(!ghtk.length&&!vtp.length) go.remove(); else go.onclick=()=>nhanIn(ghtk,vtp);
 }
 let _pdfLib=null;
 function loadPdfLib(){
@@ -3440,9 +3430,9 @@ function loadPdfLib(){
   return _pdfLib ||= new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
     s.onload=()=>window.PDFLib?ok(window.PDFLib):no(new Error('pdf-lib không nạp được')); s.onerror=()=>{ _pdfLib=null; no(new Error('Không tải được thư viện gộp PDF')); }; document.head.appendChild(s); });
 }
-async function nhanIn(ghtk,vtp,khac){
-  const g=document.getElementById('nhanGhtk')?.value, v=document.getElementById('nhanVtp')?.value, omsChk=document.getElementById('nhanOms');
-  const c=nhanCfg(); if(g)c.ghtk=g; if(v)c.vtp=v; if(omsChk)c.oms=omsChk.checked; localStorage.setItem(NHAN_CFG_KEY,JSON.stringify(c));
+async function nhanIn(ghtk,vtp){
+  const g=document.getElementById('nhanGhtk')?.value, v=document.getElementById('nhanVtp')?.value;
+  const c=nhanCfg(); if(g)c.ghtk=g; if(v)c.vtp=v; localStorage.setItem(NHAN_CFG_KEY,JSON.stringify(c));
   const kq=document.getElementById('nhanKq'), btn=document.getElementById('nhanGo');
   const line=(html,cls='')=>{ kq.insertAdjacentHTML('beforeend',`<div class="${cls}">${html}</div>`); };
   kq.innerHTML=''; btn.disabled=true; btn.textContent='Đang lấy nhãn…';
@@ -3483,7 +3473,6 @@ async function nhanIn(ghtk,vtp,khac){
       if(links.length&&wV&&!wV.closed) wV.location.href=links[0].url; else if(wV) wV.close();
       links.forEach((l,i)=>line(`✅ ViettelPost ${l.ids.length} nhãn (${esc(l.tk||'')}) — <a href="${esc(l.url)}" target="_blank" class="text-blue-600 underline">mở trang in${links.length>1?' '+(i+1):''}</a>`,'text-green-700'));
     }
-    if(khac.length&&c.oms){ line(`🖨️ ${khac.length} phiếu OMS`,'text-gray-700'); setTimeout(()=>printShipLabel(khac),300); }
   }catch(e){ line('❌ '+esc(e.message),'text-red-600'); }
   finally{ btn.disabled=false; btn.textContent='🖨️ In lại'; }
 }
@@ -3714,31 +3703,6 @@ async function saveConfig(){
 }
 
 // ========== IN PHIẾU GIAO ==========
-function printShipLabel(orders){
-  document.getElementById('printArea').innerHTML = orders.map(o=>`
-    <div style="border:2px solid #000;padding:20px;margin:10px 0;page-break-after:always;font-family:Arial,sans-serif;">
-      <div style="text-align:center;font-size:22px;font-weight:bold;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:15px;">PHIẾU GIAO HÀNG #${o.id}</div>
-      <table style="width:100%;font-size:16px;border-collapse:collapse;">
-        <tr><td style="padding:8px 0;font-weight:bold;width:140px;">Người nhận:</td><td>${esc(o.ten_kh)}</td></tr>
-        <tr><td style="padding:8px 0;font-weight:bold;">Điện thoại:</td><td style="font-size:20px;font-weight:bold;">${esc(o.sdt)}</td></tr>
-        <tr><td style="padding:8px 0;font-weight:bold;vertical-align:top;">Địa chỉ:</td><td>${esc(o.dia_chi_full||'')}</td></tr>
-        <tr><td colspan="2" style="border-top:1px dashed #999;padding-top:10px;"></td></tr>
-        <tr><td style="padding:8px 0;font-weight:bold;">Sản phẩm:</td><td>${esc(o.san_pham||'SP')} × ${o.so_luong||1}</td></tr>
-        <tr><td style="padding:8px 0;font-weight:bold;">Thu COD:</td><td style="font-size:20px;font-weight:bold;color:#d00;">${fmt(codOf(o))}</td></tr>
-        ${o.ma_van_don?`<tr><td style="padding:8px 0;font-weight:bold;">Mã vận đơn:</td><td style="font-family:monospace;font-size:18px;">${esc(o.ma_van_don)}</td></tr>`:''}
-        <tr><td colspan="2" style="text-align:center;padding-top:6px;"><svg class="ship-bc" data-code="${esc(o.ma_van_don||String(o.id))}"></svg></td></tr>
-        ${o.ghi_chu?`<tr><td style="padding:8px 0;font-weight:bold;">Ghi chú:</td><td>${esc(o.ghi_chu)}</td></tr>`:''}
-      </table>
-      <div style="text-align:right;margin-top:15px;font-size:12px;color:#888;">In lúc: ${new Date().toLocaleString('vi-VN')}</div>
-    </div>`).join('');
-  // Mã vạch (mã vận đơn, chưa đăng thì số đơn) để quét ở ô "Quét mã đóng gói"
-  if (window.JsBarcode) document.querySelectorAll('#printArea svg.ship-bc').forEach(el => {
-    try { JsBarcode(el, el.dataset.code, { format: 'CODE128', height: 50, fontSize: 14, margin: 0 }); } catch(e) {}
-  });
-  document.getElementById('printArea').classList.remove('hidden');
-  window.print();
-  setTimeout(()=>document.getElementById('printArea').classList.add('hidden'),1000);
-}
 
 // ========== TÁC NGHIỆP SALE ==========
 function fmtPhut(m){ m=Math.round(Number(m)||0); if(m<60) return m+' phút'; if(m<1440) return Math.floor(m/60)+'g'+String(m%60).padStart(2,'0'); return Math.floor(m/1440)+' ngày'; }
