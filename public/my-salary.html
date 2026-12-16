@@ -45,6 +45,16 @@
   .ch-grid{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;}
   .ch-item{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:6px 10px;font-size:12px;}
   .ch-item b{color:#A8DADC;}
+  .tp-btn{cursor:pointer;background:none;border:none;border-bottom:1px dashed currentColor;color:inherit;font:inherit;padding:0;}
+  .tp-btn:hover{color:#fff;}
+  #tpModal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50;padding:14px;}
+  #tpModal .box{background:#212E3F;border:1px solid rgba(255,255,255,.1);border-radius:12px;max-width:560px;width:100%;max-height:85vh;overflow:auto;padding:16px 18px;}
+  #tpModal h3{margin:0 0 10px;font-size:15px;}
+  #tpModal .ln{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px;white-space:normal;}
+  #tpModal .ln span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums;}
+  #tpModal .sm{font-size:11.5px;color:#80999B;}
+  #tpModal .tong{font-weight:700;color:#ffc56b;border-bottom:none;}
+  #tpModal .nh{margin:12px 0 4px;font-size:11.5px;color:#A3BFC0;text-transform:uppercase;letter-spacing:.03em;}
 </style>
 <link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script><script src="/cv-badge.js" defer></script>
 </head>
@@ -67,6 +77,8 @@
   <div class="status" id="status"></div>
   <div class="wrap"><div id="content"></div></div>
 </main>
+<div id="tpModal" onclick="if(event.target===this)tpClose()"><div class="box"><div id="tpBody"></div>
+  <div style="text-align:right;margin-top:12px"><button class="link" style="background:none;cursor:pointer" onclick="tpClose()">Đóng</button></div></div></div>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -128,8 +140,8 @@ function renderMkt(){
       <td class="num l2">${vnd(row.luong)}</td>
       <td class="num hh">${e.hoaHongLeader?vnd(e.hoaHongLeader):'–'}</td>
       <td class="num">${e.luongCung?vnd(e.luongCung):'–'}</td>
-      <td class="num">${e.thuong?vnd(e.thuong):'–'}</td>
-      <td class="num neg">${e.phat?'-'+vnd(e.phat):'–'}</td>
+      <td class="num">${e.thuong?`<button class="tp-btn" onclick="tpMo(${idx},'thuong')">${vnd(e.thuong)}</button>`:'–'}</td>
+      <td class="num neg">${e.phat?`<button class="tp-btn" onclick="tpMo(${idx},'phat')">-${vnd(e.phat)}</button>`:'–'}</td>
       <td class="num neg">${e.bhxh?'-'+vnd(e.bhxh):'–'}</td>
       <td class="num thuc">${vnd(thuc)} ₫</td>
     </tr>`;
@@ -172,8 +184,8 @@ function renderPtsp(){
       <td class="num muted">${vnd(m.phiShipTong!=null?m.phiShipTong:m.phiShip)}</td>
       <td class="num l2">${vnd(m.hoaHong)} ₫</td>
       <td class="num">${m.luongCung?vnd(m.luongCung):'–'}</td>
-      <td class="num">${m.thuong?vnd(m.thuong):'–'}</td>
-      <td class="num neg">${m.phat?'-'+vnd(m.phat):'–'}</td>
+      <td class="num">${m.thuong?`<button class="tp-btn" onclick="tpMo(${idx},'thuong')">${vnd(m.thuong)}</button>`:'–'}</td>
+      <td class="num neg">${m.phat?`<button class="tp-btn" onclick="tpMo(${idx},'phat')">-${vnd(m.phat)}</button>`:'–'}</td>
       <td class="num neg">${m.bhxh?'-'+vnd(m.bhxh):'–'}</td>
       <td class="num thuc">${vnd(thuc)} ₫</td>
     </tr>`;
@@ -215,6 +227,41 @@ function renderPtsp(){
 }
 
 function tg(idx){ expanded[idx]=!expanded[idx]; render(); }
+
+/* Bấm số Thưởng / Phạt → hộp chi tiết từng khoản (NV báo 16/12/2026 bấm vào không thấy thưởng những khoản gì).
+   thuongCT / phatCT chỉ có ở bảng lương công khai từ 16/12/2026; bảng cũ chỉ có tách theo loại thưởng. */
+const ddmm=d=>String(d||'').slice(8,10)+'/'+String(d||'').slice(5,7);
+function tpClose(){ $('tpModal').style.display='none'; }
+function tpMo(idx,loai){
+  const row=CUR.rows[idx]; if(!row) return;
+  const ptsp=CUR.type==='ptsp', e=ptsp?row:(row.extra||{});
+  const ln=(a,b,sm)=>`<div class="ln"><span>${a}${sm?`<div class="sm">${sm}</div>`:''}</span><span>${b}</span></div>`;
+  let h='';
+  if(loai==='thuong'){
+    h+=`<h3>🎁 Thưởng tháng ${esc(CUR.month)} — ${esc(row.name||row.manager)}</h3>`;
+    const parts=ptsp
+      ?[['Thưởng theo SP',e.thuongSP],['Thưởng theo tháng',e.thuongThang],['Thưởng chuyên cần',e.thuongChuyenCan],['Thưởng Top 1 PTSP',e.thuongTop1Ptsp],['Thưởng khác',e.thuongKhac]]
+      :[['Thưởng DTT','thuongDTT','Theo doanh thu thuần cả tháng'],['Thưởng Top 1','thuongTop1','Lương 2% cao nhất tháng'],['Thưởng Ngày + Tuần','thuongNgayTuan','Chi tiết từng ngày / tuần bên dưới'],['Thưởng chuyên cần','thuongChuyenCan'],['Thưởng Top 1 MKT','thuongTop1Mkt'],['Thưởng khác','thuongKhac']].map(([a,k,sm])=>[a,e[k],sm]);
+    parts.forEach(([a,v,sm])=>{ if(+v) h+=ln(a,vnd(v)+' ₫',sm); });
+    h+=`<div class="ln tong"><span>Tổng thưởng</span><span>${vnd(e.thuong)} ₫</span></div>`;
+    const ct=e.thuongCT||[];
+    if(ct.length){
+      h+=`<div class="nh">Chi tiết từng khoản</div>`;
+      ct.forEach(x=>{ h+=ln(esc(x.loai)+(x.ngay&&x.loai!=='Thưởng theo tháng'?' '+ddmm(x.ngay):''),vnd(x.tien)+' ₫',esc(x.ten)+(x.tamTinh?' · tạm tính':'')); });
+      const tongCt=ct.reduce((s,x)=>s+(+x.tien||0),0), soBang=ptsp?(+e.thuongSP||0)+(+e.thuongThang||0):(+e.thuongNgayTuan||0);
+      if(tongCt!==soBang) h+=`<div class="sm" style="margin-top:6px">Tổng chi tiết ${vnd(tongCt)} ₫ khác số trên bảng lương ${vnd(soBang)} ₫ (bảng lương đã được chỉnh tay). Hỏi quản lý nếu cần.</div>`;
+    } else if(!e.thuongCT) h+=`<div class="sm" style="margin-top:10px">Bảng lương tháng này công khai trước khi có chi tiết từng khoản. Nhờ quản lý công khai lại để xem cụ thể.</div>`;
+  } else {
+    h+=`<h3>⚠️ Phạt tháng ${esc(CUR.month)} — ${esc(row.name||row.manager)}</h3>`;
+    const ct=e.phatCT||[];
+    ct.forEach(x=>{ h+=ln(esc(x.ten),'-'+vnd(x.tien)+' ₫'); });
+    const con=(+e.phat||0)-ct.reduce((s,x)=>s+(+x.tien||0),0);
+    if(con>0) h+=ln(ct.length?'Phạt khác':'Phạt','-'+vnd(con)+' ₫','Do quản lý nhập — hỏi quản lý để biết lý do cụ thể');
+    h+=`<div class="ln tong"><span>Tổng phạt</span><span>-${vnd(e.phat)} ₫</span></div>`;
+  }
+  $('tpBody').innerHTML=h; $('tpModal').style.display='flex';
+}
+document.addEventListener('keydown',ev=>{ if(ev.key==='Escape') tpClose(); });
 
 $('monthPick').addEventListener('change',e=>loadDetail(e.target.value));
 

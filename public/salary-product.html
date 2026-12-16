@@ -767,6 +767,18 @@ $('publishBtn').addEventListener('click', async ()=>{
   if(!confirm('Công khai bảng lương PTSP tháng '+ym+'?\n\nNhân viên sẽ xem được bảng lương của mình trên trang "Lương của tôi". Có thể công khai lại để cập nhật.')) return;
   $('publishBtn').disabled=true;
   $('publishBtn').textContent='Đang gửi…';
+  // Chi tiết thưởng SP / thưởng tháng (trang Thưởng SP) để NV bấm vào số Thưởng ở "Lương của tôi" thấy từng khoản.
+  const ddmm=d=>String(d||'').slice(8,10)+'/'+String(d||'').slice(5,7);
+  const thCT={};
+  try{
+    const j=await (await fetch('/api/salary/thuong-sp?thang='+ym)).json();
+    if(j&&j.ok){
+      (j.ngay||[]).forEach(a=>{ if(!a.coPtsp||!a.tien) return;
+        (thCT[normKey(a.ql)] ||= []).push({ngay:a.ngay,loai:'Thưởng theo SP',ten:a.sp+' · mốc '+vnd(a.moc)+' đơn/ngày (đạt '+vnd(a.don)+' đơn)',tien:a.tien,tamTinh:!!a.tamTinh}); });
+      (j.theoThang||[]).forEach(t=>{ if(!t.tien) return;
+        (thCT[normKey(t.ql)] ||= []).push({ngay:ym+'-31',loai:'Thưởng theo tháng',ten:'Tổng đơn các SP trong tháng',tien:t.tien,tamTinh:!!t.tamTinh}); });
+    }
+  }catch(e){}
   const rows = (DATA.managers||[]).map(m => {
     const man = manOf(m.manager);
     const thuongSP = +man.thuongSP || 0;
@@ -788,6 +800,7 @@ $('publishBtn').addEventListener('click', async ()=>{
       hoaHong:m.hoaHong, hoaHongSandbox:m.hoaHongSandbox, hoaHongKhac:m.hoaHongKhac,
       channels:m.channels||{}, dtKhac:m.dtKhac||0, gvKhac:m.gvKhac||0, shipKhac:m.shipKhac||0,
       luongCung:(+man.luongCung||0), thuong, thuongSP, thuongThang, thuongChuyenCan, thuongTop1Ptsp, thuongKhac, phat:(+man.phat||0), bhxh:(+man.bhxh||0),
+      thuongCT:(thCT[normKey(m.manager)]||[]).sort((a,b)=>String(a.ngay).localeCompare(String(b.ngay))),
       products
     };
   });

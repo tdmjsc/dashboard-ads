@@ -577,6 +577,25 @@ $('publishBtn').addEventListener('click', async ()=>{
   if(!confirm('Công khai bảng lương Marketing tháng '+month+'?\n\nNhân viên sẽ xem được bảng lương của mình trên trang "Lương của tôi". Có thể công khai lại để cập nhật.')) return;
   $('publishBtn').disabled=true;
   $('publishBtn').textContent='Đang gửi…';
+  // Chi tiết từng khoản thưởng ngày / tuần (trang Thưởng, Phạt) + phạt chậm chạy SP mới đã cộng vào ô Phạt,
+  // để NV bấm vào số Thưởng / Phạt ở "Lương của tôi" thấy cụ thể (NV báo 16/12/2026 bấm không ra gì).
+  const ddmm=d=>String(d||'').slice(8,10)+'/'+String(d||'').slice(5,7);
+  const TEN_TH={nong:'Thưởng nóng SP mới',deal:'Daily Deals',mocDon:'Mốc đơn chốt'};
+  const thCT={};
+  try{
+    const j=await (await fetch('/api/salary/thuong-mkt?thang='+month)).json();
+    if(j&&j.ok){
+      (j.ngay||[]).forEach(r=>(r.chon||[]).forEach(c=>{
+        const ten=TEN_TH[c.loai]||c.loai, moc=c.loai==='mocDon'?vnd(c.moc)+' đơn':vnd(c.moc);
+        (thCT[normKey(r.nv)] ||= []).push({ngay:r.ngay,loai:'Thưởng ngày',ten:ten+(c.sp?' · '+c.sp:'')+' · mốc '+moc+(c.loai==='mocDon'?' (đạt '+vnd(c.gt)+' đơn)':' (DTT '+vnd(c.gt)+')'),tien:c.tien,tamTinh:!!r.tamTinh});
+      }));
+      (j.tuan||[]).forEach(w=>{
+        if(!w.nguoiThang||!w.tien) return;
+        const x=(w.nvs||[]).find(o=>o.nv===w.nguoiThang)||{};
+        (thCT[normKey(w.nguoiThang)] ||= []).push({ngay:w.den,loai:'Thưởng tuần',ten:'Tuần '+ddmm(w.tu)+' – '+ddmm(w.den)+(x.cpa?' · CPA '+vnd(x.cpa):'')+(x.chot!=null?' · '+vnd(x.chot)+' đơn chốt':''),tien:w.tien,tamTinh:!!w.tamTinh});
+      });
+    }
+  }catch(e){}
   // Soạn dữ liệu từng người (gồm các khoản đã tính client)
   const rows=LIST.filter(e=>e.name!=='Admin').map(e=>{
     const m=manOf(e.key), c=e._c||{};
@@ -595,7 +614,9 @@ $('publishBtn').addEventListener('click', async ()=>{
       extra:{ hoaHongLeader:m._hhLeader||0, luongCung:m.luongCung||0,
         thuong:m.thuong||0, thuongDTT:m.thuongDTT||0, thuongTop1:m.thuongTop1||0, thuongNgayTuan:m.thuongNgayTuan||0,
         thuongChuyenCan:m.thuongChuyenCan||0, thuongTop1Mkt:m.thuongTop1Mkt||0, thuongKhac:m.thuongKhac||0,
-        phat:m.phat||0, bhxh:m.bhxh||0 }
+        phat:m.phat||0, bhxh:m.bhxh||0,
+        thuongCT:(thCT[e.key]||[]).sort((a,b)=>String(a.ngay).localeCompare(String(b.ngay))),
+        phatCT:((PHAT_SP[e.key]||{}).items||[]).filter(x=>x.daTinh).map(x=>({ten:'Chậm chạy SP mới: '+x.tenSp+' (giao '+ddmm(x.ngayGiao)+', hạn '+ddmm(x.han)+')',tien:x.tien})) }
     };
   });
   try{
