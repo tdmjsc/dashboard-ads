@@ -615,8 +615,8 @@
     <button onclick="whHuyDang(getWhSelectedIds(), true)" class="bg-red-50 text-red-600 border border-red-200 px-3 py-1.5 rounded text-sm font-medium" title="Không gọi hãng: dùng khi đơn đã được huỷ bên hãng vận chuyển, chỉ đưa đơn trên OMS về Đã chốt">Huỷ đăng (bỏ qua API)</button>
     <button onclick="whVtpDuyet(getWhSelectedIds(),'hoan')" class="bg-orange-100 text-orange-700 px-3 py-1.5 rounded text-sm font-medium" title="Đơn ViettelPost đang 505 Yêu cầu chuyển hoàn: đồng ý cho hàng hoàn về">↩ Duyệt hoàn</button>
     <button onclick="whVtpDuyet(getWhSelectedIds(),'phat_tiep')" class="bg-teal-100 text-teal-700 px-3 py-1.5 rounded text-sm font-medium" title="Đơn ViettelPost đang 505 Yêu cầu chuyển hoàn: yêu cầu bưu tá giao lại">🔁 Phát tiếp</button>
-    <button onclick="whPrintSelected()" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium">🖨️ In phiếu giao</button>
-    <button onclick="whInNhanHang(getWhSelectedIds())" class="bg-blue-100 text-blue-800 px-4 py-1.5 rounded text-sm font-medium" title="In nhãn chính thức của GHTK / ViettelPost cho đơn đã đăng (đơn khác in phiếu OMS)">🏷️ In nhãn hãng</button>
+    <button onclick="whInNhanHang(getWhSelectedIds())" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium" title="Đơn đã đăng GHTK / ViettelPost: in nhãn chính thức của hãng. Đơn khác (giao thủ công, chưa đăng): phiếu OMS">🖨️ In nhãn / phiếu giao</button>
+    <button onclick="whPrintSelected()" class="bg-gray-100 text-gray-600 px-3 py-1.5 rounded text-sm" title="In phiếu giao mẫu OMS cho mọi đơn đã chọn (không phải nhãn hãng)">Phiếu mẫu OMS</button>
     <button onclick="whBulkDoiSoat()" class="bg-emerald-600 text-white px-4 py-1.5 rounded text-sm font-medium">💰 Đối soát đã chọn</button>
     <button onclick="whBulkXuatHd()" class="bg-sky-600 text-white px-4 py-1.5 rounded text-sm font-medium">🧾 Xuất HĐ đã chọn</button>
     <span id="whSelectedInfo" class="text-sm text-gray-500 leading-8 ml-2"></span>
@@ -3206,8 +3206,7 @@ function renderWhOrders(page) {
           <button onclick="whKetQuaTC(${o.id},'hoan')" class="${btn} bg-purple-100 text-purple-700">↩ Hoàn</button>
           <button onclick="whKetQuaTC(${o.id},'huy')" class="${btn} bg-gray-100 text-gray-600">✖ Huỷ giao</button>`:''}
         ${isTC(o)?'':`<button onclick="whSyncSingle(${o.id},this)" class="${btn} bg-yellow-100 text-yellow-700 hover:bg-yellow-200">🔄 TT</button>`}
-        ${['GHTK','VTP'].includes(o.don_vi_vc)?`<button onclick="whInNhanHang([${o.id}])" class="${btn} bg-blue-100 text-blue-800 hover:bg-blue-200" title="In nhãn chính thức của ${o.don_vi_vc==='VTP'?'ViettelPost':'GHTK'}">🏷️ Nhãn</button>`:''}
-        <button onclick="whPrintOne(${o.id})" class="${btn} bg-gray-100 text-gray-700 hover:bg-gray-200" title="In phiếu giao mẫu OMS">🖨️</button>`
+        ${['GHTK','VTP'].includes(o.don_vi_vc)?`<button onclick="whInNhanHang([${o.id}])" class="${btn} bg-blue-100 text-blue-800 hover:bg-blue-200" title="In nhãn chính thức của ${o.don_vi_vc==='VTP'?'ViettelPost':'GHTK'}">🖨️ Nhãn ${o.don_vi_vc==='VTP'?'VTP':'GHTK'}</button>`:`<button onclick="whPrintOne(${o.id})" class="${btn} bg-gray-100 text-gray-700 hover:bg-gray-200" title="In phiếu giao mẫu OMS">🖨️</button>`}`
       : `
         <button onclick="whPrintOne(${o.id})" class="${btn} bg-gray-100 text-gray-700 hover:bg-gray-200">🖨️ In</button>
         <button onclick="openChotDon(${o.id})" class="${btn} bg-blue-100 text-blue-700 hover:bg-blue-200">✏️ Sửa</button>`;
