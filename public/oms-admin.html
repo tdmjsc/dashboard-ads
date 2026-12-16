@@ -293,6 +293,7 @@
     <button class="tab-btn" data-tab="warehouse"></button>
     <button class="tab-btn" data-tab="users"></button>
     <button class="tab-btn" data-tab="products"></button>
+    <button class="tab-btn" data-tab="spinfo"></button>
     <button class="tab-btn" data-tab="links"></button>
     <button class="tab-btn" data-tab="config"></button>
   </nav>
@@ -686,6 +687,20 @@
     </table>
   </div>
   <p id="productCount" class="text-sm text-gray-400 mt-2 text-center"></p>
+</div>
+
+<!-- ============================================================ -->
+<!-- TAB: THÔNG TIN SẢN PHẨM (thông tin PTSP gửi cho marketing ở tab SP mới của Công Việc) -->
+<!-- ============================================================ -->
+<div id="tab-spinfo" class="tab-content p-4 max-w-5xl mx-auto hidden">
+  <div class="flex justify-between items-center mb-1 flex-wrap gap-2">
+    <h2 class="text-lg font-semibold">Thông tin sản phẩm</h2>
+    <button onclick="loadSpInfo()" class="bg-white border px-3 py-1.5 rounded-lg text-sm">🔄 Tải lại</button>
+  </div>
+  <p class="text-xs text-gray-500 mb-3">Thông tin bên phát triển sản phẩm gửi cho marketing khi giao SP mới (Công Việc → 📦 SP mới): link web, tài liệu Google Doc, ghi chú, giá bán. Sửa / thêm thông tin ở tab SP mới, trang này tự cập nhật.</p>
+  <input type="text" id="siSearch" placeholder="🔍 Tìm tên / mã SP..." class="text-sm w-full mb-3" oninput="renderSpInfo()">
+  <div id="siList" class="grid gap-3"></div>
+  <p id="siCount" class="text-sm text-gray-400 mt-2 text-center"></p>
 </div>
 
 <!-- ============================================================ -->
@@ -1490,10 +1505,10 @@ function onLoggedIn() {
   // ---- PHÂN QUYỀN TAB theo role ----
   const role = currentUser?.role || 'admin';
   const tabPerms = {
-    admin: ['overview','orders','warehouse','marketing','users','products','links','config'],
-    sale: ['orders','overview'],
-    marketing: ['overview','marketing','links'],
-    warehouse: ['warehouse'],
+    admin: ['overview','orders','warehouse','marketing','users','products','spinfo','links','config'],
+    sale: ['orders','overview','spinfo'],
+    marketing: ['overview','marketing','links','spinfo'],
+    warehouse: ['warehouse','spinfo'],
   };
   const allowed = tabPerms[role] || tabPerms.admin;
   buildNav(allowed);
@@ -1535,12 +1550,13 @@ const NAV_ICO = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
   products: '<path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>',
   links: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  spinfo: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
   config: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   more: '<circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/><circle cx="5" cy="12" r="1.5"/>',
 };
 const NAV_NAME = { overview:'Tổng quan', orders:'Đơn hàng', marketing:'Marketing', warehouse:'Kho',
-  users:'Tài khoản', products:'Sản phẩm', links:'Đăng ký link', config:'Cấu hình' };
-const NAV_SHORT = { links:'Link' };
+  users:'Tài khoản', products:'Sản phẩm', spinfo:'Thông tin SP', links:'Đăng ký link', config:'Cấu hình' };
+const NAV_SHORT = { links:'Link', spinfo:'Thông tin SP' };
 const PAGE_TITLE = { orders:'Đơn hàng — Trực đơn', warehouse:'Kho — Đóng gói & Vận chuyển', marketing:'Marketing', links:'Đăng ký link Landing Page' };
 const navIco = k => `<svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${NAV_ICO[k]||''}</svg>`;
 let NAV_ALLOWED = Object.keys(NAV_NAME);
@@ -1581,6 +1597,7 @@ function goTab(tab, load = true){
   if (tab === 'marketing') loadMktView();
   if (tab === 'warehouse') loadWhView();
   if (tab === 'products') loadProducts();
+  if (tab === 'spinfo') loadSpInfo();
   if (tab === 'links') { loadProducts(); loadLinks(); }
 }
 
@@ -3770,6 +3787,70 @@ function badgeTT(tt, o){
 
 // ========== SẢN PHẨM ==========
 let allProducts = [];
+// ========== THÔNG TIN SẢN PHẨM (/oms/api/sp-info) ==========
+let SPINFO = [], SPINFO_ADMIN = false;
+const escA = s => String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const khongDau = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase();
+const ngayVi = d => d ? d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4) : '';
+async function loadSpInfo(){
+  const box = document.getElementById('siList');
+  box.innerHTML = '<p class="text-sm text-gray-400 text-center py-6">Đang tải…</p>';
+  try {
+    const d = await (await fetch(API + '/sp-info', { cache: 'no-store' })).json();
+    if (!d.ok) throw new Error(d.error || 'Lỗi tải dữ liệu');
+    SPINFO = d.items || []; SPINFO_ADMIN = !!d.isAdmin;
+    renderSpInfo();
+  } catch (e) { box.innerHTML = `<p class="text-sm text-red-600 text-center py-6">❌ ${esc(e.message)}</p>`; }
+}
+// Link Google Doc → bản xem trong khung (/preview); link khác không nhúng
+function docPreview(u){
+  const m = String(u||'').match(/^https:\/\/docs\.google\.com\/(document|spreadsheets|presentation)\/d\/([\w-]+)/);
+  return m ? `https://docs.google.com/${m[1]}/d/${m[2]}/preview` : '';
+}
+function toggleDoc(btn, url){
+  const f = btn.closest('.si-lan').querySelector('.si-doc');
+  if (!f.innerHTML) f.innerHTML = `<iframe src="${escA(url)}" class="w-full rounded-lg border" style="height:70vh" loading="lazy"></iframe><p class="text-xs text-gray-400 mt-1">Không hiện nội dung? Tài liệu chưa chia sẻ cho bạn — bấm "Mở tài liệu".</p>`;
+  else f.innerHTML = '';
+  btn.textContent = f.innerHTML ? '▲ Ẩn tài liệu' : '👁 Xem tài liệu';
+}
+function renderSpInfo(){
+  const q = khongDau(document.getElementById('siSearch').value.trim());
+  const ds = SPINFO.filter(g => !q || khongDau(g.ten + ' ' + g.ma).includes(q));
+  const lnk = (u, t, cls) => u ? `<a href="${escA(u)}" target="_blank" rel="noopener" class="${cls}">${t}</a>` : '';
+  document.getElementById('siList').innerHTML = ds.map(g => {
+    const moi = g.lan[0];
+    const giaBan = moi.giaBan || g.giaBanOms;
+    const lan = g.lan.map((l, i) => {
+      const pv = docPreview(l.linkDoc);
+      return `<div class="si-lan ${i ? 'border-t pt-3 mt-3' : ''}">
+        <div class="text-xs text-gray-500 mb-1">📅 Gửi ngày ${ngayVi(l.ngayGiao)}${l.byTen ? ' · bởi ' + esc(l.byTen) : ''}${l.sua ? ' · đã sửa ' + esc(fmtDate(l.sua)) : ''}${i ? ' <span class="text-gray-400">(lần gửi trước)</span>' : ''}</div>
+        <div class="flex flex-wrap gap-2 mb-2">
+          ${lnk(l.linkWeb, '🌐 Trang web SP', 'bg-indigo-50 text-indigo-700 px-3 py-1 rounded-lg text-sm')}
+          ${lnk(l.linkDoc, '📄 Mở tài liệu', 'bg-blue-50 text-blue-700 px-3 py-1 rounded-lg text-sm')}
+          ${pv ? `<button onclick="toggleDoc(this, '${escA(pv)}')" class="bg-gray-100 text-gray-700 px-3 py-1 rounded-lg text-sm">👁 Xem tài liệu</button>` : ''}
+        </div>
+        ${l.ghiChu ? `<div class="text-sm whitespace-pre-wrap bg-amber-50 rounded-lg p-2 mb-1">${esc(l.ghiChu)}</div>` : ''}
+        ${i && (l.giaBan || (SPINFO_ADMIN && l.giaNhap)) ? `<div class="text-xs text-gray-500">${l.giaBan ? 'Giá bán ' + fmt(l.giaBan) : ''}${SPINFO_ADMIN && l.giaNhap ? ' · Giá nhập ' + fmt(l.giaNhap) : ''}</div>` : ''}
+        <div class="si-doc"></div>
+      </div>`;
+    }).join('');
+    const trang = g.trang.length ? `<div class="mt-3 pt-3 border-t"><div class="text-xs text-gray-500 mb-1">Trang bán hàng đã đăng ký (${g.trang.length})</div>
+      <div class="flex flex-col gap-0.5">${g.trang.map(u => { const h = /^https?:\/\//i.test(u) ? u : 'https://' + u; return `<a href="${escA(h)}" target="_blank" rel="noopener" class="text-sm text-indigo-600 break-all">${esc(u)}</a>`; }).join('')}</div></div>` : '';
+    return `<div class="bg-white rounded-xl shadow-sm p-4">
+      <div class="flex gap-3 items-start mb-3">
+        ${g.anh ? `<img src="${escA(g.anh)}" class="w-16 h-16 object-cover rounded-lg border flex-none" loading="lazy" onerror="this.remove()">` : ''}
+        <div class="min-w-0 flex-1">
+          <div class="font-semibold text-base">${esc(g.ten)}${g.an ? ' <span class="text-xs text-gray-400">(đang ẩn)</span>' : ''}</div>
+          <div class="text-xs text-gray-500">${g.ma ? 'Mã ' + esc(g.ma) + ' · ' : ''}${g.productId ? '' : '<span class="text-orange-600">chưa có trên OMS</span> · '}${g.quanLy ? 'PTSP: ' + esc(g.quanLy) : ''}</div>
+          <div class="text-sm mt-1">${giaBan ? 'Giá bán: <b>' + fmt(giaBan) + '</b>' : ''}${SPINFO_ADMIN && moi.giaNhap ? ' <span class="text-gray-500">· Giá nhập ' + fmt(moi.giaNhap) + '</span>' : ''}</div>
+        </div>
+      </div>
+      ${lan}${trang}
+    </div>`;
+  }).join('') || '<p class="text-sm text-gray-400 text-center py-6">Chưa có sản phẩm nào' + (q ? ' khớp tìm kiếm' : ' — thông tin hiện ở đây khi PTSP giao SP mới cho marketing') + '.</p>';
+  document.getElementById('siCount').textContent = ds.length ? ds.length + ' sản phẩm' : '';
+}
+
 async function loadProducts(){
   const q = document.getElementById('pSearch')?.value || '';
   const params = new URLSearchParams(); if(q) params.set('q',q);

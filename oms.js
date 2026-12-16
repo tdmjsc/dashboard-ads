@@ -3489,6 +3489,37 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     res.json(rows);
   }));
 
+  // Thông tin SP (tab "Thông tin SP", người dùng yêu cầu 16/12/2026): mỗi SP mới PTSP gửi cho marketing (tab SP mới ở
+  // Công Việc, giao-viec.js) được lưu lại để marketing / sale / kho đọc sau. Gộp các lần gửi theo SP OMS (productId,
+  // không có thì tên không dấu). Giá nhập chỉ admin xem. Kèm trang bán hàng đã đăng ký (oms_link_registry) của SP.
+  app.get('/oms/api/sp-info', omsAuth, wrap(async (req, res) => {
+    if (typeof global.__giaoViecSpInfo !== 'function') return res.json({ ok: false, error: 'Chưa có dữ liệu SP mới (module giao việc chưa chạy)' });
+    let ds;
+    try { ds = global.__giaoViecSpInfo(); } catch (e) { return res.json({ ok: false, error: e.message }); }
+    const isAdmin = req.session.omsUser.role === 'admin';
+    const k = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+    const prods = await db("SELECT id, ma_sp, ten_sp, gia_ban, hinh_anh, quan_ly, active, DATE_FORMAT(ngay_dang,'%Y-%m-%d') AS ngay_dang FROM oms_products");
+    const byId = new Map(prods.map(p => [String(p.id), p])), byTen = new Map(prods.map(p => [k(p.ten_sp), p]));
+    const links = await db("SELECT product_id, url_pattern, nv_marketing FROM oms_link_registry WHERE active=1 AND product_id>0 AND url_pattern<>'' ORDER BY id DESC");
+    const nhom = new Map();
+    for (const t of ds) {
+      const p = byId.get(String(t.productId)) || byTen.get(k(t.tenSp));
+      const key = p ? 'p' + p.id : 't' + k(t.tenSp);
+      if (!nhom.has(key)) nhom.set(key, {
+        key, productId: p ? p.id : null, ten: p ? p.ten_sp : t.tenSp, ma: p ? p.ma_sp || '' : '', giaBanOms: p ? +p.gia_ban || 0 : 0,
+        anh: p ? p.hinh_anh || '' : '', quanLy: p ? p.quan_ly || '' : '', ngayDang: p ? p.ngay_dang || '' : '', an: p ? !p.active : false,
+        trang: p ? [...new Set(links.filter(l => l.product_id === p.id).map(l => l.url_pattern))].slice(0, 20) : [],
+        lan: [],
+      });
+      nhom.get(key).lan.push({ ngayGiao: t.ngayGiao, byTen: t.byTen, linkWeb: t.linkWeb, linkDoc: t.linkDoc, ghiChu: t.ghiChu,
+        giaBan: t.giaBan, ...(isAdmin ? { giaNhap: t.giaNhap } : {}), sua: t.sua });
+    }
+    const out = [...nhom.values()];
+    for (const g of out) g.lan.sort((a, b) => String(b.ngayGiao).localeCompare(String(a.ngayGiao)));
+    out.sort((a, b) => String(b.lan[0].ngayGiao).localeCompare(String(a.lan[0].ngayGiao)) || a.ten.localeCompare(b.ten, 'vi'));
+    res.json({ ok: true, isAdmin, items: out });
+  }));
+
   app.post('/oms/api/products', requireRole('admin'), jsonParser, wrap(async (req, res) => {
     const d = req.body;
     if (!d.ten_sp) return res.status(400).json({ error: 'Thiếu tên sản phẩm' });

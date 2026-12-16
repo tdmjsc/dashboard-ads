@@ -99,6 +99,13 @@ export function mountGiaoViec(app, { express, DATA_DIR, getCampaignsDay, nt, lin
     }
   }
 
+  // Trang "Thông tin SP" của OMS (/oms/api/sp-info, người dùng yêu cầu 16/12/2026): thông tin PTSP đã gửi cho marketing
+  // (SP mới chưa huỷ), không kèm NV nhận / trạng thái / phạt. Giá nhập: OMS chỉ trả cho admin.
+  global.__giaoViecSpInfo = () => read().tasks.filter(t => !t.huy).map(t => ({
+    id: t.id, tenSp: t.tenSp, productId: t.productId || '', linkWeb: t.linkWeb || '', linkDoc: t.linkDoc || '', ghiChu: t.ghiChu || '',
+    giaNhap: t.giaNhap || 0, giaBan: t.giaBan || 0, ngayGiao: t.ngayGiao, byTen: t.byTen || t.by || '', sua: t.sua ? t.sua.at : '',
+  }));
+
   const meOf = req => (req.session && req.session.user) || {};
   const laAdmin = me => me.role === 'admin';
   const laPtsp = me => me.role === 'product';
