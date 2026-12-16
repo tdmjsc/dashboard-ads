@@ -3196,6 +3196,61 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   // Body: { ids, bo_qua_api }. Chỉ đơn Đang ship có mã vận đơn, chưa đối soát.
   // Thường: GHTK gọi API huỷ GHTK, VTP gọi UpdateOrder TYPE 4 (= lệnh huỷ đơn của ViettelPost), giao thủ công thì huỷ giao.
   // bo_qua_api: không gọi hãng, chỉ đưa đơn về Đã chốt (đơn đã huỷ bên hãng rồi). Huỷ xong sinh mã đơn hàng mới để đăng lại không trùng.
+  // ===== In nhãn chính thức của hãng (người dùng yêu cầu 16/12/2026) =====
+  // GHTK: GET services/label/<mã VĐ>?original=portrait|landscape&page_size=A5|A6 (tài liệu api.ghtk.vn "API in nhãn đơn hàng",
+  // đọc 16/12/2026) → PDF; lỗi → JSON {success:false, message}. Máy chủ chuyển tiếp PDF, trang gộp nhiều nhãn bằng pdf-lib.
+  app.get('/oms/api/kho/nhan-ghtk/:id', requireRole('admin', 'warehouse'), wrap(async (req, res) => {
+    const lk = lockSql(req);
+    const [o] = await db(`SELECT id, kho_id, ma_van_don, don_vi_vc FROM oms_orders WHERE id=?${lk.sql}`, [Number(req.params.id), ...lk.params]);
+    if (!o) return res.status(404).json({ error: 'Không có đơn hoặc đơn thuộc chi nhánh khác' });
+    if (o.don_vi_vc !== 'GHTK' || !o.ma_van_don) return res.status(400).json({ error: `Đơn #${o.id} chưa đăng GHTK` });
+    const wCfg = await getWarehouseConfig(o.kho_id);
+    if (!wCfg.ghtk_token) return res.status(400).json({ error: `Đơn #${o.id}: thiếu GHTK Token của kho` });
+    const size = req.query.size === 'A5' ? 'A5' : 'A6', huong = req.query.huong === 'landscape' ? 'landscape' : 'portrait';
+    const r = await fetch(`https://services.giaohangtietkiem.vn/services/label/${encodeURIComponent(o.ma_van_don)}?original=${huong}&page_size=${size}`,
+      { headers: { 'Token': wCfg.ghtk_token } });
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!r.ok || !/pdf/i.test(r.headers.get('content-type') || '') || buf.slice(0, 4).toString() !== '%PDF') {
+      let msg = ''; try { msg = JSON.parse(buf.toString('utf8')).message || ''; } catch { msg = buf.toString('utf8').slice(0, 200); }
+      return res.status(502).json({ error: `Đơn #${o.id} GHTK: ${msg || 'HTTP ' + r.status}` });
+    }
+    res.set('Content-Type', 'application/pdf').set('Cache-Control', 'no-store')
+      .set('Content-Disposition', `inline; filename="GHTK-${o.ma_van_don}.pdf"`).send(buf);
+  }));
+  // ViettelPost: POST v2/order/printing-code {EXPIRY_TIME (ms), ORDER_ARRAY} → message = mã in, mở
+  // digitalize.viettelpost.vn/DigitalizePrint/report.do?type=<khổ>&bill=<mã in>&showPostage=1.
+  // CHƯA KIỂM CHỨNG: không tìm được tài liệu chính thức (16/12/2026), làm theo cách các tích hợp VTP thường dùng.
+  // Lỗi → trả nguyên phản hồi VTP để xem. Gom theo tài khoản VTP của kho (mỗi kho 1 link).
+  app.post('/oms/api/kho/nhan-vtp', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
+    const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))].slice(0, 200);
+    if (!ids.length) return res.status(400).json({ error: 'Chưa chọn đơn' });
+    const type = ['1', '2', '100'].includes(String(req.body?.type)) ? String(req.body.type) : '2';
+    const lk = lockSql(req);
+    const rows = await db(`SELECT id, kho_id, ma_van_don, don_vi_vc FROM oms_orders WHERE id IN (${ids.map(() => '?').join(',')})${lk.sql}`, [...ids, ...lk.params]);
+    const errors = [], nhom = new Map();
+    for (const id of ids) {
+      const o = rows.find(x => Number(x.id) === id);
+      if (!o) { errors.push({ id, error: 'Không có đơn hoặc đơn thuộc chi nhánh khác' }); continue; }
+      if (o.don_vi_vc !== 'VTP' || !o.ma_van_don) { errors.push({ id, error: 'Chưa đăng ViettelPost' }); continue; }
+      const k = Number(o.kho_id) || 0;
+      if (!nhom.has(k)) nhom.set(k, []);
+      nhom.get(k).push(o);
+    }
+    const links = [];
+    for (const [khoId, ds] of nhom) {
+      const acc = await vtpAccount(khoId);
+      if (!acc.token) { ds.forEach(o => errors.push({ id: o.id, error: 'Chưa cấu hình tài khoản ViettelPost' })); continue; }
+      const data = await vtpCall(acc, '/v2/order/printing-code', { EXPIRY_TIME: Date.now() + 3600e3, ORDER_ARRAY: ds.map(o => o.ma_van_don) });
+      const ma = typeof data?.message === 'string' ? data.message : '';
+      if (data?.error || Number(data?.status) !== 200 || !ma || /\s/.test(ma)) {
+        ds.forEach(o => errors.push({ id: o.id, error: 'ViettelPost: ' + (data?.message || 'không lấy được mã in'), raw: data }));
+        continue;
+      }
+      links.push({ ids: ds.map(o => o.id), tk: acc.ten,
+        url: `https://digitalize.viettelpost.vn/DigitalizePrint/report.do?type=${type}&bill=${encodeURIComponent(ma)}&showPostage=1` });
+    }
+    res.json({ ok: links.length > 0, links, errors });
+  }));
   app.post('/oms/api/kho/huy-dang', requireRole('admin', 'warehouse'), jsonParser, wrap(async (req, res) => {
     const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(n => n > 0))];
     const boQua = !!req.body?.bo_qua_api;
