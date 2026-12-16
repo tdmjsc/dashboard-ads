@@ -235,7 +235,13 @@ async function load(){
     $('note').innerHTML='4 cột đầu = số <b>tự động (TĐ)</b> từ Sandbox/Meta <b>＋ các kênh khác</b> bạn nhập tay (Thái Lan, Pushsale, Sàn TMĐT, Đơn chưa ship 85%). '
       +'Bấm nút <b>＋</b> ở mỗi nhân viên để mở ô nhập theo từng kênh; kênh có dữ liệu sẽ hiện nhãn. '
       +'Lương 2% = (Doanh thu − Chi phí QC − Giá vốn − Phí ship) × 2%. HH Leader = ½ × tổng lương 2% nhân viên trong nhóm. <b>Thực nhận = Lương 2% + Lương cứng + Thưởng − Phạt − BHXH.</b> Nhập xong bấm ra ngoài ô là tự lưu.<br>'
-      +'• <b>Đơn chưa ship (85%)</b>: một <b>kênh</b> trong phần mở rộng — điền doanh thu (đã lấy 85%) của các đơn tháng này nhưng đến lúc tính lương vẫn chưa ship. Được cộng vào Doanh thu &amp; Lương 2% như các kênh khác, đồng thời tổng hợp sang trang <b>Kết quả kinh doanh</b> để tuỳ chọn cộng/không cộng vào doanh thu tháng (tránh cộng trùng khi đơn đã ship ở tháng sau).';
+      +'• <b>Đơn chưa ship (85%)</b>: một <b>kênh</b> trong phần mở rộng — điền doanh thu (đã lấy 85%) của các đơn tháng này nhưng đến lúc tính lương vẫn chưa ship. Được cộng vào Doanh thu &amp; Lương 2% như các kênh khác, đồng thời tổng hợp sang trang <b>Kết quả kinh doanh</b> để tuỳ chọn cộng/không cộng vào doanh thu tháng (tránh cộng trùng khi đơn đã ship ở tháng sau).'
+      +'<br><br><b>Thay đổi cách tính doanh thu / giá vốn (15–16/12/2026)</b><br>'
+      +'• <b>Doanh thu TĐ</b> (15/12): báo cáo theo nhân sự Sandbox lọc <b>Ngày tạo contact + DS giao thành công + Không giới hạn ngày chốt</b>, giống bộ lọc trên Sandbox. Trước đó lọc theo Ngày tạo và chỉ cộng trạng thái Đã giao + Đã thanh toán, nên lệch Sandbox ±0,4–3tr / NV. Vì không giới hạn ngày chốt, số của tháng cũ vẫn tăng khi có đơn chốt muộn.<br>'
+      +'• <b>Giá vốn TĐ</b> (15/12): số lượng từng SP lấy từ báo cáo SP Sandbox (cùng Ngày tạo contact + Không giới hạn ngày chốt), trạng thái <b>Đã giao hàng (VTP) + Đã thanh toán (GHTK)</b>, nhân giá nhập trong danh sách SP OMS. Nếu tổng báo cáo SP không khớp doanh thu báo cáo nhân sự thì co số lượng SP theo tổng SP của báo cáo nhân sự (dòng trạng thái ghi "co theo tổng SP"). Phần TikTok + Shopee vẫn tính theo Đã giao + Đã thanh toán.<br>'
+      +'• <b>Giá nhập combo</b> (16/12): SP Sandbox tên dạng "&lt;số&gt; &lt;tên SP&gt;" (vd "4 Gel Đuổi Chuột Ô tô") mà danh sách SP không có giá riêng thì giá nhập = số đó × giá nhập SP (4 × 20.000). Tên SP so không dấu, bỏ khoảng trắng ("Ô tô" = "ÔTÔ"). Trước đó combo bị tính 0đ (Trà My T11 thiếu 3.780.000). Áp dụng cả Lương PTSP.<br>'
+      +'• <b>Đơn Thái Lan</b> không nằm trong số TĐ (cả doanh thu lẫn giá vốn): nhập tay ở kênh <b>Thái Lan</b> của từng NV. Khi đối chiếu với Sandbox phải so dòng <b>TĐ</b>.<br>'
+      +'• <b>Tháng đã ghim</b> giữ số cũ, muốn tính theo cách mới thì bỏ ghim rồi ghim lại.';
   }catch(e){$('status').innerHTML='<span class="err">Không kết nối được máy chủ: '+esc(e.message)+'</span>';}
   finally{$('refreshBtn').disabled=false;}
 }
