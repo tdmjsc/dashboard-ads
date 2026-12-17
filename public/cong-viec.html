@@ -1527,12 +1527,15 @@ async function xoaAnh(a, id) {
   try { await api(`/oms/api/cv/anh/${a}/xoa`, {}); moViec(id); lamMoi(); } catch (e) { toast('❌ ' + e.message); }
 }
 // Tab Đặt SP test: PTSP thấy SP mình gửi, Admin thấy tất cả + bấm Đã đặt
-let DAT = { loc: 'cho_duyet', rows: [] };
+let DAT = { loc: 'cho_duyet', rows: [], chon: false };
 async function taiDat() {
   try { DAT.rows = (await api('/oms/api/cv/list?loai=dat_hang&xong=1')).rows || []; } catch (e) { return toast('❌ ' + e.message); }
+  // Không còn SP chờ đặt → mở "Tất cả" (trước đây danh sách trống làm PTSP tưởng mất SP; người dùng 17/12/2026).
+  // Người dùng đã tự chọn bộ lọc thì giữ nguyên.
+  if (!DAT.chon) DAT.loc = DAT.rows.some(t => t.trang_thai === 'cho_duyet') ? 'cho_duyet' : '';
   veDat();
 }
-function datLoc(l) { DAT.loc = l; veDat(); }
+function datLoc(l) { DAT.loc = l; DAT.chon = true; veDat(); }
 function veDat() {
   const n = k => DAT.rows.filter(t => t.trang_thai === k).length;
   $('nDat').textContent = n('cho_duyet') ? `(${n('cho_duyet')})` : '';
