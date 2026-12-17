@@ -343,3 +343,57 @@ test('quà kích hoạt bảo hành: tặng mã 1 lần, dùng khi đặt hàng 
     assert.equal(r2.status, 400); assert.match((await r2.json()).error, /đã được dùng/);
   } finally { s.close(); globalThis.fetch = realFetch; }
 });
+
+test('Checkout SDK: tham số createOrder + MAC theo tài liệu Zalo', async () => {
+  const { checkoutParams, hmac } = await import('../oms-zalo.js');
+  const p = checkoutParams({ ref: 7, tong: 250000, ten: 'Máy đo', so_luong: 2, product_id: 12, method: 'COD' }, 'KEY');
+  assert.equal(p.extradata, '{"ref":7}');
+  assert.equal(p.method, '{"id":"COD","isCustom":false}');
+  const data = `amount=250000&desc=Đơn hàng Máy đo x2&extradata={"ref":7}&item=[{"id":"12","amount":250000}]&method={"id":"COD","isCustom":false}`;
+  assert.equal(p.mac, hmac('KEY', data));
+  assert.equal(hmac('key', 'abc'), '9c196e32dc0175f86f4b1cb89289d6619de6bee699e4c378e68309ed97a1a6ab');
+});
+
+test('Checkout SDK: đặt hàng → đơn chờ, Zalo notify COD (MAC) → tạo đơn OMS 1 lần', async () => {
+  const { hmac } = await import('../oms-zalo.js');
+  const base = fakeDb();
+  const tt = new Map(), nt = new Map();
+  let orders = 0;
+  const db = async (sql, params = []) => {
+    const q = sql.replace(/\s+/g, ' ').trim();
+    if (/zalo_checkout_key/.test(q)) return [{ config_key: 'zalo_checkout_key', config_value: 'PK' }, { config_key: 'zalo_mini_app_id', config_value: '871' }];
+    if (/^INSERT INTO oms_zalo_tt /.test(q)) { const id = tt.size + 1; tt.set(id, { id, zmp_order_id: null, so_tien: params[0], du_lieu: params[1], trang_thai: 'cho', order_id: null }); return { insertId: id }; }
+    if (/^SELECT \* FROM oms_zalo_tt WHERE id=/.test(q)) { const t = tt.get(params[0]); return t ? [{ ...t }] : []; }
+    if (/^SELECT zmp_order_id FROM oms_zalo_tt/.test(q)) return [{ zmp_order_id: tt.get(params[0])?.zmp_order_id }];
+    if (/^SELECT id FROM oms_zalo_tt WHERE zmp_order_id/.test(q)) return [...tt.values()].filter(t => t.zmp_order_id === params[0]);
+    if (/^UPDATE oms_zalo_tt SET zmp_order_id=/.test(q)) { const t = tt.get(params[1]); if (t && !t.zmp_order_id) { t.zmp_order_id = params[0]; return { affectedRows: 1 }; } return { affectedRows: 0 }; }
+    if (/^UPDATE oms_zalo_tt SET trang_thai='dang'/.test(q)) { const t = tt.get(params[0]); if (t && ['cho', 'huy'].includes(t.trang_thai)) { t.trang_thai = 'dang'; return { affectedRows: 1 }; } return { affectedRows: 0 }; }
+    if (/^UPDATE oms_zalo_tt SET trang_thai='xong'/.test(q)) { const t = tt.get(params[2]); t.trang_thai = 'xong'; t.order_id = params[0]; return { affectedRows: 1 }; }
+    if (/^INSERT IGNORE INTO oms_zalo_tt_nt/.test(q)) { nt.set(params[0], { zmp_order_id: params[0] }); return {}; }
+    if (/FROM oms_zalo_tt_nt/.test(q)) return nt.has(params[0]) ? [nt.get(params[0])] : [];
+    if (/FROM oms_products p LEFT JOIN oms_zalo_sp/.test(q)) return [{ id: 7, ten_sp: 'Máy đo', gia_ban: 300000, gia_km: 250000, ten_hien: '', chi_nhanh_id: 2 }];
+    if (/^INSERT INTO oms_orders/.test(q)) { orders++; return { insertId: 600 + orders }; }
+    return base.db(sql, params);
+  };
+  const s = await server(db);
+  const post = (p, b) => fetch(s.url + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+  try {
+    const r = await post('/oms/zalo/api/dat-hang', { product_id: 7, ten: 'Bình', sdt: '0912345678', dia_chi: '1 Trần Phú, Hà Nội', so_luong: 2 });
+    assert.equal(r.ref, 1); assert.equal(r.checkout.amount, 500000); assert.ok(r.checkout.mac);
+    assert.equal(orders, 0);
+    // Mini app báo mã đơn Zalo, chưa có notify → chờ
+    assert.deepEqual(await post('/oms/zalo/api/dat-hang/checkout', { ref: 1, orderId: 'Z1' }), { ok: true, id: null, cho: true });
+    // Notify sai MAC → từ chối
+    assert.equal((await post('/oms/zalo/checkout/notify', { data: { appId: '871', orderId: 'Z1', method: 'COD' }, mac: 'x' })).returnCode, -1);
+    const n = await post('/oms/zalo/checkout/notify', { data: { appId: '871', orderId: 'Z1', method: 'COD' }, mac: hmac('PK', 'appId=871&orderId=Z1&method=COD') });
+    assert.equal(n.returnCode, 1);
+    await new Promise(ok => setTimeout(ok, 100));
+    const k = await post('/oms/zalo/api/dat-hang/checkout', { ref: 1, orderId: 'Z1' });
+    assert.equal(k.id, 601); assert.equal(orders, 1);
+    // Gọi lại không tạo thêm đơn; mã đơn khác → từ chối
+    assert.equal((await post('/oms/zalo/api/dat-hang/checkout', { ref: 1, orderId: 'Z1' })).id, 601);
+    assert.equal(orders, 1);
+    const ins = base.calls.find(c => /INSERT INTO oms_orders/.test(c.sql));
+    assert.equal(ins, undefined); // đơn tạo qua db giả của test này
+  } finally { s.close(); }
+});

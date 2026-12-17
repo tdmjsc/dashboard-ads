@@ -1,6 +1,7 @@
 // Gọi máy chủ OMS + Zalo SDK. Ngoài Zalo (trình duyệt máy tính khi `npm start`) các hàm SDK báo lỗi → bỏ qua.
 import {
   getAccessToken, getUserInfo, followOA, openChat, openProfile, openOutApp, openWebview, openPhone, getRouteParams, setNavigationBarTitle,
+  CheckoutSDK, events, EventName,
 } from 'zmp-sdk/apis';
 
 export const API = (import.meta.env.VITE_API_BASE || 'https://ads.tdmjsc.com').replace(/\/$/, '');
@@ -24,6 +25,30 @@ async function call(path, { body, token } = {}) {
 
 export const loadShop = () => call('/oms/zalo/api/shop');
 export const datHang = body => call('/oms/zalo/api/dat-hang', { body });
+// Checkout SDK (COD): máy chủ trả tham số createOrder đã ký MAC → mở trang xác nhận thanh toán của Zalo.
+// Kết quả: { orderId, ketQua } — ketQua = resultCode của checkTransaction sau sự kiện PaymentDone
+// (1 thành công, 0 đang xử lý, -1 thất bại, -2 khách thoát không chọn phương thức; null = không nhận được sự kiện).
+export const baoCheckout = body => call('/oms/zalo/api/dat-hang/checkout', { body });
+export async function thanhToan(params, onOrderId) {
+  let xong;
+  const cho = new Promise(res => { xong = res; });
+  const h = data => xong(data);
+  events.on(EventName.PaymentDone, h);
+  const t = setTimeout(() => xong(null), 10 * 60000);
+  try {
+    const { orderId } = await CheckoutSDK.createOrder(params);
+    if (onOrderId) await onOrderId(orderId).catch(() => {});
+    const data = await cho;
+    let ketQua = null;
+    if (data) {
+      try { ketQua = (await CheckoutSDK.checkTransaction({ data })).resultCode; } catch { ketQua = null; }
+    }
+    return { orderId, ketQua };
+  } finally {
+    clearTimeout(t);
+    events.off(EventName.PaymentDone, h);
+  }
+}
 export const donCuaToi = token => call('/oms/zalo/api/don-cua-toi', { token });
 export const ghiKhach = body => call('/oms/zalo/api/khach', { body });
 export const kichHoatBh = body => call('/oms/zalo/api/bao-hanh', { body });

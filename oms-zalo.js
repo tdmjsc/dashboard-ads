@@ -167,6 +167,23 @@ export function miniLink(appId, params = {}) {
   return `https://zalo.me/s/${encodeURIComponent(appId)}/${q ? '?' + q : ''}`;
 }
 
+// Checkout SDK: chữ ký HmacSHA256 (hex) bằng Private key của mini app.
+export const hmac = (key, data) => crypto.createHmac('sha256', String(key)).update(String(data)).digest('hex');
+// Tham số createOrder (docs.zaloplatforms.com …/checkoutSdk/apis/createOrder, đọc 17/12/2026): extradata, method là chuỗi JSON;
+// MAC = HmacSHA256(privateKey, các khoá xếp A–Z "k=v" nối "&", giá trị object (item) → JSON.stringify). ref = id đơn chờ.
+export function checkoutParams({ ref, tong, ten, so_luong, product_id, method }, key) {
+  const params = {
+    amount: tong,
+    desc: `Đơn hàng ${ten} x${so_luong}`.slice(0, 200),
+    item: [{ id: String(product_id), amount: tong }],
+    extradata: JSON.stringify({ ref }),
+    method: JSON.stringify({ id: method || 'COD', isCustom: false }),
+  };
+  const dataMac = Object.keys(params).sort()
+    .map(k => `${k}=${typeof params[k] === 'object' ? JSON.stringify(params[k]) : params[k]}`).join('&');
+  return { ...params, mac: hmac(key, dataMac) };
+}
+
 export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ensureBase, pickSale, logOrder, normPhone, parseAddress, utcStr, push }) {
   const admin = requireRole('admin');
   const DATA_DIR = process.env.DATA_DIR || '/home/u422036594/data';
@@ -237,6 +254,18 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       tao_at VARCHAR(19) NOT NULL, dung_at VARCHAR(19) NULL, order_id INT NULL,
       UNIQUE KEY uq_ma (ma), KEY k_zalo (zalo_id), KEY k_sdt (sdt)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // Checkout SDK: đơn chờ khách xác nhận COD trên trang thanh toán Zalo (17/12/2026). zmp_order_id = orderId của
+    // createOrder. trang_thai cho → dang → xong (order_id) / huy (quá 1 ngày). zalo_kq = đã báo Zalo kết quả COD (1 / -1).
+    await db(`CREATE TABLE IF NOT EXISTS oms_zalo_tt (
+      id INT AUTO_INCREMENT PRIMARY KEY, zmp_order_id VARCHAR(64) NULL, so_tien BIGINT NOT NULL DEFAULT 0, du_lieu TEXT NULL,
+      tao_at VARCHAR(19) NOT NULL, trang_thai VARCHAR(6) NOT NULL DEFAULT 'cho', order_id INT NULL, xong_at VARCHAR(19) NULL,
+      loi VARCHAR(300) NOT NULL DEFAULT '', zalo_kq VARCHAR(6) NOT NULL DEFAULT '', zalo_kq_at VARCHAR(19) NULL,
+      zalo_kq_loi VARCHAR(300) NOT NULL DEFAULT '', UNIQUE KEY uq_zmp (zmp_order_id), KEY k_tt (trang_thai)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // Notify của Zalo (khách đã chọn COD), có thể tới trước khi mini app báo mã đơn
+    await db(`CREATE TABLE IF NOT EXISTS oms_zalo_tt_nt (
+      zmp_order_id VARCHAR(64) PRIMARY KEY, method VARCHAR(30) NOT NULL DEFAULT '', at VARCHAR(19) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
     // Khuyến mại: hiện banner trong mini app (hien, trong hạn) + gửi tin OA
     await db(`CREATE TABLE IF NOT EXISTS oms_zalo_km (
       id INT AUTO_INCREMENT PRIMARY KEY, tieu_de VARCHAR(200) NOT NULL, noi_dung TEXT NULL,
@@ -256,8 +285,9 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
   const CFG_KEYS = ['zalo_mini_app_id', 'zalo_app_id', 'zalo_app_secret', 'zalo_oa_id', 'zalo_oa_access_token',
     'zalo_oa_refresh_token', 'zalo_oa_token_at', 'zalo_ten_shop', 'zalo_hotline', 'zalo_gioi_thieu',
     'zalo_cs_bao_hanh', 'zalo_cs_doi_tra', 'zalo_cs_bao_mat', // chính sách (trống = CS_MAU)
-    'zalo_ma_bh_loai', 'zalo_ma_bh_gia_tri', 'zalo_ma_bh_ngay', 'zalo_ma_bh_toi_thieu', 'zalo_mini_api_key']; // quà kích hoạt bảo hành (giá trị 0 = tắt)
-  const SECRET = new Set(['zalo_app_secret', 'zalo_oa_access_token', 'zalo_oa_refresh_token', 'zalo_mini_api_key']);
+    'zalo_ma_bh_loai', 'zalo_ma_bh_gia_tri', 'zalo_ma_bh_ngay', 'zalo_ma_bh_toi_thieu', 'zalo_mini_api_key',
+    'zalo_checkout_key', 'zalo_checkout_method']; // Checkout SDK: Private key, phương thức (COD / COD_SANDBOX) // quà kích hoạt bảo hành (giá trị 0 = tắt)
+  const SECRET = new Set(['zalo_app_secret', 'zalo_oa_access_token', 'zalo_oa_refresh_token', 'zalo_mini_api_key', 'zalo_checkout_key']);
   async function cfg() {
     const rows = await db(`SELECT config_key, config_value FROM oms_config WHERE config_key IN (${CFG_KEYS.map(() => '?').join(',')})`, CFG_KEYS);
     const o = Object.fromEntries(CFG_KEYS.map(k => [k, '']));
@@ -690,6 +720,31 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       maDung = k.m; giam = k.giam;
     }
     ts.push(Date.now()); rate.set(ip, ts);
+
+    // Checkout SDK (bắt buộc từ khi Zalo duyệt mini app có mua bán, 17/12/2026): có Private key thì KHÔNG tạo đơn ngay.
+    // Lưu đơn chờ (oms_zalo_tt) + trả tham số createOrder đã ký MAC → mini app mở trang thanh toán Zalo (COD) →
+    // Zalo gọi Notify URL khi khách chọn COD → tạo đơn OMS (hoanTatTt). Chưa có key thì tạo đơn ngay như trước.
+    const ck = await ckCfg();
+    const tong = gia * v.so_luong - giam;
+    if (ck.key && tong > 0) {
+      const du = { v, product_id: p.id, me_id: me?.id || '', me_ten: me?.name || '', nguon, ma_id: maDung?.id || null, giam };
+      let t;
+      try {
+        t = await db('INSERT INTO oms_zalo_tt (so_tien, du_lieu, tao_at) VALUES (?,?,?)', [tong, JSON.stringify(du), utcStr()]);
+      } catch (e) {
+        if (maDung) await db('UPDATE oms_zalo_ma SET dung_at=NULL WHERE id=?', [maDung.id]).catch(() => {});
+        throw e;
+      }
+      const params = checkoutParams({ ref: t.insertId, tong, ten, so_luong: v.so_luong, product_id: p.id, method: ck.method }, ck.key);
+      return res.status(201).json({ ok: true, checkout: params, ref: t.insertId, giam, tong_tien: tong });
+    }
+    const id = await taoDonZalo({ v, p, me, nguon, maDung, giam });
+    res.status(201).json({ ok: true, id, giam, tong_tien: tong });
+  }));
+
+  // Tạo đơn OMS từ dữ liệu đặt hàng (đặt thẳng, hoặc sau khi Checkout SDK báo khách chọn COD). maDung đã được giành.
+  async function taoDonZalo({ v, p, me, nguon, maDung, giam, zmpOrderId }) {
+    const ten = p.ten_hien || p.ten_sp, gia = giaOf(p), cn = Number(p.chi_nhanh_id) || 1;
     const now = utcStr(), addr = parseAddress(v.dia_chi);
     const ghiChu = [v.ghi_chu, Number(p.gia_km) > 0 && gia < Number(p.gia_ban) ? `Giá KM Zalo ${gia.toLocaleString('vi-VN')}đ (gốc ${Number(p.gia_ban).toLocaleString('vi-VN')}đ)` : '',
       maDung ? `Mã giảm giá ${maDung.ma} (${moTaGiam(maDung)}): -${giam.toLocaleString('vi-VN')}đ` : '']
@@ -701,7 +756,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
          utm_source, utm_campaign, ghi_chu, tin_nhan_goc, nguon_du_lieu, chi_nhanh_id, sdt_norm)
         VALUES (?,?,?,?,?,?,?,?,?,'Đơn mới',?,?,?,?,?,?,?,?,?,?,?,?)`,
         [now, NV_ZALO, v.ten, v.sdt, v.dia_chi, addr.tinh, addr.quan, addr.phuong, addr.diaChi, ten, v.so_luong, gia, giam, gia * v.so_luong - giam,
-         'zalo_mini_app', nguon, ghiChu, `Zalo Mini App${me ? ' · Zalo: ' + (me.name || me.id) : ''}${nguon ? ' · QR: ' + nguon : ''}`,
+         'zalo_mini_app', nguon, ghiChu, `Zalo Mini App${me ? ' · Zalo: ' + (me.name || me.id) : ''}${nguon ? ' · QR: ' + nguon : ''}${zmpOrderId ? ' · Checkout Zalo #' + zmpOrderId : ''}`,
          NGUON_ZALO, cn, v.sdt]);
     } catch (e) {
       if (maDung) await db('UPDATE oms_zalo_ma SET dung_at=NULL WHERE id=?', [maDung.id]).catch(() => {});
@@ -710,8 +765,8 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     const id = r.insertId;
     if (maDung) await db('UPDATE oms_zalo_ma SET order_id=? WHERE id=?', [id, maDung.id]);
     await db('INSERT INTO oms_zalo_don (order_id, zalo_id, product_id, nguon, at) VALUES (?,?,?,?,?)', [id, me?.id || '', p.id, nguon, now]);
-    if (me) await db('UPDATE oms_zalo_khach SET so_don=so_don+1, sdt=IF(sdt=\'\', ?, sdt) WHERE zalo_id=?', [v.sdt, me.id]);
-    logOrder(id, 'Zalo Mini App', 'Đơn về', `Zalo Mini App${nguon ? ' (QR ' + nguon + ')' : ''}`);
+    if (me?.id) await db('UPDATE oms_zalo_khach SET so_don=so_don+1, sdt=IF(sdt=\'\', ?, sdt) WHERE zalo_id=?', [v.sdt, me.id]);
+    logOrder(id, 'Zalo Mini App', 'Đơn về', `Zalo Mini App${nguon ? ' (QR ' + nguon + ')' : ''}${zmpOrderId ? ' · Checkout Zalo COD #' + zmpOrderId : ''}`);
     try {
       const sale = await pickSale(cn);
       if (sale) {
@@ -720,8 +775,145 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       }
     } catch (e) { console.error('[Zalo] chia sale lỗi:', e.message); }
     try { push?.(`${ten} — Đơn Zalo Mini App!`, `${v.ten} — ${ten}`, id); } catch {}
-    res.status(201).json({ ok: true, id, giam, tong_tien: gia * v.so_luong - giam });
+    return id;
+  }
+
+  // ---------------- Checkout SDK (COD) ----------------
+  // Tài liệu docs.zaloplatforms.com/docs/MA/checkoutSdk (đọc 17/12/2026): createOrder (MAC tạo ở máy chủ), webhook notify
+  // (khách chọn COD / chuyển khoản → {data:{appId, orderId, method}, mac}, trả {returnCode:1}), callback (thanh toán online,
+  // không dùng với COD), updateOrderStatus (báo Zalo kết quả đơn COD: payment-mini.zalo.me/api/transaction/<id>/cod-callback-payment).
+  async function ckCfg() {
+    const rows = await db("SELECT config_key, config_value FROM oms_config WHERE config_key IN ('zalo_checkout_key','zalo_checkout_method','zalo_mini_app_id')");
+    const o = Object.fromEntries(rows.map(r => [r.config_key, r.config_value || '']));
+    return { key: (o.zalo_checkout_key || '').trim(), method: (o.zalo_checkout_method || 'COD').trim() || 'COD', appId: (o.zalo_mini_app_id || '').trim() };
+  }
+  // Đơn chờ thanh toán → đơn OMS. Giành bằng trạng thái (nhiều tiến trình / notify + mini app cùng gọi chỉ tạo 1 đơn).
+  async function hoanTatTt(ttId) {
+    const [t] = await db('SELECT * FROM oms_zalo_tt WHERE id=?', [ttId]);
+    if (!t || t.order_id || !t.zmp_order_id) return t?.order_id || null;
+    const [nt] = await db('SELECT * FROM oms_zalo_tt_nt WHERE zmp_order_id=?', [t.zmp_order_id]);
+    if (!nt) return null; // Zalo chưa báo khách chọn COD
+    // 'huy' = khách bấm thoát / quá hạn nhưng Zalo vẫn báo đã chọn COD → vẫn tạo đơn (giành lại mã giảm giá nếu còn)
+    const u = await db("UPDATE oms_zalo_tt SET trang_thai='dang' WHERE id=? AND trang_thai IN ('cho','huy')", [ttId]);
+    if (!u?.affectedRows) return null;
+    try {
+      const du = JSON.parse(t.du_lieu || '{}');
+      if (t.trang_thai === 'huy' && du.ma_id) await db('UPDATE oms_zalo_ma SET dung_at=? WHERE id=? AND dung_at IS NULL', [utcStr(), du.ma_id]);
+      const [p] = await db(`SELECT p.*, z.ten_hien, z.gia_km, z.chi_nhanh_id FROM oms_products p LEFT JOIN oms_zalo_sp z ON z.product_id=p.id WHERE p.id=?`, [du.product_id]);
+      if (!p) throw new Error('không còn sản phẩm #' + du.product_id);
+      const [maDung] = du.ma_id ? await db('SELECT * FROM oms_zalo_ma WHERE id=?', [du.ma_id]) : [];
+      const me = du.me_id ? { id: du.me_id, name: du.me_ten } : null;
+      // Giá theo lúc đặt (so_tien đã ký với Zalo): gia_ban giữ theo dữ liệu đơn chờ
+      const gia = Math.round((Number(t.so_tien) + (Number(du.giam) || 0)) / (Number(du.v?.so_luong) || 1));
+      const pp = { ...p, gia_ban: gia, gia_km: 0 };
+      const id = await taoDonZalo({ v: du.v, p: pp, me, nguon: du.nguon || '', maDung, giam: Number(du.giam) || 0, zmpOrderId: t.zmp_order_id });
+      await db("UPDATE oms_zalo_tt SET trang_thai='xong', order_id=?, xong_at=? WHERE id=?", [id, utcStr(), ttId]);
+      return id;
+    } catch (e) {
+      console.error('[zalo] tạo đơn từ Checkout lỗi:', e.message);
+      await db("UPDATE oms_zalo_tt SET trang_thai='cho', loi=? WHERE id=?", [String(e.message).slice(0, 300), ttId]).catch(() => {});
+      return null;
+    }
+  }
+  // Tra đơn trên Checkout SDK (máy chủ → Zalo). Dùng khi notify tới trước lúc mini app báo mã đơn: lấy ref trong extradata.
+  async function zmpStatus(ck, orderId) {
+    const mac = hmac(ck.key, `appId=${ck.appId}&orderId=${orderId}&privateKey=${ck.key}`);
+    const q = new URLSearchParams({ appId: ck.appId, orderId, mac });
+    return (await zFetch('https://payment-mini.zalo.me/api/transaction/get-status?' + q)).j;
+  }
+  const refTuExtra = ex => { try { return Number(JSON.parse(decodeURIComponent(ex || '')).ref) || 0; } catch { try { return Number(JSON.parse(ex).ref) || 0; } catch { return 0; } } };
+
+  // Mini app báo mã đơn Checkout vừa tạo (createOrder trả orderId) + hỏi kết quả (sau PaymentDone). Không tin mini app:
+  // đơn OMS chỉ được tạo khi Zalo đã gọi Notify (có MAC) cho đúng mã đơn đó.
+  app.post('/oms/zalo/api/dat-hang/checkout', jsonParser, wrap(async (req, res) => {
+    await ensure();
+    const ref = Number(req.body?.ref) || 0, oid = String(req.body?.orderId || '').trim().slice(0, 64);
+    const [t] = await db('SELECT * FROM oms_zalo_tt WHERE id=?', [ref]);
+    if (!t) return res.status(404).json({ error: 'Không tìm thấy đơn' });
+    if (oid && !t.zmp_order_id) {
+      await db('UPDATE oms_zalo_tt SET zmp_order_id=? WHERE id=? AND zmp_order_id IS NULL', [oid, ref]).catch(() => {});
+    }
+    const [t2] = await db('SELECT zmp_order_id FROM oms_zalo_tt WHERE id=?', [ref]);
+    if (oid && t2?.zmp_order_id && t2.zmp_order_id !== oid) return res.status(400).json({ error: 'Mã đơn không khớp' });
+    const id = t.order_id || await hoanTatTt(ref);
+    // Khách thoát trang thanh toán (-1 / -2): bỏ đơn chờ, trả mã giảm giá để đặt lại được. Zalo vẫn báo COD sau đó thì hoanTatTt vẫn tạo đơn.
+    if (!id && req.body?.huy) {
+      const u = await db("UPDATE oms_zalo_tt SET trang_thai='huy' WHERE id=? AND trang_thai='cho' AND order_id IS NULL", [ref]);
+      let du = {}; try { du = JSON.parse(t.du_lieu || '{}'); } catch {}
+      if (u?.affectedRows && du.ma_id) await db('UPDATE oms_zalo_ma SET dung_at=NULL WHERE id=? AND order_id IS NULL', [du.ma_id]);
+      return res.json({ ok: true, id: null, huy: true });
+    }
+    res.json({ ok: true, id: id || null, cho: !id });
   }));
+
+  // Notify URL (khai ở Checkout SDK → phương thức COD). Trả returnCode 1 thì Zalo mới cho khách hoàn tất.
+  app.post('/oms/zalo/checkout/notify', jsonParser, wrap(async (req, res) => {
+    const b = req.body || {}, d = b.data && typeof b.data === 'object' ? b.data : {};
+    await ensure();
+    const ck = await ckCfg();
+    const ok = !!ck.key && hmac(ck.key, `appId=${d.appId}&orderId=${d.orderId}&method=${d.method}`) === String(b.mac || '');
+    await setCfg('zalo_checkout_last', JSON.stringify({ at: utcStr(), loai: 'notify', mac: ok ? 'đúng' : 'SAI', body: b }).slice(0, 4000)).catch(() => {});
+    if (!ok) return res.json({ returnCode: -1, returnMessage: 'invalid mac' });
+    const oid = String(d.orderId).slice(0, 64);
+    await db('INSERT IGNORE INTO oms_zalo_tt_nt (zmp_order_id, method, at) VALUES (?,?,?)', [oid, String(d.method || '').slice(0, 30), utcStr()]);
+    res.json({ returnCode: 1, returnMessage: 'success' });
+    // Sau khi trả lời: ghép đơn chờ (mini app đã báo mã đơn, hoặc tra extradata qua getOrderStatus)
+    (async () => {
+      let [t] = await db('SELECT id FROM oms_zalo_tt WHERE zmp_order_id=?', [oid]);
+      if (!t) {
+        const s = await zmpStatus(ck, oid).catch(e => ({ loi: e.message }));
+        const ref = refTuExtra(s?.data?.extradata ?? s?.extradata);
+        if (ref) {
+          await db('UPDATE oms_zalo_tt SET zmp_order_id=? WHERE id=? AND zmp_order_id IS NULL', [oid, ref]).catch(() => {});
+          [t] = await db('SELECT id FROM oms_zalo_tt WHERE zmp_order_id=?', [oid]);
+        } else console.log('[zalo] notify chưa ghép được đơn chờ', oid, JSON.stringify(s).slice(0, 300));
+      }
+      if (t) await hoanTatTt(t.id);
+    })().catch(e => console.error('[zalo] notify ghép đơn lỗi:', e.message));
+  }));
+  // Callback URL (cấu hình chung, cho thanh toán online). COD không dùng; nhận + ghi lại để chẩn đoán.
+  app.post('/oms/zalo/checkout/callback', jsonParser, wrap(async (req, res) => {
+    const b = req.body || {}, d = b.data && typeof b.data === 'object' ? b.data : {};
+    const ck = await ckCfg().catch(() => ({}));
+    const ok = !!ck.key && hmac(ck.key, `appId=${d.appId}&amount=${d.amount}&description=${d.description}&orderId=${d.orderId}&message=${d.message}&resultCode=${d.resultCode}&transId=${d.transId}`) === String(b.mac || '');
+    await setCfg('zalo_checkout_last', JSON.stringify({ at: utcStr(), loai: 'callback', mac: ok ? 'đúng' : 'SAI', body: b }).slice(0, 4000)).catch(() => {});
+    res.json(ok ? { returnCode: 1, returnMessage: 'success' } : { returnCode: -1, returnMessage: 'invalid mac' });
+  }));
+
+  // Báo Zalo kết quả đơn COD (updateOrderStatus): Ship thành công → 1, Hoàn / Không mua / huỷ → -1. Mỗi 10 phút, giành
+  // từng đơn bằng UPDATE có điều kiện; lỗi thì thử lại sau 1 giờ. Đơn chờ quá 1 ngày chưa có notify → huỷ, trả mã giảm giá.
+  async function baoZaloTick() {
+    if (!getPool()) return;
+    await ensure();
+    const ck = await ckCfg();
+    const cu = utcStr(Date.now() - 24 * 3600000);
+    const het = await db("SELECT id, du_lieu FROM oms_zalo_tt WHERE trang_thai='cho' AND order_id IS NULL AND tao_at<? LIMIT 200", [cu]);
+    for (const t of het) {
+      const u = await db("UPDATE oms_zalo_tt SET trang_thai='huy' WHERE id=? AND trang_thai='cho'", [t.id]);
+      let du = {}; try { du = JSON.parse(t.du_lieu || '{}'); } catch {}
+      if (u?.affectedRows && du.ma_id) await db('UPDATE oms_zalo_ma SET dung_at=NULL WHERE id=? AND order_id IS NULL', [du.ma_id]);
+    }
+    if (!ck.key || !ck.appId) return;
+    const rows = await db(`SELECT t.id, t.zmp_order_id, o.trang_thai FROM oms_zalo_tt t JOIN oms_orders o ON o.id=t.order_id
+      WHERE t.trang_thai='xong' AND t.zalo_kq='' AND (t.zalo_kq_at IS NULL OR t.zalo_kq_at<?)
+        AND o.trang_thai IN ('Ship thành công','Hoàn thành công','Không mua','Huỷ') LIMIT 50`, [utcStr(Date.now() - 3600000)]);
+    for (const r of rows) {
+      const kq = r.trang_thai === 'Ship thành công' ? 1 : -1;
+      const u = await db("UPDATE oms_zalo_tt SET zalo_kq='dang', zalo_kq_at=? WHERE id=? AND zalo_kq=''", [utcStr(), r.id]);
+      if (!u?.affectedRows) continue;
+      try {
+        const body = { appId: ck.appId, orderId: r.zmp_order_id, resultCode: kq,
+          mac: hmac(ck.key, `appId=${ck.appId}&orderId=${r.zmp_order_id}&resultCode=${kq}&privateKey=${ck.key}`) };
+        const z = (await zFetch(`https://payment-mini.zalo.me/api/transaction/${encodeURIComponent(ck.appId)}/cod-callback-payment`,
+          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).j;
+        const ok = z && Number(z.err ?? z.error) === 0;
+        await db('UPDATE oms_zalo_tt SET zalo_kq=?, zalo_kq_loi=? WHERE id=?', [ok ? String(kq) : '', ok ? '' : JSON.stringify(z).slice(0, 300), r.id]);
+      } catch (e) {
+        await db("UPDATE oms_zalo_tt SET zalo_kq='', zalo_kq_loi=? WHERE id=?", [String(e.message).slice(0, 300), r.id]).catch(() => {});
+      }
+    }
+  }
+  setInterval(() => baoZaloTick().catch(e => console.error('[zalo] báo Checkout lỗi:', e.message)), 10 * 60000).unref?.();
 
   // Xem trước mã giảm giá ở trang đặt hàng (chưa giành mã). Có sdt thì kiểm tra cả chủ mã.
   app.get('/oms/zalo/api/ma-giam', wrap(async (req, res) => {
@@ -777,6 +969,10 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     out.cs_mau = CS_MAU;
     const [w] = await db("SELECT config_value FROM oms_config WHERE config_key='zalo_webhook_last'");
     out.webhook_last = w?.config_value || '';
+    const [ckl] = await db("SELECT config_value FROM oms_config WHERE config_key='zalo_checkout_last'");
+    out.checkout_last = ckl?.config_value || '';
+    const [cks] = await db("SELECT SUM(trang_thai='cho') cho, SUM(trang_thai='xong') xong, SUM(trang_thai='huy') huy, SUM(zalo_kq_loi<>'') loi FROM oms_zalo_tt");
+    out.checkout_dem = cks || {};
     res.json(out);
   }));
   app.post('/oms/api/zalo/config', admin, jsonParser, wrap(async (req, res) => {

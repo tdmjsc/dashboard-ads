@@ -74,7 +74,7 @@ export default function App() {
     <div className="page center xong">
       <div className="ok">✓</div>
       <h2>Đặt hàng thành công</h2>
-      <p className="muted">Mã đơn <b>#{view.id}</b>. Shop sẽ gọi điện xác nhận đơn trong thời gian sớm nhất.</p>
+      <p className="muted">{view.id ? <>Mã đơn <b>#{view.id}</b>. </> : 'Đơn của bạn đang được ghi nhận. '}Shop sẽ gọi điện xác nhận đơn trong thời gian sớm nhất.</p>
       {view.giam > 0 && <p className="muted">🎁 Đã áp dụng mã giảm giá: <b>-{Z.money(view.giam)}</b></p>}
       {shop.oa_id && !user?.followedOA && <button className="btn full" onClick={quanTam}>Quan tâm OA để nhận khuyến mại</button>}
       <button className="btn ghost full" onClick={() => go('don')}>Xem đơn của tôi</button>
@@ -504,6 +504,27 @@ function DatHang({ sp, onBack, token, nguon, onXong, onCs }) {
     try {
       const r = await Z.datHang({ ...f, product_id: sp.id, access_token: token, nguon, ma_giam: giamTien ? maKq.ma : '' });
       localStorage.setItem(KHACH_KEY, JSON.stringify({ ten: f.ten, sdt: f.sdt, dia_chi: f.dia_chi }));
+      if (r.checkout) {
+        // Xác nhận đặt hàng + thanh toán khi nhận hàng (COD) trên trang thanh toán của Zalo (Checkout SDK)
+        let tt;
+        try { tt = await Z.thanhToan(r.checkout, orderId => Z.baoCheckout({ ref: r.ref, orderId })); } catch (e) {
+          await Z.baoCheckout({ ref: r.ref, huy: true }).catch(() => {});
+          throw new Error('Không mở được trang xác nhận đơn của Zalo' + (e?.message ? ': ' + e.message : ''));
+        }
+        if (tt.ketQua === -1 || tt.ketQua === -2) {
+          await Z.baoCheckout({ ref: r.ref, orderId: tt.orderId, huy: true }).catch(() => {});
+          setMsg('Bạn chưa xác nhận đặt hàng. Bấm Đặt hàng để thử lại.');
+          return;
+        }
+        // Chờ máy chủ nhận thông báo COD từ Zalo và tạo đơn (tối đa ~15 giây)
+        let id = null;
+        for (let i = 0; i < 10 && !id; i++) {
+          const k = await Z.baoCheckout({ ref: r.ref, orderId: tt.orderId }).catch(() => null);
+          id = k?.id || null;
+          if (!id) await new Promise(ok => setTimeout(ok, 1500));
+        }
+        r.id = id;
+      }
       if (r.giam > 0 && maDaLuu() === maKq?.ma) luuMa('');
       onXong(r);
     } catch (e) {
