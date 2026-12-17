@@ -193,12 +193,14 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
     let r;
     await ensure();
     const jar = {};
-    // Như trình duyệt: mở trang chủ trước (lấy cookie tường lửa), rồi mới lấy captcha kèm cookie đó
-    try { const r0 = await fetch('https://hoadondientu.gdt.gov.vn/', { headers: { ...H, Accept: 'text/html,*/*' }, signal: AbortSignal.timeout(20000) }); nhanCookie(jar, r0); await r0.arrayBuffer().catch(() => {}); } catch { }
+    // ĐỪNG mở trang chủ (HTML) bằng máy chủ: hệ thống IPS của cổng coi là tấn công ("HTTP DoS Attack with Invalid HTML Page Access")
+    // và cách ly IP (trang "Network Security Quarantine", gặp 17/12/2026 sau khi thêm bước này).
     try { r = await fetch(GDT + '/captcha', { headers: hdr('', '/', jar), signal: AbortSignal.timeout(20000) }); }
     catch (e) { throw loi(`Không kết nối được cổng hóa đơn điện tử: ${e.cause?.code || e.message}`, 502); }
     nhanCookie(jar, r);
-    const j = await r.json().catch(() => null);
+    const txt = await r.text().catch(() => '');
+    if (/Network Security Quarantine/i.test(txt)) throw loi('Cổng hóa đơn điện tử đang tạm chặn (cách ly) địa chỉ IP của máy chủ OMS. Đợi một lúc rồi thử lại.', 502);
+    let j = null; try { j = JSON.parse(txt); } catch { }
     if (!r.ok || !j?.key || !String(j.content || '').startsWith('<svg')) throw loi(`Cổng hóa đơn điện tử không trả mã captcha (HTTP ${r.status})`, 502);
     await setCfg('kt_hddv_cap_' + cnOf(req), JSON.stringify({ key: j.key, jar, at: Date.now() }));
     res.json({ key: j.key, svg: Buffer.from(String(j.content)).toString('base64') });
