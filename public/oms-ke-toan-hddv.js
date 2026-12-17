@@ -112,18 +112,30 @@ function hdDangNhap(sau) {
 async function hdLay() {
   const k = hdKhoang(); if (!k) return;
   if (!HD.phien?.dang_nhap) return hdDangNhap(hdLay);
-  $('hdLay').disabled = true; $('hdLay').textContent = 'Đang lấy…';
+  // Gọi từng tháng một (gọi cả khoảng dài 1 lần thì quá lâu, điện thoại báo "Load failed" — gặp 17/12/2026)
+  const thang = [];
+  for (let d = k[0]; d <= k[1];) {
+    const [y, m] = d.split('-').map(Number), cuoi = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    thang.push([d, cuoi < k[1] ? cuoi : k[1]]);
+    d = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  }
+  $('hdLay').disabled = true;
+  let tong = 0, moi = 0; const loiDs = [];
   try {
-    const r = await api('/oms/api/kt/hddv/lay', { cn: CN, since: k[0], until: k[1] });
-    toast(`Đã lấy ${r.tong} hóa đơn mua vào (${r.moi} mới)`);
-    if (r.canhBao?.length && r.tong === 0) { await hdTai(); await hdPhien(); $('hdPhien')?.insertAdjacentHTML('beforeend', `<div class="err">${r.canhBao.map(esc).join('<br>')}</div>`); return; }
-    if (r.canhBao?.length) openModal('Có lượt lấy bị lỗi', `<div class="err" style="max-height:300px;overflow:auto">${r.canhBao.map(esc).join('<br>')}</div>`, [], '620px');
-    await hdTai(); hdPhien();
-  } catch (e) {
-    if (e.data?.canDangNhap) { HD.phien = { ...(HD.phien || {}), dang_nhap: false }; hdPhien(); return hdDangNhap(hdLay); }
-    toast(e.message, 1);
+    for (let i = 0; i < thang.length; i++) {
+      $('hdLay').textContent = `Đang lấy tháng ${thang[i][0].slice(5, 7)}/${thang[i][0].slice(0, 4)} (${i + 1}/${thang.length})…`;
+      try {
+        const r = await api('/oms/api/kt/hddv/lay', { cn: CN, since: thang[i][0], until: thang[i][1] });
+        tong += r.tong; moi += r.moi; loiDs.push(...(r.canhBao || []));
+      } catch (e) {
+        if (e.data?.canDangNhap) { HD.phien = { ...(HD.phien || {}), dang_nhap: false }; hdPhien(); return hdDangNhap(hdLay); }
+        loiDs.push(`${thang[i][0].slice(0, 7)}: ${e.message}`);
+      }
+    }
+    toast(`Đã lấy ${tong} hóa đơn mua vào (${moi} mới)${loiDs.length ? ` · ${loiDs.length} lỗi` : ''}`, loiDs.length && !tong ? 1 : 0);
+    await hdTai(); await hdPhien();
     // Lỗi giữ lại trên trang (toast tự tắt, người dùng chụp màn hình điện thoại không kịp)
-    if ($('hdPhien')) $('hdPhien').insertAdjacentHTML('beforeend', `<div class="err">Lấy dữ liệu lỗi: ${esc(e.message)}</div>`);
+    if (loiDs.length) $('hdPhien')?.insertAdjacentHTML('beforeend', `<div class="err">${loiDs.map(esc).join('<br>')}</div>`);
   } finally { if ($('hdLay')) { $('hdLay').disabled = false; $('hdLay').textContent = 'Lấy dữ liệu'; } }
 }
 // Danh sách hoá đơn đã lấy về (trong OMS)

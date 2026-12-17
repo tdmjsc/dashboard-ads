@@ -156,6 +156,7 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
   }
   const TRANG_TC = '/tra-cuu/tra-cuu-hoa-don';
 
+  const nghi = ms => new Promise(r => setTimeout(r, ms));
   // Token theo chi nhánh: { token, user, at, exp (ms) }
   async function phien(cn) {
     let p = null; try { p = JSON.parse(await cfg('kt_hddv_tok_' + cn) || 'null'); } catch { }
@@ -171,8 +172,15 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
     if (!p) throw loi('Chưa đăng nhập cổng hóa đơn điện tử (hoặc phiên đã hết hạn)', 409, { canDangNhap: true });
     let r;
     const jar = p.jar || {};
-    try { r = await fetch(GDT + path, { headers: { ...hdr(action, TRANG_TC, jar), Authorization: 'Bearer ' + p.token, 'Accept-Language': 'vi' }, signal: AbortSignal.timeout(30000) }); }
-    catch (e) { throw loi(`Không kết nối được cổng hóa đơn điện tử: ${e.cause?.code || e.message}`, 502); }
+    // Cổng giới hạn tần suất (HTTP 429, gặp thật 17/12/2026): chờ rồi thử lại tối đa 3 lần
+    for (let lan = 0; ; lan++) {
+      try { r = await fetch(GDT + path, { headers: { ...hdr(action, TRANG_TC, jar), Authorization: 'Bearer ' + p.token, 'Accept-Language': 'vi' }, signal: AbortSignal.timeout(30000) }); }
+      catch (e) { throw loi(`Không kết nối được cổng hóa đơn điện tử: ${e.cause?.code || e.message}`, 502); }
+      if (r.status !== 429 || lan >= 3) break;
+      await r.arrayBuffer().catch(() => {});
+      await nghi([3000, 6000, 12000][lan]);
+    }
+    if (r.status === 429) throw loi('Cổng hóa đơn điện tử báo gọi quá nhiều lần (HTTP 429), đợi 1–2 phút rồi lấy lại', 502);
     if (nhanCookie(jar, r)) await setCfg('kt_hddv_tok_' + cn, JSON.stringify({ ...p, jar })).catch(() => {});
     const text = await r.text();
     let j = null; try { j = JSON.parse(text); } catch { }
@@ -180,7 +188,6 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
     if (!r.ok) throw loi(`Cổng hóa đơn điện tử: ${j?.message || text.slice(0, 300) || 'HTTP ' + r.status} (HTTP ${r.status})`, 502);
     return j;
   }
-  const nghi = ms => new Promise(r => setTimeout(r, ms));
 
   app.get('/oms/api/kt/hddv/phien', admin, w(async (req, res) => {
     await ensure();
@@ -243,15 +250,15 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
         let state = '';
         for (let trang = 0; trang < 40; trang++) {
           const search = `tdlap=ge=${dmyGdt(a)}T00:00:00;tdlap=le=${dmyGdt(b)}T23:59:59;ttxly==${ttxly}`;
-          const path = `/${nguon === 'sco' ? 'sco-query' : 'query'}/invoices/purchase?sort=tdlap:desc,khmshdon:asc,shdon:desc&size=50${state ? '&state=' + encodeURIComponent(state) : ''}&search=${encodeURIComponent(search)}`;
+          const path = `/${nguon === 'sco' ? 'sco-query' : 'query'}/invoices/purchase?sort=tdlap:desc&size=50${state ? '&state=' + encodeURIComponent(state) : ''}&search=${encodeURIComponent(search)}`;
           let j;
           try { j = await goi(cn, path, nguon === 'sco' ? 'Tìm kiếm (hóa đơn máy tính tiền mua vào)' : 'Tìm kiếm (hóa đơn mua vào)'); }
-          catch (e) { if (e.canDangNhap) throw e; canhBao.push(`${a.slice(0, 7)} ${TTXLY[ttxly]}: ${e.message}`); break; }
+          catch (e) { if (e.canDangNhap) throw e; canhBao.push(`${a.slice(0, 7)} ${TTXLY[ttxly]}: ${e.message}`); await nghi(1500); break; }
           const ds = Array.isArray(j?.datas) ? j.datas : [];
           items.push(...ds.map(x => gonGdt(x, nguon)));
           state = j?.state || '';
+          await nghi(1200);
           if (!state || ds.length < 50) break;
-          await nghi(300);
         }
       }
     }
