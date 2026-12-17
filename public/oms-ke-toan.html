@@ -719,8 +719,8 @@ function renderForm() {
   $('fMeta').innerHTML = c.id ? `Lập bởi ${esc(c.nguoi_tao)} lúc ${vnTime(c.tao_at)}${c.sua_at ? ` · Sửa lần cuối ${esc(c.nguoi_sua)} lúc ${vnTime(c.sua_at)}` : ''}` : '';
   $('fLs').classList.toggle('hidden', !c.id);
   $('fFoot').innerHTML = view
-    ? `<button class="wbtn" id="fbIn">In</button>${TI_BTN('fbTi')}<button class="wbtn" id="fbXoa" style="color:#dc2626">Xóa</button><span class="sp"></span><button class="wbtn" id="fbHuy">Đóng</button><button class="gbtn" id="fbSua">Sửa</button>`
-    : `${TI_BTN('fbTi')}<span class="hint" style="margin-right:auto">Ctrl+S = Cất · Esc = Đóng</span><button class="wbtn" id="fbHuy">Hủy</button><button class="obtn" id="fbCat">Cất</button>
+    ? `<button class="wbtn" id="fbIn">In</button><button class="wbtn" id="fbXoa" style="color:#dc2626">Xóa</button><span class="sp"></span>${TI_BTN('fbTi')}<button class="wbtn" id="fbHuy">Đóng</button><button class="gbtn" id="fbSua">Sửa</button>`
+    : `<span class="hint" style="margin-right:auto">Ctrl+S = Cất · Esc = Đóng</span>${TI_BTN('fbTi')}<button class="wbtn" id="fbHuy">Hủy</button><button class="obtn" id="fbCat">Cất</button>
        <span class="split"><button class="gbtn" id="fbCat2">${l.chieu === 'thu' ? 'Cất và Thêm' : 'Cất và In'}</button><button class="gbtn dd" id="fbCatDd">▾</button></span>`;
   bindForm();
   tinhTong();

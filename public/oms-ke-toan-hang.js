@@ -360,8 +360,8 @@ function hRender() {
   $('hfMeta').innerHTML = h.id ? `Lập bởi ${esc(h.nguoi_tao)} lúc ${vnTime(h.tao_at)}${h.sua_at ? ` · Sửa lần cuối ${esc(h.nguoi_sua)} lúc ${vnTime(h.sua_at)}` : ''}${h.id && (l.nhom === 'mua' || l.nhom === 'ban') ? ` · Đã thanh toán / trả lại ${fmt((h.da_tt || 0) + (h.tra || 0))} · còn nợ <b>${fmt(h.con_no || 0)}</b>` : ''}` : '';
   $('hfLs').classList.toggle('hidden', !h.id);
   $('hfFoot').innerHTML = HF.view
-    ? `<button class="wbtn" id="hfIn">In</button>${TI_BTN('hfTi')}<button class="wbtn" id="hfXoa" style="color:#dc2626">Xóa</button>${(l.nhom === 'ban' || l.nhom === 'mua') && h.con_no > 0 ? `<button class="wbtn" id="hfTt">${l.nhom === 'ban' ? 'Thu tiền' : 'Trả tiền'}</button>` : ''}<span class="sp"></span><button class="wbtn" id="hfHuy">Đóng</button><button class="gbtn" id="hfSua">Sửa</button>`
-    : `${TI_BTN('hfTi')}<span class="hint" style="margin-right:auto">Ctrl+S = Cất · Esc = Đóng</span><button class="wbtn" id="hfHuy">Hủy</button><button class="obtn" id="hfCat">Cất</button>
+    ? `<button class="wbtn" id="hfIn">In</button><button class="wbtn" id="hfXoa" style="color:#dc2626">Xóa</button>${(l.nhom === 'ban' || l.nhom === 'mua') && h.con_no > 0 ? `<button class="wbtn" id="hfTt">${l.nhom === 'ban' ? 'Thu tiền' : 'Trả tiền'}</button>` : ''}<span class="sp"></span>${TI_BTN('hfTi')}<button class="wbtn" id="hfHuy">Đóng</button><button class="gbtn" id="hfSua">Sửa</button>`
+    : `<span class="hint" style="margin-right:auto">Ctrl+S = Cất · Esc = Đóng</span>${TI_BTN('hfTi')}<button class="wbtn" id="hfHuy">Hủy</button><button class="obtn" id="hfCat">Cất</button>
        <span class="split"><button class="gbtn" id="hfCat2">Cất và Thêm</button><button class="gbtn dd" id="hfCatDd">▾</button></span>`;
   hBind();
   hTinhTong();
