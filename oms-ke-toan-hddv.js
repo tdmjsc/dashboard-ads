@@ -13,6 +13,7 @@
 //  Hoá đơn kéo về lưu bảng oms_kt_hddv; "đã hạch toán" = có chứng từ mua chưa xoá cùng MST + số + ký hiệu HĐ.
 //  CHƯA KIỂM CHỨNG với tài khoản thuế thật (tên trường theo các công cụ tra cứu phổ biến).
 // =====================================================================
+import { randomUUID } from 'node:crypto';
 import { khopSp, spKey } from './oms-kho-hang.js';
 
 const GDT = 'https://hoadondientu.gdt.gov.vn/api';
@@ -139,6 +140,21 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
   const setCfg = (k, v) => db('INSERT INTO oms_config (config_key, config_value) VALUES (?,?) ON DUPLICATE KEY UPDATE config_value=VALUES(config_value)', [k, v]);
   const H = { Accept: 'application/json, text/plain, */*', Origin: 'https://hoadondientu.gdt.gov.vn', Referer: 'https://hoadondientu.gdt.gov.vn/',
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' };
+  // Cổng nằm sau tường lửa F5: /captcha đặt cookie phiên (f5avr…_session_, TS…, cookie máy chủ). Đăng nhập + tra cứu
+  // phải gửi lại đúng cookie đó, không thì bị chặn "Hệ thống phát hiện hành vi không hợp lệ" (gặp thật 17/12/2026).
+  // Giữ cookie trong DB (nhiều tiến trình Node: lấy captcha và đăng nhập có thể ở 2 tiến trình khác nhau).
+  // Header như trang cổng tự gắn (interceptor axios, đọc 17/12/2026): request-id (uuid), Action (tên thao tác, encodeURIComponent), End-Point (đường dẫn trang).
+  const hdr = (action = '', endPoint = '/', jar = null) => ({ ...H, 'request-id': randomUUID(), Action: encodeURIComponent(action), 'End-Point': endPoint,
+    ...(jar && Object.keys(jar).length ? { Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') } : {}) });
+  function nhanCookie(jar, r) {
+    let doi = false;
+    for (const c of (typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [])) {
+      const m = String(c).split(';')[0].match(/^\s*([^=]+)=(.*)$/);
+      if (m && jar[m[1].trim()] !== m[2]) { jar[m[1].trim()] = m[2]; doi = true; }
+    }
+    return doi;
+  }
+  const TRANG_TC = '/tra-cuu/tra-cuu-hoa-don';
 
   // Token theo chi nhánh: { token, user, at, exp (ms) }
   async function phien(cn) {
@@ -150,12 +166,14 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
   function hanToken(token) {
     try { const j = JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString()); return j.exp ? j.exp * 1000 : 0; } catch { return 0; }
   }
-  async function goi(cn, path) {
+  async function goi(cn, path, action = '') {
     const p = await phien(cn);
     if (!p) throw loi('Chưa đăng nhập cổng hóa đơn điện tử (hoặc phiên đã hết hạn)', 409, { canDangNhap: true });
     let r;
-    try { r = await fetch(GDT + path, { headers: { ...H, Authorization: 'Bearer ' + p.token }, signal: AbortSignal.timeout(30000) }); }
+    const jar = p.jar || {};
+    try { r = await fetch(GDT + path, { headers: { ...hdr(action, TRANG_TC, jar), Authorization: 'Bearer ' + p.token, 'Accept-Language': 'vi' }, signal: AbortSignal.timeout(30000) }); }
     catch (e) { throw loi(`Không kết nối được cổng hóa đơn điện tử: ${e.cause?.code || e.message}`, 502); }
+    if (nhanCookie(jar, r)) await setCfg('kt_hddv_tok_' + cn, JSON.stringify({ ...p, jar })).catch(() => {});
     const text = await r.text();
     let j = null; try { j = JSON.parse(text); } catch { }
     if (r.status === 401) { await setCfg('kt_hddv_tok_' + cn, ''); throw loi('Phiên cổng hóa đơn điện tử đã hết hạn, đăng nhập lại', 409, { canDangNhap: true }); }
@@ -173,10 +191,16 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
   }));
   app.get('/oms/api/kt/hddv/captcha', admin, w(async (req, res) => {
     let r;
-    try { r = await fetch(GDT + '/captcha', { headers: H, signal: AbortSignal.timeout(20000) }); }
+    await ensure();
+    const jar = {};
+    // Như trình duyệt: mở trang chủ trước (lấy cookie tường lửa), rồi mới lấy captcha kèm cookie đó
+    try { const r0 = await fetch('https://hoadondientu.gdt.gov.vn/', { headers: { ...H, Accept: 'text/html,*/*' }, signal: AbortSignal.timeout(20000) }); nhanCookie(jar, r0); await r0.arrayBuffer().catch(() => {}); } catch { }
+    try { r = await fetch(GDT + '/captcha', { headers: hdr('', '/', jar), signal: AbortSignal.timeout(20000) }); }
     catch (e) { throw loi(`Không kết nối được cổng hóa đơn điện tử: ${e.cause?.code || e.message}`, 502); }
+    nhanCookie(jar, r);
     const j = await r.json().catch(() => null);
     if (!r.ok || !j?.key || !String(j.content || '').startsWith('<svg')) throw loi(`Cổng hóa đơn điện tử không trả mã captcha (HTTP ${r.status})`, 502);
+    await setCfg('kt_hddv_cap_' + cnOf(req), JSON.stringify({ key: j.key, jar, at: Date.now() }));
     res.json({ key: j.key, svg: Buffer.from(String(j.content)).toString('base64') });
   }));
   // Đăng nhập: người dùng tự nhập tài khoản + mật khẩu + captcha. Mật khẩu chỉ chuyển tiếp, không lưu / ghi log.
@@ -185,15 +209,20 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
     const cn = cnOf(req), b = req.body || {};
     const username = s(b.username, 30), password = String(b.password ?? ''), ckey = s(b.ckey, 200), cvalue = s(b.cvalue, 20);
     if (!username || !password || !ckey || !cvalue) throw loi('Nhập tài khoản, mật khẩu và mã xác nhận');
+    let cap = null; try { cap = JSON.parse(await cfg('kt_hddv_cap_' + cn) || 'null'); } catch { }
+    if (!cap || cap.key !== ckey) throw loi('Mã xác nhận đã cũ (có người vừa lấy mã khác), bấm ⟳ lấy mã mới');
+    const jar = cap.jar || {};
     let r;
     try {
-      r = await fetch(GDT + '/security-taxpayer/authenticate', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' },
+      r = await fetch(GDT + '/security-taxpayer/authenticate', { method: 'POST', headers: { ...hdr('', '/', jar), 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password, cvalue, ckey }), signal: AbortSignal.timeout(30000) });
     } catch (e) { throw loi(`Không kết nối được cổng hóa đơn điện tử: ${e.cause?.code || e.message}`, 502); }
+    nhanCookie(jar, r);
     const j = await r.json().catch(() => null);
     if (!r.ok || !j?.token) throw loi(`Đăng nhập không được: ${j?.message || 'HTTP ' + r.status}`, 400);
+    await setCfg('kt_hddv_cap_' + cn, '');
     const exp = hanToken(j.token) || Date.now() + 8 * 3600000;
-    await setCfg('kt_hddv_tok_' + cn, JSON.stringify({ token: j.token, user: username, at: utcStr(), exp, by: nguoi(req) }));
+    await setCfg('kt_hddv_tok_' + cn, JSON.stringify({ token: j.token, user: username, at: utcStr(), exp, by: nguoi(req), jar }));
     res.json({ ok: true, user: username, exp });
   }));
   app.post('/oms/api/kt/hddv/dang-xuat', admin, jsonParser, w(async (req, res) => {
@@ -214,7 +243,7 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
           const search = `tdlap=ge=${dmyGdt(a)}T00:00:00;tdlap=le=${dmyGdt(b)}T23:59:59;ttxly==${ttxly}`;
           const path = `/${nguon === 'sco' ? 'sco-query' : 'query'}/invoices/purchase?sort=tdlap:desc,khmshdon:asc,shdon:desc&size=50${state ? '&state=' + encodeURIComponent(state) : ''}&search=${encodeURIComponent(search)}`;
           let j;
-          try { j = await goi(cn, path); }
+          try { j = await goi(cn, path, nguon === 'sco' ? 'Tìm kiếm (hóa đơn máy tính tiền mua vào)' : 'Tìm kiếm (hóa đơn mua vào)'); }
           catch (e) { if (e.canDangNhap) throw e; canhBao.push(`${a.slice(0, 7)} ${TTXLY[ttxly]}: ${e.message}`); break; }
           const ds = Array.isArray(j?.datas) ? j.datas : [];
           items.push(...ds.map(x => gonGdt(x, nguon)));
@@ -268,7 +297,7 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
     let ct = null; try { ct = x.ct ? JSON.parse(x.ct) : null; } catch { }
     if (!ct) {
       const q = `?nbmst=${encodeURIComponent(x.nbmst)}&khhdon=${encodeURIComponent(x.khhdon)}&shdon=${encodeURIComponent(x.shdon)}&khmshdon=${encodeURIComponent(x.khmshdon)}`;
-      ct = await goi(cn, `/${x.nguon === 'sco' ? 'sco-query' : 'query'}/invoices/detail${q}`);
+      ct = await goi(cn, `/${x.nguon === 'sco' ? 'sco-query' : 'query'}/invoices/detail${q}`, x.nguon === 'sco' ? 'Xem hóa đơn (hóa đơn máy tính tiền mua vào)' : 'Xem hóa đơn (hóa đơn mua vào)');
       if (!ct || typeof ct !== 'object') throw loi('Cổng hóa đơn điện tử không trả chi tiết hóa đơn', 502);
       await db('UPDATE oms_kt_hddv SET ct=?, ct_at=? WHERE id=?', [JSON.stringify(ct).slice(0, 4e6), utcStr(), x.id]);
     }
