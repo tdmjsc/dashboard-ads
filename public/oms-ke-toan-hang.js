@@ -15,7 +15,7 @@ const spOf = id => HDM?.sp.find(p => p.id === Number(id));
 const spMa = p => p ? (p.ma_sp || 'SP' + p.id) : '';
 
 const HTABS = {
-  mh: [['mua', 'Mua hàng hóa, dịch vụ'], ['mua_nhan', 'Nhận hóa đơn'], ['tra_mua', 'Trả lại hàng mua']],
+  mh: [['mua', 'Mua hàng hóa, dịch vụ'], ['mua_nhan', 'Nhận hóa đơn'], ['tra_mua', 'Trả lại hàng mua'], ['hddv', 'Xử lý hóa đơn đầu vào']],
   bh: [['ban', 'Bán hàng hóa dịch vụ'], ['ban_hd', 'Hóa đơn'], ['tra_ban', 'Trả lại hàng bán']],
   kho: [['nk', 'Nhập kho'], ['xk', 'Xuất kho'], ['ck', 'Chuyển kho'], ['kk', 'Kiểm kê'], ['ton', 'Tồn kho']],
 };
@@ -44,6 +44,7 @@ async function setHang(mod, tab) {
   $('vHang').classList.remove('hidden');
   if (HTAB === 'kk') return hKiemKe();
   if (HTAB === 'ton') return hTon();
+  if (HTAB === 'hddv') return typeof hddvView === 'function' ? hddvView() : toast('Chưa tải được phần Xử lý hóa đơn đầu vào, tải lại trang', 1);
   hListView();
 }
 
@@ -197,7 +198,7 @@ async function hLoadDet() {
     T.tFoot.innerHTML = `<tr><td colspan="${kho && kho !== 'ck' ? 5 : 4}">Tổng</td><td class="num">${fmtSl(r.dong.reduce((a, d) => a + d.so_luong, 0))}</td><td></td><td class="num">${fmt(h.tong_hang)}</td>${thue ? `<td class="num">${fmt(h.tong_ck)}</td><td></td><td class="num">${fmt(h.tong_thue)}</td>` : ''}</tr>`;
   } catch (e) { T.tBodies[0].innerHTML = `<tr><td class="empty err">${esc(e.message)}</td></tr>`; }
 }
-function hangSauLuuCt() { if (HTAB === 'kk') hKiemKe(); else if (HTAB === 'ton') hTon(); else hLoad(); }
+function hangSauLuuCt() { if (HTAB === 'kk') hKiemKe(); else if (HTAB === 'ton') hTon(); else if (HTAB === 'hddv') { if (typeof hdTai === 'function') hdTai(); } else hLoad(); }
 function hThuTra(r) {
   if (!r) return;
   openCt({ loai_ct: r.nhom === 'ban' ? 'tm_thu_hd' : 'tm_chi_hd', hd: r });
@@ -539,6 +540,7 @@ async function hLuu(sau) {
     HF.dirty = false; HSEL = r.id;
     if (h.meinv_tid && typeof miSauLuu === 'function') miSauLuu(h.meinv_tid, r);
     if (HTAB !== 'kk' && HTAB !== 'ton' && $('hTbl')) hLoad();
+    if (HTAB === 'hddv' && typeof hdTai === 'function') hdTai();
     if (sau === 'them') return hOpen({ loai_ct: h.loai_ct });
     if (sau === 'in') hIn(r.id);
     if (sau === 'dong' || sau === 'in') return hDong();

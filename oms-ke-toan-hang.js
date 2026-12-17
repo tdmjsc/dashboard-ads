@@ -8,6 +8,7 @@
 //  Mount từ mountKeToan (oms-ke-toan.js). Chỉ admin OMS.
 // =====================================================================
 import { khopSp, spKey } from './oms-kho-hang.js';
+import { mountKeToanHddv } from './oms-ke-toan-hddv.js';
 
 const s = (v, n) => String(v ?? '').trim().slice(0, n);
 const tienSo = v => typeof v === 'number' ? Math.round(v) : (parseInt(String(v ?? '').replace(/[^\d-]/g, ''), 10) || 0);
@@ -916,6 +917,9 @@ export function mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ens
     }
     res.json(out);
   }));
+
+  // Xử lý hóa đơn đầu vào: kéo hoá đơn mua vào từ cổng hoadondientu.gdt.gov.vn (oms-ke-toan-hddv.js)
+  mountKeToanHddv(app, { db, admin, jsonParser, ensure, nguoi, utcStr, cnOf, khoCuaCn, luuHd, kiemTraHd });
 
   return { kiemTraThanhToan, tinhGia, ensure };
 }

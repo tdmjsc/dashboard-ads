@@ -328,7 +328,7 @@ async function api(url, body) {
   let j = null; try { j = await r.json(); } catch {}
   if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname); throw new Error('Chưa đăng nhập'); }
   if (r.status === 403) throw new Error('Trang Kế toán chỉ dành cho tài khoản Admin');
-  if (!r.ok) throw new Error(j?.error || ('Lỗi ' + r.status));
+  if (!r.ok) throw Object.assign(new Error(j?.error || ('Lỗi ' + r.status)), { data: j });
   return j;
 }
 
@@ -1217,7 +1217,7 @@ document.addEventListener('input', e => { if (['sdTm', 'tkDau'].includes(e.targe
 (async () => {
   let v = '';
   try { v = (await (await fetch('/api/version', { cache: 'no-store' })).json()).v || ''; } catch { v = String(Date.now()); }
-  for (const f of ['/oms-ke-toan-hang.js', '/oms-ke-toan-bao-cao.js'])
+  for (const f of ['/oms-ke-toan-hang.js', '/oms-ke-toan-hddv.js', '/oms-ke-toan-bao-cao.js'])
     await new Promise(ok => { const s = document.createElement('script'); s.src = f + '?v=' + encodeURIComponent(v.slice(0, 12)); s.onload = s.onerror = ok; document.body.appendChild(s); });
   init();
 })();
