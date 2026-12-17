@@ -35,6 +35,8 @@ export const LOAI_HANG = [
   { ma: 'mua_kho', nhom: 'mua', ten: 'Mua hàng trong nước nhập kho', kho: 1, gia: 'co', tienTo: 'NK', dt: 'ncc' },
   { ma: 'mua_dv', nhom: 'mua', ten: 'Mua hàng trong nước không qua kho', kho: 0, tienTo: 'MH', dt: 'ncc' },
   { ma: 'tra_mua', nhom: 'tra_mua', ten: 'Trả lại hàng mua', kho: -1, gia: 'co', tienTo: 'TLM', dt: 'ncc' },
+  // Giảm giá hàng mua (người bán xuất hoá đơn điều chỉnh giảm): giảm công nợ phải trả như trả lại hàng, không qua kho
+  { ma: 'gg_mua', nhom: 'tra_mua', ten: 'Giảm giá hàng mua', kho: 0, tienTo: 'GGM', dt: 'ncc' },
   { ma: 'ban_1', nhom: 'ban', ten: 'Bán hàng hóa trong nước', kho: -1, gia: 'bq', tienTo: 'BH', khoTienTo: 'XK', dt: 'kh' },
   { ma: 'tra_ban', nhom: 'tra_ban', ten: 'Trả lại hàng bán', kho: 1, gia: 'bq', tienTo: 'TLB', khoTienTo: 'NK', dt: 'kh' },
   { ma: 'nk_1', nhom: 'nk', ten: 'Thành phẩm sản xuất', kho: 1, gia: 'co', tienTo: 'NK' },
@@ -408,7 +410,7 @@ export function mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ens
   const VIEW = {
     mua: "h.nhom='mua'", mua_nhan: "h.nhom='mua' AND h.nhan_hd=0", tra_mua: "h.nhom='tra_mua'",
     ban: "h.nhom='ban'", ban_hd: "h.nhom='ban' AND h.so_hd<>''", tra_ban: "h.nhom='tra_ban'",
-    nk: "(h.nhom IN ('nk','tra_ban') OR h.loai_ct='mua_kho')", xk: "h.nhom IN ('xk','ban','tra_mua')", ck: "h.nhom='ck'",
+    nk: "(h.nhom IN ('nk','tra_ban') OR h.loai_ct='mua_kho')", xk: "(h.nhom IN ('xk','ban') OR (h.nhom='tra_mua' AND h.loai_ct<>'gg_mua'))", ck: "h.nhom='ck'",
   };
   function dieuKien(req) {
     const q = req.query, w = ['h.chi_nhanh_id=?', 'h.del_key=0', VIEW[q.view] || VIEW.mua], p = [cnOf(req)];
@@ -636,8 +638,8 @@ export function mountKeToanHang(app, { db, getPool, admin, jsonParser, wrap, ens
     const id = Number(req.params.id), b = req.body || {};
     const so_hd = s(b.so_hd, 30);
     if (!so_hd) return res.status(400).json({ error: 'Chưa nhập số hoá đơn' });
-    const r = await db("UPDATE oms_kt_hd SET nhan_hd=1, so_hd=?, ky_hieu_hd=?, ngay_hd=?, nguoi_sua=?, sua_at=? WHERE id=? AND del_key=0 AND nhom='mua'",
-      [so_hd, s(b.ky_hieu_hd, 20), ngayOk(b.ngay_hd) ? b.ngay_hd : null, nguoi(req), utcStr(), id]);
+    const r = await db("UPDATE oms_kt_hd SET nhan_hd=1, so_hd=?, ky_hieu_hd=?, ngay_hd=?, mst=IF(mst='', ?, mst), nguoi_sua=?, sua_at=? WHERE id=? AND del_key=0 AND nhom='mua'",
+      [so_hd, s(b.ky_hieu_hd, 20), ngayOk(b.ngay_hd) ? b.ngay_hd : null, s(b.mst, 20), nguoi(req), utcStr(), id]);
     if (!r.affectedRows) return res.status(404).json({ error: 'Không tìm thấy chứng từ mua hàng' });
     await logHd(id, req, 'Nhận hoá đơn', `Số HĐ ${so_hd}${b.ky_hieu_hd ? ', ký hiệu ' + b.ky_hieu_hd : ''}${b.ngay_hd ? ', ngày ' + b.ngay_hd : ''}`);
     res.json({ ok: true });

@@ -115,6 +115,39 @@ export function ctTuHddv(inv, dong, sps, map, khoId, ncc) {
   };
 }
 
+// Phiếu chi tiền mặt / Ủy nhiệm chi "Chi mua ngoài có hóa đơn" từ hoá đơn đầu vào (như MISA: menu ▾ cạnh "Lập chứng từ mua hàng").
+// Mỗi thuế suất 1 dòng hạch toán (số tiền chưa thuế) + 1 dòng "Kê khai hóa đơn và hạch toán thuế" đi theo (không gộp).
+// Số tiền ở Hạch toán = chưa thuế, tiền thuế = theo hoá đơn (lệch làm tròn dồn vào dòng cuối).
+export function ctChiTuHddv(inv, dong, ncc) {
+  const ten = inv.nbten || ncc?.ten || '';
+  const nhom = new Map(); // thuế suất → tiền chưa thuế
+  const cong = (k, v) => nhom.set(k, (nhom.get(k) || 0) + v);
+  for (const d of dong || []) {
+    if (d.loai === 4) continue;
+    const k = d.thue === '' || d.thue === undefined || d.thue === null ? 'KCT' : String(d.thue);
+    if (d.loai === 3) { cong(k, -Math.abs(Math.round(d.tien || 0))); continue; }
+    if (d.loai === 2) continue;
+    cong(k, Math.round(d.tien || 0) - Math.max(0, Math.round(d.ck || 0)));
+  }
+  let ds = [...nhom].filter(([, v]) => v > 0);
+  if (!ds.length) {
+    const gt = Number(inv.tgtcthue) || Number(inv.tong) || 0, t = Number(inv.tgtthue) || 0;
+    const p = gt && t ? [10, 8, 5].find(x => Math.abs(gt * x / 100 - t) <= Math.max(2, gt * 0.002)) : 0;
+    ds = [[p ? String(p) : (t ? '10' : 'KCT'), gt]];
+  }
+  const ly_do = `Chi mua hàng của ${ten} theo hóa đơn số ${inv.shdon}`.slice(0, 500);
+  const thue = ds.map(([pt, gt]) => ({ dien_giai: ('Thuế GTGT - ' + ly_do).slice(0, 500), co_hd: 1, pt_thue: pt,
+    tien_thue: Number(pt) > 0 ? Math.round(gt * Number(pt) / 100) : 0, gia_tri: gt, ngay_hd: inv.ngay, so_hd: String(inv.shdon),
+    ma_ncc: ncc?.ma || '', ten_ncc: ten.slice(0, 255), mst_ncc: inv.nbmst || '', tay: false }));
+  const tongT = thue.reduce((a, x) => a + x.tien_thue, 0), lech = (Number(inv.tgtthue) || 0) - tongT;
+  const cuoi = [...thue].reverse().find(x => Number(x.pt_thue) > 0);
+  if (lech && cuoi && Math.abs(lech) <= Math.max(1000, thue.length * 10)) { cuoi.tien_thue += lech; cuoi.tay = true; }
+  return {
+    ct: { dt_ma: ncc?.ma || '', dt_ten: ten.slice(0, 255), dia_chi: (inv.nbdchi || ncc?.dia_chi || '').slice(0, 255), nguoi: ten.slice(0, 120), ly_do },
+    dong: ds.map(([pt, gt]) => ({ dien_giai: ly_do, so_tien: gt, cp_khl: 0, khoan_muc: '' })), thue,
+  };
+}
+
 export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang, nguoi, utcStr, cnOf, khoCuaCn, luuHd, kiemTraHd }) {
   // Lỗi có status (400 / 409 / 502) trả đúng mã (không dùng 401: trang Kế toán coi 401 là hết phiên OMS); canDangNhap = trang mở hộp đăng nhập cổng thuế
   const w = fn => async (req, res) => {
@@ -134,6 +167,8 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
       ct MEDIUMTEXT NULL, ct_at VARCHAR(19) NULL, lay_at VARCHAR(19) NOT NULL DEFAULT '',
       UNIQUE KEY uq_hd (chi_nhanh_id, nbmst, ky, shdon), INDEX idx_ngay (chi_nhanh_id, ngay)
     ) CHARACTER SET utf8mb4`);
+    // "Đánh dấu đã hạch toán" bằng tay (như MISA): người + giờ đánh dấu
+    await db('ALTER TABLE oms_kt_hddv ADD COLUMN danh_dau VARCHAR(200) NULL').catch(e => { if (e.code !== 'ER_DUP_FIELDNAME') throw e; });
   }
   const loi = (msg, status = 400, x = {}) => Object.assign(new Error(msg), { status, ...x });
   const cfg = async k => (await db('SELECT config_value FROM oms_config WHERE config_key=?', [k]))[0]?.config_value ?? '';
@@ -284,12 +319,18 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
     const k = (mst, ky, so) => `${String(mst).trim()}|${String(ky).trim().toUpperCase()}|${String(so).replace(/^0+/, '')}`;
     const m = {};
     for (const h of ht) { m[k(h.mst, h.ky_hieu_hd, h.so_hd)] ||= h; m[k(h.mst, '', h.so_hd)] ||= h; }
+    // Phiếu chi / ủy nhiệm chi có dòng kê khai hoá đơn cùng số HĐ + MST người bán (lập từ "Lập phiếu chi" / "Lập ủy nhiệm chi")
+    const chi = await db(`SELECT c.id, c.so_ct, t.so_hd, t.mst_ncc FROM oms_kt_ct_thue t JOIN oms_kt_ct c ON c.id=t.ct_id
+      WHERE c.chi_nhanh_id=? AND c.del_key=0 AND t.co_hd=1 AND t.so_hd IN (?)`, [cn, sos.map(String)]).catch(() => []);
+    const mc = {};
+    for (const h of chi) mc[k(h.mst_ncc, '', h.so_hd)] ||= h;
     return rows.map(x => {
       const h = m[k(x.nbmst, x.ky, x.shdon)] || m[k(x.nbmst, x.khhdon, x.shdon)] || m[k(x.nbmst, '', x.shdon)];
-      return { ...x, ht: h ? { id: Number(h.id), so_ct: h.so_ct } : null };
+      const c = !h && mc[k(x.nbmst, '', x.shdon)];
+      return { ...x, ht: h ? { id: Number(h.id), so_ct: h.so_ct } : c ? { id: Number(c.id), so_ct: c.so_ct, tien: 1 } : x.danh_dau ? { id: 0, so_ct: '', tay: x.danh_dau } : null };
     });
   }
-  const COT = 'id, nguon, ttxly, nbmst, nbten, nbdchi, khmshdon, khhdon, ky, shdon, ngay, tgtcthue, tgtthue, tong, tthai, mhdon, thdon, (ct IS NOT NULL) AS co_ct';
+  const COT = 'id, nguon, ttxly, nbmst, nbten, nbdchi, khmshdon, khhdon, ky, shdon, ngay, tgtcthue, tgtthue, tong, tthai, mhdon, thdon, danh_dau, (ct IS NOT NULL) AS co_ct';
   const soHoa = x => ({ ...x, id: Number(x.id), tgtcthue: Number(x.tgtcthue), tgtthue: Number(x.tgtthue), tong: Number(x.tong), co_ct: !!Number(x.co_ct) });
   app.get('/oms/api/kt/hddv', admin, w(async (req, res) => {
     await ensure();
@@ -338,7 +379,29 @@ export function mountKeToanHddv(app, { db, admin, jsonParser, ensure: ensureHang
     const [inv] = await ganHt(cn, [r.inv]);
     if (inv.ht) return res.json({ da: inv.ht });
     const b = await (await boGhep(cn))(r.inv, r.dong);
+    if (req.body?.kieu === 'gg') {
+      // Chứng từ giảm giá hàng mua (hoá đơn điều chỉnh giảm của người bán): không qua kho, kế toán chọn chứng từ mua gốc trong form
+      const ten = b.dt_ten;
+      return res.json({ hd: { ...b, id: 0, so_ct: '', so_kho: '', loai_ct: 'gg_mua', nhom: 'tra_mua', kho_id: 0, nhan_hd: 0, tt_tt: 'chua', hd_lq_id: 0,
+        dien_giai: `Giảm giá hàng mua của ${ten} theo hóa đơn số ${r.inv.shdon}`.slice(0, 500) }, dong: b.dong.map(d => ({ ...d, kho_id: 0 })) });
+    }
     res.json({ hd: { ...b, id: 0, so_ct: '', so_kho: '' }, dong: b.dong });
+  }));
+  app.post('/oms/api/kt/hddv/chi', admin, jsonParser, w(async (req, res) => {
+    await ensure();
+    const cn = cnOf(req), r = await chiTiet(cn, Number(req.body?.id) || 0);
+    const [inv] = await ganHt(cn, [r.inv]);
+    if (inv.ht && !inv.ht.tay) return res.json({ da: inv.ht });
+    const [ncc] = await db("SELECT ma, ten, dia_chi FROM oms_kt_dt WHERE mst=? AND mst<>'' AND active=1 ORDER BY loai='ncc' DESC, id LIMIT 1", [r.inv.nbmst]).catch(() => []);
+    res.json(ctChiTuHddv(r.inv, r.dong, ncc));
+  }));
+  app.post('/oms/api/kt/hddv/danh-dau', admin, jsonParser, w(async (req, res) => {
+    await ensure();
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Boolean).slice(0, 500);
+    if (!ids.length) throw loi('Chưa chọn hóa đơn');
+    const bo = !!req.body?.bo;
+    const r = await db('UPDATE oms_kt_hddv SET danh_dau=? WHERE chi_nhanh_id=? AND id IN (?)', [bo ? null : `${nguoi(req)} · ${utcStr()}`.slice(0, 200), cnOf(req), ids]);
+    res.json({ ok: true, n: r.affectedRows });
   }));
   app.post('/oms/api/kt/hddv/lap', admin, jsonParser, w(async (req, res) => {
     await ensure();
