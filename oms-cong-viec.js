@@ -884,7 +884,13 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
 
   // Danh sách: pv = toi (mình làm) | giao (mình giao) | duyet (chờ mình duyệt) | team | tat_ca ; loc = can_lam|sap_han|tre_han|tra_lai|nghi_treo|mo
   app.get('/oms/api/cv/list', auth, wrap(async (req, res) => {
-    const me = req.cvMe, ctx = await ctxOf(me), c = await cfg();
+    // ?xem_nhu=<username> (chỉ admin): xem danh sách đúng như người đó thấy, để chẩn đoán (chỉ đọc)
+    let me = req.cvMe;
+    if (req.query.xem_nhu && me.role === 'admin') {
+      me = await meTuUsername(String(req.query.xem_nhu));
+      if (!me) return res.status(404).json({ error: 'Không có người này' });
+    }
+    const ctx = await ctxOf(me), c = await cfg();
     const pv = phamViSql(me, ctx);
     const w = [pv.sql], p = [...pv.params];
     const q = req.query;
