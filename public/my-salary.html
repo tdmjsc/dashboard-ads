@@ -25,6 +25,12 @@
   .status{font-size:13px;color:#A3BFC0;margin:4px 0 16px;min-height:18px;}
   .status .err{color:#ff9b8a;} .status .ok{color:#7BE3B5;}
   .wrap{overflow-x:auto;border-radius:12px;}
+  /* Chi tiết của 1 dòng: đứng yên khi kéo ngang bảng, rộng = phần đang thấy */
+  .wrap table{overflow:clip;} /* hidden làm bảng thành khung cuộn → sticky không chạy */
+  .dt-box{position:sticky;left:0;max-width:min(1040px,calc(100vw - 72px));}
+  .sp-tbl{width:auto;min-width:0;background:transparent;}
+  .sp-tbl td{border:none;padding:4px 8px;}
+  .sp-tbl td.num{white-space:nowrap;}
   table{width:100%;border-collapse:collapse;background:#212E3F;border-radius:12px;overflow:hidden;min-width:760px;}
   th,td{padding:12px 14px;text-align:left;font-size:13.5px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;}
   th{background:#2A3A4E;color:#A3BFC0;font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;}
@@ -202,13 +208,13 @@ function renderPtsp(){
       }
       if(m.products&&m.products.length){
         inner+='<div class="muted" style="font-size:11px;margin:12px 0 6px;">Chi tiết sản phẩm:</div>';
-        inner+='<table style="min-width:0;background:transparent;"><tbody>';
+        inner+='<table class="sp-tbl"><tbody>';
         m.products.sort((a,b)=>b.hoaHong-a.hoaHong).forEach(p=>{
           const chip=p.loai==='moi'?'<span class="chip chip-moi">mới 1%</span>':p.loai==='cu'?'<span class="chip chip-cu">cũ 0.7%</span>':'';
-          inner+=`<tr><td style="border:none;padding:4px 8px;">${esc(p.product)}${chip}<span class="muted" style="font-size:11px;"> · ${p.ngayDang||'(trống)'} · SL ${vnd(p.soLuongSP)}</span></td>
-            <td class="num" style="border:none;padding:4px 8px;">DT ${vnd(p.doanhThu)}</td>
-            <td class="num muted" style="border:none;padding:4px 8px;">GV ${vnd(p.giaVon)}</td>
-            <td class="num l2" style="border:none;padding:4px 8px;">${p.hoaHong>0?vnd(p.hoaHong)+' ₫':'–'}</td></tr>`;
+          inner+=`<tr><td>${esc(p.product)}${chip}<span class="muted" style="font-size:11px;"> · ${p.ngayDang||'(trống)'} · SL ${vnd(p.soLuongSP)}</span></td>
+            <td class="num">DT ${vnd(p.doanhThu)}</td>
+            <td class="num muted">GV ${vnd(p.giaVon)}</td>
+            <td class="num l2">${p.hoaHong>0?vnd(p.hoaHong)+' ₫':'–'}</td></tr>`;
         });
         inner+='</tbody></table>';
       }
@@ -219,7 +225,7 @@ function renderPtsp(){
       if(m.thuongTop1Ptsp) tbParts.push(`Thưởng Top 1 PTSP: ${vnd(m.thuongTop1Ptsp)}`);
       if(m.thuongKhac) tbParts.push(`Thưởng khác: ${vnd(m.thuongKhac)}`);
       if(tbParts.length) inner+=`<div class="muted" style="font-size:12px;margin-top:8px;">${tbParts.join(' · ')}</div>`;
-      h+=`<tr class="detail"><td colspan="15">${inner||'<span class="muted">Không có chi tiết</span>'}</td></tr>`;
+      h+=`<tr class="detail"><td colspan="15"><div class="dt-box">${inner||'<span class="muted">Không có chi tiết</span>'}</div></td></tr>`;
     }
   });
   h+='</tbody></table>';
