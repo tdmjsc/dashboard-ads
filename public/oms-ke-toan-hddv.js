@@ -7,17 +7,38 @@ const HD_TT = { 1: 'Hóa đơn mới', 2: 'Hóa đơn thay thế', 3: 'Hóa đơ
 const HD_LOAI = { 5: 'Có mã CQT', 6: 'Không có mã CQT', 8: 'Máy tính tiền' };
 const boDauHd = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
+// Giao diện điện thoại (người dùng báo 17/12/2026: ô ngày bị cắt chữ "ngày 1 thg 12, 2026", hộp đăng nhập tràn ngang)
+(() => {
+  const st = document.createElement('style');
+  st.textContent = `.hdf { display:flex; gap:8px; align-items:center; padding:10px 12px; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+    .hdf input[type=date] { width:150px; }
+    .hdCapRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .hdCapRow #hdCv { width:140px; } .hdCapRow #hdCap { min-width:200px; }
+    @media (max-width: 820px) {
+      .hdf { padding:8px; gap:6px; }
+      .hdf .mif { flex:1 1 100%; } .hdf .mif select { flex:1; }
+      .hdf input[type=date] { flex:1 1 calc(50% - 3px); width:auto; min-width:0; height:38px; padding:0 6px; -webkit-appearance:none; appearance:none; text-align:left; }
+      .hdf #hdLay { flex:1 1 100%; height:38px; }
+      .hdf .sp { display:none; }
+      .hdf #hdPhien { flex:1 1 100%; text-align:left !important; }
+      #hdTb .mif { flex:1 1 100%; } #hdTb .mif select { flex:1; }
+      #hdTb #hdLapNhieu { flex:1 1 100%; }
+      .hdCapRow #hdCv { order:3; flex:1 1 100%; width:auto; min-width:0; }
+      .hdCapRow #hdCap { min-width:200px; }
+    }`;
+  document.head.appendChild(st);
+})();
 function hddvView() {
   let p; try { p = JSON.parse(localStorage.omsKtHdP || 'null'); } catch { }
   HD = { p: p || { k: 'thangnay', ht: 'chua' }, items: null, sel: new Set(), q: '', page: 1, size: Number(localStorage.omsKtMiSize) || 20, phien: null };
   const [tu, den] = kyRange(HD.p.k === 'tuy' ? HD.p : { k: HD.p.k });
   $('vHang').innerHTML = `<div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
-      <div style="display:flex;gap:8px;align-items:center;padding:10px 12px;flex-wrap:wrap;border-bottom:1px solid var(--line)">
+      <div class="hdf">
         <label class="mif">Thời gian: <select id="hdKy">${KY.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
-        <input type="date" id="hdTu" value="${HD.p.k === 'tuy' ? HD.p.tu : tu}" style="width:140px"><input type="date" id="hdDen" value="${HD.p.k === 'tuy' ? HD.p.den : den}" style="width:140px">
+        <input type="date" id="hdTu" value="${HD.p.k === 'tuy' ? HD.p.tu : tu}"><input type="date" id="hdDen" value="${HD.p.k === 'tuy' ? HD.p.den : den}">
         <button class="wbtn" id="hdLay" title="Kéo hóa đơn mua vào trong khoảng ngày từ cổng hoadondientu.gdt.gov.vn">Lấy dữ liệu</button>
         <span class="sp"></span><span id="hdPhien" style="font-size:12px;text-align:right;line-height:1.35"></span></div>
-      <div class="tb"><div class="search"><input id="hdQ" placeholder="Nhập từ khóa tìm kiếm"></div>
+      <div class="tb" id="hdTb"><div class="search"><input id="hdQ" placeholder="Nhập từ khóa tìm kiếm"></div>
         <label class="mif">TT hạch toán: <select id="hdHt"><option value="chua">Chưa hạch toán</option><option value="da">Đã hạch toán</option><option value="">Tất cả</option></select></label>
         <span id="hdSelBar" class="hint"></span><span class="sp"></span>
         <button class="gbtn hidden" id="hdLapNhieu">Lập chứng từ mua hàng</button><button class="ib" id="hdRef" title="Tải lại danh sách đã lấy">⟳</button><button class="ib" id="hdXuat" title="Xuất khẩu Excel (CSV)">⇩</button></div>
@@ -66,8 +87,8 @@ function hdDangNhap(sau) {
   openModal('Kết nối cổng hóa đơn điện tử', `<div class="hint" style="margin-bottom:10px">Tài khoản đăng nhập <b>hoadondientu.gdt.gov.vn</b> của hộ kinh doanh (thường là MST). OMS chỉ giữ phiên đăng nhập tới khi hết hạn, <b>không lưu mật khẩu</b>.</div>
     <div style="display:grid;gap:4px"><label>Tên đăng nhập</label><input id="hdU" autocomplete="off" value="${esc(HD?.phien?.user || HD?.phien?.mst || '')}"></div>
     <div style="display:grid;gap:4px;margin-top:8px"><label>Mật khẩu</label><input id="hdPw" type="password" autocomplete="new-password"></div>
-    <div style="display:grid;gap:4px;margin-top:8px"><label>Mã xác nhận</label><div style="display:flex;gap:8px;align-items:center">
-      <input id="hdCv" autocomplete="off" style="width:140px"><span id="hdCap" style="display:inline-block;min-width:200px;height:40px;background:#fff;border:1px solid var(--line);border-radius:4px"></span>
+    <div style="display:grid;gap:4px;margin-top:8px"><label>Mã xác nhận</label><div class="hdCapRow">
+      <input id="hdCv" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><span id="hdCap" title="Bấm để đổi mã khác" style="display:inline-block;height:40px;overflow:hidden;cursor:pointer;background:#fff;border:1px solid var(--line);border-radius:4px"></span>
       <button class="ib" id="hdCapR" title="Đổi mã khác">⟳</button></div></div>
     <div id="hdLoi" class="err" style="margin-top:8px"></div>`,
   [['Đăng nhập', async () => {
@@ -82,7 +103,7 @@ function hdDangNhap(sau) {
     try { const r = await api('/oms/api/kt/hddv/captcha?cn=' + CN); ckey = r.key; $('hdCap').innerHTML = `<img alt="Mã xác nhận" style="height:40px;display:block" src="data:image/svg+xml;base64,${r.svg}">`; }
     catch (e) { $('hdCap').innerHTML = ''; $('hdLoi').textContent = e.message; }
   }
-  $('hdCapR').onclick = layCap;
+  $('hdCapR').onclick = $('hdCap').onclick = layCap;
   $('hdCv').onkeydown = $('hdPw').onkeydown = e => { if (e.key === 'Enter') $('mFoot').lastElementChild.click(); };
   layCap();
   setTimeout(() => ($('hdU').value ? $('hdPw') : $('hdU')).focus(), 30);
