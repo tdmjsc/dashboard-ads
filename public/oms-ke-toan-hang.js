@@ -1,6 +1,6 @@
 // Kế toán OMS — đợt 2: Mua hàng, Bán hàng, Kho (giao diện theo AMIS Kế toán HKD). API: oms-ke-toan-hang.js.
 // Dùng chung biến / hàm của trang oms-ke-toan.html ($, esc, fmt, api, INIT, CN, kyRange, popMenu, openModal, openCt…).
-/* global $, esc, fmt, parseTien, dmy, vnTime, toast, api, INIT, CN, MOD, kyRange, kyTen, kyMenu, popMenu, openModal, closeModal, xacNhan, TKS, TKA, tkTen, nvList, formDoiTuong, openCt, MENU, docSo */
+/* global $, esc, fmt, parseTien, dmy, vnTime, toast, api, INIT, CN, MOD, kyRange, kyTen, kyMenu, popMenu, openModal, closeModal, xacNhan, TKS, TKA, tkTen, nvList, formDoiTuong, openCt, MENU, docSo, menuTienIch, TI_BTN */
 
 let HDM = null;                       // danh mục: sp, kho, loai, banTu, dongBo
 let HMOD = 'bh', HTAB = 'ban';
@@ -295,7 +295,7 @@ async function hOpen(opt, view = false) {
   try {
     if (opt.id) {
       const r = await api('/oms/api/kt/hang/' + opt.id); hd = r.hd; dong = r.dong;
-      if (opt.nhanBan) { hd = { ...hd, id: 0, so_ct: '', so_kho: '', order_id: null, ct_tt_id: 0, ngay_ht: INIT.homNay, ngay_ct: INIT.homNay }; view = false; }
+      if (opt.nhanBan) { hd = { ...hd, id: 0, so_ct: '', so_kho: '', order_id: null, meinv_tid: null, ct_tt_id: 0, ngay_ht: INIT.homNay, ngay_ct: INIT.homNay }; view = false; }
     } else if (opt.from) { hd = opt.from; dong = opt.dong; }
     else {
       const l = HL()[opt.loai_ct];
@@ -360,8 +360,8 @@ function hRender() {
   $('hfMeta').innerHTML = h.id ? `Lập bởi ${esc(h.nguoi_tao)} lúc ${vnTime(h.tao_at)}${h.sua_at ? ` · Sửa lần cuối ${esc(h.nguoi_sua)} lúc ${vnTime(h.sua_at)}` : ''}${h.id && (l.nhom === 'mua' || l.nhom === 'ban') ? ` · Đã thanh toán / trả lại ${fmt((h.da_tt || 0) + (h.tra || 0))} · còn nợ <b>${fmt(h.con_no || 0)}</b>` : ''}` : '';
   $('hfLs').classList.toggle('hidden', !h.id);
   $('hfFoot').innerHTML = HF.view
-    ? `<button class="wbtn" id="hfIn">In</button><button class="wbtn" id="hfXoa" style="color:#dc2626">Xóa</button>${(l.nhom === 'ban' || l.nhom === 'mua') && h.con_no > 0 ? `<button class="wbtn" id="hfTt">${l.nhom === 'ban' ? 'Thu tiền' : 'Trả tiền'}</button>` : ''}<span class="sp"></span><button class="wbtn" id="hfHuy">Đóng</button><button class="gbtn" id="hfSua">Sửa</button>`
-    : `<span class="hint" style="margin-right:auto">Ctrl+S = Cất · Esc = Đóng</span><button class="wbtn" id="hfHuy">Hủy</button><button class="obtn" id="hfCat">Cất</button>
+    ? `<button class="wbtn" id="hfIn">In</button>${TI_BTN('hfTi')}<button class="wbtn" id="hfXoa" style="color:#dc2626">Xóa</button>${(l.nhom === 'ban' || l.nhom === 'mua') && h.con_no > 0 ? `<button class="wbtn" id="hfTt">${l.nhom === 'ban' ? 'Thu tiền' : 'Trả tiền'}</button>` : ''}<span class="sp"></span><button class="wbtn" id="hfHuy">Đóng</button><button class="gbtn" id="hfSua">Sửa</button>`
+    : `${TI_BTN('hfTi')}<span class="hint" style="margin-right:auto">Ctrl+S = Cất · Esc = Đóng</span><button class="wbtn" id="hfHuy">Hủy</button><button class="obtn" id="hfCat">Cất</button>
        <span class="split"><button class="gbtn" id="hfCat2">Cất và Thêm</button><button class="gbtn dd" id="hfCatDd">▾</button></span>`;
   hBind();
   hTinhTong();
@@ -417,6 +417,8 @@ function hRead() {
 function hBind() {
   const h = HF.hd;
   $('hfClose').onclick = hDong; $('hfHuy').onclick = hDong; $('hfLs').onclick = () => h.id && hLichSu(h.id);
+  $('hfTi').onclick = e => { e.stopPropagation(); menuTienIch($('hfTi'), { id: h.id, dirty: !HF.view && HF.dirty,
+    lichSu: () => hLichSu(h.id), nhanBan: () => hOpen({ id: h.id, nhanBan: true }), them: () => hOpen({ loai_ct: h.loai_ct }) }); };
   if (HF.view) {
     $('hfSua').onclick = () => { if (h.order_id && !confirm('Chứng từ lập tự động từ đơn OMS. Sửa ở đây không đổi đơn OMS. Tiếp tục?')) return; HF.view = false; hRender(); };
     $('hfIn').onclick = () => hIn(h.id); $('hfXoa').onclick = () => hXoa(h.id, true);

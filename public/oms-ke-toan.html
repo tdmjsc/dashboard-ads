@@ -76,7 +76,7 @@
   .split { display: inline-flex; position: relative; }
   .split .gbtn:first-child { border-radius: 4px 0 0 4px; }
   .split .gbtn.dd { border-radius: 0 4px 4px 0; border-left: 1px solid rgba(255,255,255,.35); padding: 0 8px; }
-  .menu { position: absolute; z-index: 60; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 4px 0; min-width: 190px; }
+  .menu { position: absolute; z-index: 150; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 4px 0; min-width: 190px; }
   .menu div { padding: 7px 14px; cursor: pointer; white-space: nowrap; }
   .menu div:hover { background: var(--gl); }
   .menu div.dis { color: #9ca3af; cursor: default; background: none; }
@@ -393,6 +393,16 @@ function popMenu(anchor, items) {
   setTimeout(() => (MENU = m), 0);
   return m;
 }
+// Nút "Tiện ích" ở chân form chứng từ (như MISA): Xem nhật ký truy cập, Nhân bản, Thêm.
+// o = { id, dirty, lichSu(), nhanBan(), them() } — đang sửa dở thì hỏi trước khi bỏ.
+function menuTienIch(anchor, o) {
+  const go = f => () => o.dirty ? xacNhan('Dữ liệu đã bị thay đổi. Bỏ thay đổi để tiếp tục?', f, 'Bỏ thay đổi') : f();
+  popMenu(anchor, [
+    { t: 'Xem nhật ký truy cập', dis: !o.id, tip: o.id ? '' : 'Chứng từ chưa cất', f: o.lichSu },
+    { t: 'Nhân bản', dis: !o.id, tip: o.id ? 'Mở bản sao (số mới, ngày hôm nay) để sửa rồi cất' : 'Chứng từ chưa cất', f: go(o.nhanBan) },
+    { t: 'Thêm', tip: 'Thêm chứng từ mới cùng loại', f: go(o.them) }]);
+}
+const TI_BTN = id => `<span class="split"><button class="wbtn" id="${id}" title="Tiện ích">Tiện ích ▾</button></span>`;
 function closeMenu() { document.querySelectorAll('.menu').forEach(m => m.remove()); MENU = null; }
 document.addEventListener('click', e => { if (MENU && !MENU.contains(e.target)) closeMenu(); });
 
@@ -709,8 +719,8 @@ function renderForm() {
   $('fMeta').innerHTML = c.id ? `Lập bởi ${esc(c.nguoi_tao)} lúc ${vnTime(c.tao_at)}${c.sua_at ? ` · Sửa lần cuối ${esc(c.nguoi_sua)} lúc ${vnTime(c.sua_at)}` : ''}` : '';
   $('fLs').classList.toggle('hidden', !c.id);
   $('fFoot').innerHTML = view
-    ? `<button class="wbtn" id="fbIn">In</button><button class="wbtn" id="fbXoa" style="color:#dc2626">Xóa</button><span class="sp"></span><button class="wbtn" id="fbHuy">Đóng</button><button class="gbtn" id="fbSua">Sửa</button>`
-    : `<span class="hint" style="margin-right:auto">Ctrl+S = Cất · Esc = Đóng</span><button class="wbtn" id="fbHuy">Hủy</button><button class="obtn" id="fbCat">Cất</button>
+    ? `<button class="wbtn" id="fbIn">In</button>${TI_BTN('fbTi')}<button class="wbtn" id="fbXoa" style="color:#dc2626">Xóa</button><span class="sp"></span><button class="wbtn" id="fbHuy">Đóng</button><button class="gbtn" id="fbSua">Sửa</button>`
+    : `${TI_BTN('fbTi')}<span class="hint" style="margin-right:auto">Ctrl+S = Cất · Esc = Đóng</span><button class="wbtn" id="fbHuy">Hủy</button><button class="obtn" id="fbCat">Cất</button>
        <span class="split"><button class="gbtn" id="fbCat2">${l.chieu === 'thu' ? 'Cất và Thêm' : 'Cất và In'}</button><button class="gbtn dd" id="fbCatDd">▾</button></span>`;
   bindForm();
   tinhTong();
@@ -804,6 +814,8 @@ function bindForm() {
   const c = F.ct, view = F.view;
   $('fClose').onclick = dongForm; $('fbHuy').onclick = dongForm;
   $('fLs').onclick = () => c.id && lichSu(c.id);
+  $('fbTi').onclick = e => { e.stopPropagation(); menuTienIch($('fbTi'), { id: c.id, dirty: !F.view && F.dirty,
+    lichSu: () => lichSu(c.id), nhanBan: () => openCt({ id: c.id, nhanBan: true }), them: () => openCt({ loai_ct: c.loai_ct }) }); };
   $('fTabs').onclick = e => { const s = e.target.closest('.tb'); if (s && !s.classList.contains('hidden')) { readForm(); F.tab = s.dataset.tab; veTab(); } };
   if (view) {
     $('fbSua').onclick = () => { F.view = false; renderForm(); };
