@@ -211,8 +211,8 @@
       <h3 class="font-semibold mb-1">Tồn kho OMS</h3>
       <p class="text-xs text-gray-500 mb-2">Tồn đổi khi: tạo tem "hàng mới nhập", huỷ tem đó, chốt kiểm kê, quét nhận hoàn, và tự trừ theo đơn gửi đi trên OMS + Sandbox (tab 🔁 Tự trừ tồn).</p>
       <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500"><tr>
-        <th>Sản phẩm</th><th>Kho</th><th class="num">Tồn</th><th class="num">Thùng nguyên</th><th class="num">Thùng mở</th><th>Cập nhật</th><th></th></tr></thead>
-        <tbody id="tonBody"></tbody></table></div>
+        <th>Sản phẩm</th><th>Kho</th><th class="num">Tồn</th><th class="num">Thùng nguyên</th><th class="num">Thùng mở</th><th class="num ton-gt hidden">Giá nhập</th><th class="num ton-gt hidden">Giá trị tồn</th><th>Cập nhật</th><th></th></tr></thead>
+        <tbody id="tonBody"></tbody><tfoot id="tonFoot"></tfoot></table></div>
     </div>
     <div class="card">
       <h3 class="font-semibold mb-2">Lịch sử thay đổi tồn <span id="logTitle" class="text-gray-400 font-normal"></span></h3>
@@ -848,10 +848,17 @@ $('thHuy').onclick = async () => {
 // ================= TỒN KHO =================
 async function loadTon() {
   const rows = await api('/oms/api/kho-hang/ton?kho_id=' + KHO).catch(e => { alert(e.message); return []; });
+  const gt = rows.some(r => r.gia_tri !== undefined); // máy chủ chỉ trả giá cho admin
+  document.querySelectorAll('.ton-gt').forEach(e => e.classList.toggle('hidden', !gt));
   $('tonBody').innerHTML = rows.map(r => `<tr class="border-t"><td>${esc(r.ten_sp)}${r.ma_sp ? `<div class="text-xs text-gray-500">${esc(r.ma_sp)}</div>` : ''}</td>
     <td class="text-xs">${esc(r.ten_kho)}</td><td class="num font-bold">${nf(r.so_luong)}</td><td class="num">${r.thung_nguyen}</td><td class="num">${r.thung_mo}</td>
+    ${gt ? `<td class="num ${r.gia_nhap > 0 ? '' : 'text-amber-600'}">${r.gia_nhap > 0 ? nf(r.gia_nhap) : 'chưa có'}</td><td class="num font-semibold">${nf(r.gia_tri)}</td>` : ''}
     <td class="text-xs">${fmt(r.cap_nhat_at)}</td><td><button class="text-blue-600 text-xs" onclick="loadLog(${r.product_id})">Lịch sử</button></td></tr>`).join('')
-    || '<tr><td colspan="7" class="text-gray-400">Chưa có tồn. Chốt kiểm kê lần đầu để có số.</td></tr>';
+    || `<tr><td colspan="${gt ? 9 : 7}" class="text-gray-400">Chưa có tồn. Chốt kiểm kê lần đầu để có số.</td></tr>`;
+  const thieu = rows.filter(r => r.so_luong > 0 && !(r.gia_nhap > 0)).length;
+  $('tonFoot').innerHTML = gt && rows.length ? `<tr class="border-t-2 font-bold bg-emerald-50"><td colspan="2">Tổng</td><td class="num">${nf(rows.reduce((a, r) => a + Number(r.so_luong), 0))}</td>
+    <td></td><td></td><td></td><td class="num text-emerald-700">${nf(rows.reduce((a, r) => a + Number(r.gia_tri), 0))}đ</td><td colspan="2"></td></tr>
+    <tr><td colspan="9" class="text-xs text-gray-500 font-normal">Giá trị = tồn × giá nhập hiện tại ở danh sách sản phẩm. Chỉ admin thấy.${thieu ? ` <span class="text-amber-700">${thieu} SP chưa có giá nhập → tính 0.</span>` : ''}</td></tr>` : '';
   loadLog(0);
 }
 async function loadLog(pid) {

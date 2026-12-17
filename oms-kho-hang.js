@@ -559,7 +559,9 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
     const kId = Number(req.query.kho_id) || 0;
     const ids = kId ? khos.filter(k => k === kId) : khos;
     if (!ids.length) return res.json([]);
+    // Giá nhập / giá trị tồn chỉ trả cho admin (kho không xem được)
     res.json(await db(`SELECT x.kho_id, w.ten_kho, x.product_id, p.ten_sp, p.ma_sp, x.so_luong, x.cap_nhat_at,
+        ${laAdmin(req) ? 'COALESCE(p.gia_nhap,0) AS gia_nhap, x.so_luong * COALESCE(p.gia_nhap,0) AS gia_tri,' : ''}
         (SELECT COUNT(*) FROM oms_thung t WHERE t.kho_id=x.kho_id AND t.product_id=x.product_id AND t.trang_thai='nguyen') AS thung_nguyen,
         (SELECT COUNT(*) FROM oms_thung t WHERE t.kho_id=x.kho_id AND t.product_id=x.product_id AND t.trang_thai='mo') AS thung_mo
       FROM oms_ton x LEFT JOIN oms_products p ON p.id=x.product_id LEFT JOIN oms_warehouses w ON w.id=x.kho_id
