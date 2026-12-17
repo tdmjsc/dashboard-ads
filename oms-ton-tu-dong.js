@@ -74,10 +74,25 @@ export function ghepSp({ ma = '', ten = '' }, sps, map) {
     if (hit.length === 1) return { product_id: Number(hit[0].id), he_so: 1 };
   }
   if (ten) {
-    const m = map['ten:' + spKey(ten)];
-    if (m) return m;
-    const id = khopSp(ten, sps);
-    if (id) return { product_id: id, he_so: 1 };
+    const theoTen = t => {
+      const m = map['ten:' + spKey(t)];
+      if (m) return m;
+      const id = khopSp(t, sps);
+      if (id) return { product_id: id, he_so: 1 };
+      // Bỏ khoảng trắng ("Ô tô" = "ÔTÔ"), chỉ khi ra đúng 1 SP
+      const k = spKey(t).replace(/ /g, '');
+      const hit = k ? sps.filter(p => spKey(p.ten_sp).replace(/ /g, '') === k) : [];
+      return hit.length === 1 ? { product_id: Number(hit[0].id), he_so: 1 } : null;
+    };
+    const r = theoTen(ten);
+    if (r) return r;
+    // "<n> <tên SP>" = SP đó × n (người dùng 17/12/2026: "4 Gel Đuổi Chuột Ô tô" = Gel Đuổi Chuột Ô tô số lượng 4)
+    const m = String(ten).trim().match(/^(\d{1,3})\s+(\S.*)$/);
+    const n = m ? Number(m[1]) : 0;
+    if (n >= 1 && n <= 1000) {
+      const g = theoTen(m[2]);
+      if (g) return { product_id: g.product_id, he_so: g.he_so * n };
+    }
   }
   return null;
 }
