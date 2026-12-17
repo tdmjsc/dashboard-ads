@@ -132,7 +132,7 @@
     <div class="card">
       <h3 class="font-semibold mb-2">Các phiên kiểm kê</h3>
       <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="bg-gray-50 text-xs text-gray-500"><tr>
-        <th>#</th><th>Kho</th><th>Trạng thái</th><th class="num">Dòng</th><th class="num">Tổng đếm</th><th>Bắt đầu</th><th>Chốt</th></tr></thead>
+        <th>#</th><th>Kho</th><th>Trạng thái</th><th class="num">Dòng</th><th class="num">Tổng đếm</th><th class="num hidden" id="kkHistGt">Giá trị tồn</th><th>Bắt đầu</th><th>Chốt</th></tr></thead>
         <tbody id="kkHist"></tbody></table></div>
     </div>
   </section>
@@ -361,11 +361,13 @@ async function loadKK() {
   clearTimeout(kkTimer);
   if (!KHO) return;
   const list = await api('/oms/api/kho-hang/kiem-ke').catch(e => { alert(e.message); return []; });
+  const coGt = list.some(p => p.gia_tri !== undefined); // chỉ admin được máy chủ trả giá trị
+  $('kkHistGt').classList.toggle('hidden', !coGt);
   $('kkHist').innerHTML = list.map(p => `<tr class="border-t cursor-pointer hover:bg-gray-50" onclick="viewPhien(${p.id})">
     <td>${p.id}</td><td>${esc(p.ten_kho)}</td>
     <td>${p.trang_thai === 'dang' ? '<span class="text-blue-700 font-medium">Đang đếm</span>' : p.trang_thai === 'chot' ? '<span class="text-green-700">Đã chốt</span>' : '<span class="text-gray-400">Huỷ</span>'}</td>
-    <td class="num">${p.so_dong}</td><td class="num">${nf(p.tong_dem)}</td><td class="text-xs">${fmt(p.tao_at)}<br>${esc(p.nguoi_tao)}</td>
-    <td class="text-xs">${fmt(p.chot_at)}<br>${esc(p.nguoi_chot)}</td></tr>`).join('') || '<tr><td colspan="7" class="text-gray-400">Chưa có</td></tr>';
+    <td class="num">${p.so_dong}</td><td class="num">${nf(p.tong_dem)}</td>${coGt ? `<td class="num">${p.trang_thai === 'huy' ? '' : nf(p.gia_tri) + 'đ'}</td>` : ''}<td class="text-xs">${fmt(p.tao_at)}<br>${esc(p.nguoi_tao)}</td>
+    <td class="text-xs">${fmt(p.chot_at)}<br>${esc(p.nguoi_chot)}</td></tr>`).join('') || '<tr><td colspan="8" class="text-gray-400">Chưa có</td></tr>';
   const open = list.find(p => p.trang_thai === 'dang' && p.kho_id === KHO);
   if (!open) { PHIEN = null; $('kkNone').classList.remove('hidden'); $('kkOpen').classList.add('hidden'); stopCam(); return; }
   $('kkNone').classList.add('hidden'); $('kkOpen').classList.remove('hidden');
@@ -395,10 +397,19 @@ async function loadPhien(id) {
   kkTimer = setTimeout(tick, 15000);
 }
 function renderSum(th, tbody, missEl) {
+  // Giá trị hàng tồn: máy chủ chỉ trả cho admin (tongGiaTri), kho không có
+  const gt = th.tongGiaTri !== undefined, table = tbody.closest('table');
+  table.querySelectorAll('.gt-col').forEach(e => e.remove());
+  table.querySelector('tfoot')?.remove();
+  if (gt) table.querySelector('thead tr').insertAdjacentHTML('beforeend', '<th class="num gt-col">Giá nhập</th><th class="num gt-col">Giá trị tồn</th>');
   tbody.innerHTML = th.sp.map(s => `<tr class="border-t"><td>${esc(s.ten_sp)}</td><td class="num">${nf(s.so_sach)}</td>
     <td class="num font-semibold">${nf(s.dem)}</td>
     <td class="num font-semibold ${s.chenh > 0 ? 'text-green-700' : s.chenh < 0 ? 'text-red-600' : 'text-gray-400'}">${s.chenh > 0 ? '+' : ''}${nf(s.chenh)}</td>
-    <td class="num">${s.so_thung}</td></tr>`).join('') || '<tr><td colspan="5" class="text-gray-400">Chưa có</td></tr>';
+    <td class="num">${s.so_thung}</td>${gt ? `<td class="num ${s.gia > 0 ? '' : 'text-amber-600'}">${s.gia > 0 ? nf(s.gia) : 'chưa có'}</td><td class="num font-semibold">${nf(s.gia_tri)}</td>` : ''}</tr>`).join('')
+    || `<tr><td colspan="${gt ? 7 : 5}" class="text-gray-400">Chưa có</td></tr>`;
+  if (gt) table.insertAdjacentHTML('beforeend', `<tfoot><tr class="border-t-2 font-bold bg-emerald-50"><td>Tổng</td><td class="num">${nf(th.sp.reduce((a, s) => a + s.so_sach, 0))}</td>
+    <td class="num">${nf(th.sp.reduce((a, s) => a + s.dem, 0))}</td><td></td><td></td><td></td><td class="num text-emerald-700">${nf(th.tongGiaTri)}đ</td></tr>
+    <tr><td colspan="7" class="text-xs text-gray-500 font-normal">Giá trị = số đếm × giá nhập ở danh sách sản phẩm${th.giaLuc ? ' (giá lúc chốt phiên)' : ' (giá hiện tại)'}. Chỉ admin thấy.${th.thieuGia ? ` <span class="text-amber-700">${th.thieuGia} SP chưa có giá nhập → tính 0.</span>` : ''}</td></tr></tfoot>`);
   missEl.innerHTML = th.thungThieu.length ? `<details><summary class="text-red-600 cursor-pointer">⚠️ ${th.thungThieu.length} thùng còn trên sổ mà chưa quét</summary>
     <div class="text-xs mt-1 space-y-0.5">${th.thungThieu.map(t => `<div><span class="font-mono">${t.ma}</span> · ${esc(t.ten_sp)} · còn ${nf(t.con_lai)}</div>`).join('')}</div>
     <div class="text-xs text-gray-500 mt-1">Chốt mà vẫn không thấy thì các thùng này ghi "Không thấy", còn lại 0.</div></details>` : '';

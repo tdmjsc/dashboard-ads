@@ -57,6 +57,9 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
   const utcStr = (d = new Date()) => new Date(d).toISOString().slice(0, 19).replace('T', ' ');
   const nguoi = req => String(req.session.omsUser?.ho_ten || req.session.omsUser?.username || '').slice(0, 120);
   const kho = requireRole('admin', 'warehouse');
+  // Giá trị hàng tồn (giá nhập) chỉ admin xem; kho không bao giờ nhận giá
+  const laAdmin = req => req.session.omsUser?.role === 'admin';
+  const giaNhapMap = async () => Object.fromEntries((await db('SELECT id, gia_nhap FROM oms_products')).map(p => [p.id, Number(p.gia_nhap) || 0]));
 
   let ready = null;
   function ensure() {
@@ -338,11 +341,21 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
   app.get('/oms/api/kho-hang/kiem-ke', kho, wrap(async (req, res) => {
     const khos = (await khoCuaToi(req)).map(k => k.id);
     if (!khos.length) return res.json([]);
-    res.json(await db(`SELECT k.id, k.kho_id, w.ten_kho, k.trang_thai, k.ghi_chu, k.nguoi_tao, k.tao_at, k.nguoi_chot, k.chot_at, k.pham_vi,
+    const admin = laAdmin(req);
+    const rows = await db(`SELECT k.id, k.kho_id, w.ten_kho, k.trang_thai, k.ghi_chu, k.nguoi_tao, k.tao_at, k.nguoi_chot, k.chot_at, k.pham_vi,
       (SELECT COUNT(*) FROM oms_kiem_ke_dong d WHERE d.phien_id=k.id) AS so_dong,
       (SELECT COALESCE(SUM(so_luong),0) FROM oms_kiem_ke_dong d WHERE d.phien_id=k.id) AS tong_dem
+      ${admin ? `, (SELECT COALESCE(SUM(d.so_luong * COALESCE(p.gia_nhap,0)),0) FROM oms_kiem_ke_dong d LEFT JOIN oms_products p ON p.id=d.product_id
+        WHERE d.phien_id=k.id) AS gia_tri, IF(k.trang_thai='chot', k.ket_qua, NULL) AS ket_qua` : ''}
       FROM oms_kiem_ke k LEFT JOIN oms_warehouses w ON w.id=k.kho_id
-      WHERE k.kho_id IN (?) ORDER BY k.id DESC LIMIT 100`, [khos]));
+      WHERE k.kho_id IN (?) ORDER BY k.id DESC LIMIT 100`, [khos]);
+    if (admin) for (const r of rows) {
+      r.gia_tri = Number(r.gia_tri) || 0;
+      // Phiên đã chốt: dùng giá nhập lưu lúc chốt (nếu có)
+      try { const kq = r.ket_qua && JSON.parse(r.ket_qua); if (kq?.giaLuc) r.gia_tri = kq.sp.reduce((a, x) => a + x.dem * (Number(x.gia) || 0), 0); } catch {}
+      delete r.ket_qua;
+    }
+    res.json(rows);
   }));
 
   // Mở phiên mới (mỗi kho chỉ 1 phiên đang đếm; mở lại thì trả phiên đang có)
@@ -376,6 +389,20 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
     tongHop.sp.forEach(s => { s.ten_sp = ten[s.product_id]?.ten_sp || `SP #${s.product_id}`; s.ma_sp = ten[s.product_id]?.ma_sp || ''; });
     tongHop.sp.sort((a, b) => a.ten_sp.localeCompare(b.ten_sp, 'vi'));
     tongHop.thungThieu.forEach(t => { t.ten_sp = ten[t.product_id]?.ten_sp || ''; });
+    if (laAdmin(req)) {
+      // Phiên đã chốt có giá lưu lúc chốt → giữ; còn lại theo giá nhập hiện tại ở danh sách SP
+      const gn = tongHop.giaLuc ? null : await giaNhapMap();
+      let tong = 0, thieuGia = 0;
+      for (const s of tongHop.sp) {
+        if (gn) s.gia = gn[s.product_id] || 0;
+        s.gia_tri = s.dem * (Number(s.gia) || 0); tong += s.gia_tri;
+        if (s.dem > 0 && !(Number(s.gia) > 0)) thieuGia++;
+      }
+      tongHop.tongGiaTri = tong; tongHop.thieuGia = thieuGia;
+    } else {
+      tongHop.sp.forEach(s => { delete s.gia; delete s.gia_tri; });
+      delete tongHop.giaLuc;
+    }
     delete ph.ket_qua;
     res.json({ phien: ph, dong, tongHop });
   }));
@@ -513,6 +540,11 @@ export function mountKhoHang(app, { db, getPool, requireRole, jsonParser, wrap, 
         await conn.query("UPDATE oms_thung SET con_lai=0, trang_thai='khong_thay', kiem_at=? WHERE id=?", [at, t.id]);
       }
       th.thungThieu = th.thungThieu.map(t => ({ ...t, ma: maThung(t.id) }));
+      // Ghi giá nhập lúc chốt → giá trị hàng tồn của phiên không đổi khi sau này sửa giá
+      const [gia] = await conn.query('SELECT id, gia_nhap FROM oms_products');
+      const gm = Object.fromEntries(gia.map(p => [p.id, Number(p.gia_nhap) || 0]));
+      th.sp.forEach(s => { s.gia = gm[s.product_id] || 0; });
+      th.giaLuc = at;
       await conn.query('UPDATE oms_kiem_ke SET ket_qua=? WHERE id=?', [JSON.stringify(th), ph.id]);
       return th;
     }).catch(e => { if (e.status) return { loi: e.message }; throw e; });
