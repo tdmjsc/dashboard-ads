@@ -116,11 +116,14 @@ async function hdLay() {
   try {
     const r = await api('/oms/api/kt/hddv/lay', { cn: CN, since: k[0], until: k[1] });
     toast(`Đã lấy ${r.tong} hóa đơn mua vào (${r.moi} mới)`);
+    if (r.canhBao?.length && r.tong === 0) { await hdTai(); await hdPhien(); $('hdPhien')?.insertAdjacentHTML('beforeend', `<div class="err">${r.canhBao.map(esc).join('<br>')}</div>`); return; }
     if (r.canhBao?.length) openModal('Có lượt lấy bị lỗi', `<div class="err" style="max-height:300px;overflow:auto">${r.canhBao.map(esc).join('<br>')}</div>`, [], '620px');
     await hdTai(); hdPhien();
   } catch (e) {
     if (e.data?.canDangNhap) { HD.phien = { ...(HD.phien || {}), dang_nhap: false }; hdPhien(); return hdDangNhap(hdLay); }
     toast(e.message, 1);
+    // Lỗi giữ lại trên trang (toast tự tắt, người dùng chụp màn hình điện thoại không kịp)
+    if ($('hdPhien')) $('hdPhien').insertAdjacentHTML('beforeend', `<div class="err">Lấy dữ liệu lỗi: ${esc(e.message)}</div>`);
   } finally { if ($('hdLay')) { $('hdLay').disabled = false; $('hdLay').textContent = 'Lấy dữ liệu'; } }
 }
 // Danh sách hoá đơn đã lấy về (trong OMS)
