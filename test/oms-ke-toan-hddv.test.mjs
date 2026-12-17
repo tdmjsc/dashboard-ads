@@ -46,3 +46,17 @@ test('không có dòng hàng → 1 dòng theo tổng chưa thuế', () => {
   const b = ctTuHddv(gonGdt(x, 'sco'), [], sps, {}, 7, null);
   assert.equal(b.loai_ct, 'mua_dv'); assert.equal(b.dong[0].thanh_tien, 200000);
 });
+
+test('ctChiTuHddv: mỗi thuế suất 1 dòng hạch toán + dòng thuế, tiền thuế theo hoá đơn', async () => {
+  const { ctChiTuHddv } = await import('../oms-ke-toan-hddv.js');
+  const inv = { shdon: '123', ngay: '2026-12-05', nbmst: '0312345678', nbten: 'CÔNG TY A', nbdchi: 'HN', tgtcthue: 290000, tgtthue: 21001, tong: 311001 };
+  const r = ctChiTuHddv(inv, [
+    { loai: 1, ten: 'A', tien: 200000, ck: 0, thue: '8' }, { loai: 1, ten: 'B', tien: 100000, ck: 0, thue: '5' },
+    { loai: 3, ten: 'CK', tien: 10000, thue: '5' }, { loai: 2, ten: 'KM', tien: 50000, thue: '8' }, { loai: 4, ten: 'ghi chú' }], { ma: 'NCC01', ten: 'A' });
+  assert.deepEqual(r.dong.map(d => d.so_tien), [200000, 90000]);
+  assert.deepEqual(r.thue.map(x => x.pt_thue), ['8', '5']);
+  assert.equal(r.thue.reduce((a, x) => a + x.tien_thue, 0), 21001);
+  assert.equal(r.thue[0].so_hd, '123'); assert.equal(r.thue[0].mst_ncc, '0312345678'); assert.equal(r.ct.dt_ma, 'NCC01');
+  const r2 = ctChiTuHddv({ ...inv, tgtcthue: 100000, tgtthue: 8000 }, [], null);
+  assert.deepEqual([r2.dong[0].so_tien, r2.thue[0].pt_thue, r2.thue[0].tien_thue], [100000, '8', 8000]);
+});

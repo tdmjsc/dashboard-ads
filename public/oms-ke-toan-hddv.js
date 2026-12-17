@@ -22,7 +22,7 @@ const boDauHd = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').re
       .hdf .sp { display:none; }
       .hdf #hdPhien { flex:1 1 100%; text-align:left !important; }
       #hdTb .mif { flex:1 1 100%; } #hdTb .mif select { flex:1; }
-      #hdTb #hdLapNhieu { flex:1 1 100%; }
+      #hdTb #hdLapNhieu, #hdTb #hdDdNhieu { flex:1 1 100%; }
       .hdCapRow #hdCv { order:3; flex:1 1 100%; width:auto; min-width:0; }
       .hdCapRow #hdCap { min-width:200px; }
     }`;
@@ -41,7 +41,7 @@ function hddvView() {
       <div class="tb" id="hdTb"><div class="search"><input id="hdQ" placeholder="Nhập từ khóa tìm kiếm"></div>
         <label class="mif">TT hạch toán: <select id="hdHt"><option value="chua">Chưa hạch toán</option><option value="da">Đã hạch toán</option><option value="">Tất cả</option></select></label>
         <span id="hdSelBar" class="hint"></span><span class="sp"></span>
-        <button class="gbtn hidden" id="hdLapNhieu">Lập chứng từ mua hàng</button><button class="ib" id="hdRef" title="Tải lại danh sách đã lấy">⟳</button><button class="ib" id="hdXuat" title="Xuất khẩu Excel (CSV)">⇩</button></div>
+        <button class="gbtn hidden" id="hdLapNhieu">Lập chứng từ mua hàng</button><button class="wbtn hidden" id="hdDdNhieu">Đánh dấu đã hạch toán</button><button class="ib" id="hdRef" title="Tải lại danh sách đã lấy">⟳</button><button class="ib" id="hdXuat" title="Xuất khẩu Excel (CSV)">⇩</button></div>
       <div class="tblWrap"><table class="g" id="hdTbl"><thead><tr><th class="ck"><input type="checkbox" id="hdAll"></th><th>Ngày hóa đơn</th><th>Số hóa đơn</th><th>Ký hiệu</th><th>Người bán</th><th>MST người bán</th>
         <th class="num">Tiền chưa thuế</th><th class="num">Tiền thuế</th><th class="num">Tổng tiền</th><th>TT hóa đơn</th><th>Loại hóa đơn</th><th>TT hạch toán</th><th class="act">Chức năng</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
       <div class="pager"><span>Tổng số: <b id="hdTong">0</b></span><span class="sp"></span>Số dòng/trang
@@ -59,6 +59,7 @@ function hddvView() {
   $('hdFirst').onclick = trang(() => 1); $('hdPrev').onclick = trang(p => p - 1); $('hdNext').onclick = trang(p => p + 1); $('hdLast').onclick = trang((p, n) => n);
   $('hdAll').onchange = () => { hdTrang().forEach(x => { if (x.ht) return; $('hdAll').checked ? HD.sel.add(x.id) : HD.sel.delete(x.id); }); hdVe(); };
   $('hdLapNhieu').onclick = hdLapNhieu;
+  $('hdDdNhieu').onclick = () => { const ds = HD.items.filter(x => HD.sel.has(x.id) && !x.ht); if (ds.length) xacNhan(`Đánh dấu ${ds.length} hóa đơn là đã hạch toán?`, () => hdDanhDau(ds), 'Đánh dấu'); };
   $('hdXuat').onclick = hdXuat;
   $('hdTbl').onclick = hdClick;
   hdPhien();
@@ -166,7 +167,9 @@ function hdVe() {
       <td><span class="tag" style="${huy ? 'border-color:#fca5a5;color:#b91c1c;background:#fef2f2' : ''}">● ${esc(HD_TT[x.tthai] || '—')}</span></td>
       <td>${esc(HD_LOAI[x.ttxly] || '')}</td>
       <td>${x.ht ? '<span class="tag">● Đã hạch toán</span>' : '<span class="tag gr">● Chưa hạch toán</span>'}</td>
-      <td class="act">${x.ht ? `<a href="#" data-ct="${x.ht.id}">Xem ${esc(x.ht.so_ct)}</a>` : '<a href="#" data-lap="1">Lập chứng từ mua hàng</a>'}</td></tr>`;
+      <td class="act" style="white-space:nowrap">${x.ht?.tay ? `<span class="hint" title="${esc(x.ht.tay)}">Đánh dấu tay</span> · <a href="#" data-bodd="1">Bỏ đánh dấu</a>`
+        : x.ht ? `<a href="#" data-ct="${x.ht.id}" data-tien="${x.ht.tien ? 1 : ''}">Xem ${esc(x.ht.so_ct)}</a>`
+        : '<a href="#" data-lap="1">Lập chứng từ mua hàng</a> <a href="#" data-menu="1" title="Chức năng khác" style="padding:0 4px">▾</a>'}</td></tr>`;
   }).join('') || `<tr><td colspan="13" class="empty">Không có hóa đơn${HD.items.length ? '' : ' — bấm "Lấy dữ liệu" để kéo hóa đơn mua vào từ cổng thuế'}</td></tr>`;
   const sum = k => all.reduce((a, x) => a + (x[k] || 0), 0);
   $('hdTbl').tFoot.innerHTML = all.length ? `<tr><td></td><td>Tổng</td><td colspan="4"></td><td class="num">${fmt(sum('tgtcthue'))}</td><td class="num">${fmt(sum('tgtthue'))}</td><td class="num">${fmt(sum('tong'))}</td><td colspan="4"></td></tr>` : '';
@@ -175,6 +178,7 @@ function hdVe() {
   $('hdPgInfo').textContent = all.length ? `${(HD.page - 1) * HD.size + 1} - ${Math.min(all.length, HD.page * HD.size)}` : '';
   $('hdSelBar').textContent = HD.sel.size ? `Đã chọn ${HD.sel.size} hóa đơn` : '';
   $('hdLapNhieu').classList.toggle('hidden', !HD.sel.size);
+  $('hdDdNhieu').classList.toggle('hidden', !HD.sel.size);
   $('hdLapNhieu').textContent = `Lập chứng từ mua hàng (${HD.sel.size})`;
 }
 function hdClick(e) {
@@ -183,17 +187,66 @@ function hdClick(e) {
   if (e.target.type === 'checkbox') { e.target.checked ? HD.sel.add(x.id) : HD.sel.delete(x.id); return hdVe(); }
   const a = e.target.closest('a'); if (!a) return;
   e.preventDefault();
-  if (a.dataset.ct) return hOpen({ id: Number(a.dataset.ct) }, true);
+  if (a.dataset.ct) return a.dataset.tien ? openCt({ id: Number(a.dataset.ct) }, true) : hOpen({ id: Number(a.dataset.ct) }, true);
   if (a.dataset.xem) return hdXem(x);
   if (a.dataset.lap) return hdLap(x);
+  if (a.dataset.bodd) return hdDanhDau([x], true);
+  if (a.dataset.menu) {
+    e.stopPropagation();
+    // Như MISA (menu ▾ cạnh "Lập chứng từ mua hàng" ở Xử lý hóa đơn đầu vào)
+    popMenu(a, [
+      { t: 'Lập CT giảm giá hàng mua', tip: 'Hóa đơn điều chỉnh giảm của người bán: giảm công nợ phải trả, không qua kho', f: () => hdLap(x, 'gg') },
+      { t: 'Lập phiếu chi tiền mặt', tip: 'Phiếu chi "Chi mua ngoài có hóa đơn", điền sẵn hóa đơn ở tab thuế', f: () => hdLapChi(x, 'tm') },
+      { t: 'Lập ủy nhiệm chi', tip: 'Ủy nhiệm chi "Chi mua ngoài có hóa đơn", điền sẵn hóa đơn ở tab thuế', f: () => hdLapChi(x, 'nh') },
+      { t: 'Nhận hóa đơn', tip: 'Gắn hóa đơn này vào chứng từ mua hàng đã lập mà chưa nhận hóa đơn', f: () => hdNhanHd(x) },
+      { t: 'Đánh dấu đã hạch toán', tip: 'Hóa đơn đã hạch toán ở chỗ khác / không cần hạch toán', f: () => hdDanhDau([x]) },
+      { t: 'Xem', f: () => hdXem(x) }]);
+  }
+}
+async function hdLapChi(x, so) {
+  try {
+    const r = await api('/oms/api/kt/hddv/chi', { cn: CN, id: x.id });
+    if (r.da) { x.ht = r.da; hdVe(); return toast(`Hóa đơn này đã có chứng từ ${r.da.so_ct}`, 1); }
+    await openCt({ loai_ct: so === 'tm' ? 'tm_chi_4' : 'nh_chi_5', from: r });
+  } catch (e) { if (!hdCanDn(e, () => hdLapChi(x, so))) toast(e.message, 1); }
+}
+async function hdDanhDau(ds, bo) {
+  try {
+    await api('/oms/api/kt/hddv/danh-dau', { cn: CN, ids: ds.map(x => x.id), bo: !!bo });
+    toast(bo ? 'Đã bỏ đánh dấu' : `Đã đánh dấu ${ds.length} hóa đơn là đã hạch toán`);
+    hdTai();
+  } catch (e) { toast(e.message, 1); }
+}
+// Nhận hóa đơn: chọn chứng từ mua hàng chưa nhận HĐ (cùng nhà cung cấp lên đầu) rồi ghi số / ký hiệu / ngày HĐ vào đó
+async function hdNhanHd(x) {
+  let ds;
+  try { ds = (await api(`/oms/api/kt/hang?cn=${CN}&view=mua_nhan&size=500&page=1`)).rows || []; } catch (e) { return toast(e.message, 1); }
+  const cung = r => String(r.mst || '').trim() === String(x.nbmst).trim() || boDauHd(r.dt_ten) === boDauHd(x.nbten);
+  ds.sort((a, b) => cung(b) - cung(a) || Math.abs(a.tong_tt - x.tong) - Math.abs(b.tong_tt - x.tong));
+  if (!ds.length) return toast('Không có chứng từ mua hàng nào chưa nhận hóa đơn', 1);
+  let chon = cung(ds[0]) ? ds[0].id : 0;
+  openModal(`Nhận hóa đơn ${x.ky} số ${x.shdon}`, `<div class="hint" style="margin-bottom:8px">${esc(x.nbten)} · MST ${esc(x.nbmst)} · ${dmy(x.ngay)} · Tổng tiền <b>${fmt(x.tong)}</b>. Chọn chứng từ mua hàng (đã lập, chưa nhận hóa đơn) để gắn hóa đơn này.</div>
+    <div style="max-height:50vh;overflow:auto"><table class="g" id="hdNhTbl"><thead><tr><th></th><th>Ngày</th><th>Số CT</th><th>Nhà cung cấp</th><th class="num">Tổng tiền</th></tr></thead><tbody>
+    ${ds.map(r => `<tr data-id="${r.id}" style="cursor:pointer"><td><input type="radio" name="hdNh" value="${r.id}" ${r.id === chon ? 'checked' : ''}></td><td>${dmy(r.ngay_ht)}</td><td>${esc(r.so_ct)}</td>
+      <td>${esc(r.dt_ten)}${cung(r) ? ' <span class="tag">cùng NCC</span>' : ''}</td><td class="num">${fmt(r.tong_tt)}${Math.abs(r.tong_tt - x.tong) > 1 ? ' <span class="hint">(lệch ' + fmt(r.tong_tt - x.tong) + ')</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`,
+  [['Nhận hóa đơn', async () => {
+    const id = Number(document.querySelector('input[name=hdNh]:checked')?.value) || 0;
+    if (!id) return toast('Chọn 1 chứng từ', 1);
+    try {
+      await api(`/oms/api/kt/hang/${id}/nhan-hd`, { so_hd: x.shdon, ky_hieu_hd: x.ky, ngay_hd: x.ngay, mst: x.nbmst });
+      closeModal(); toast('Đã nhận hóa đơn'); hdTai();
+    } catch (e) { toast(e.message, 1); }
+  }]], '760px');
+  $('hdNhTbl').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) tr.querySelector('input').checked = true; };
 }
 const hdCanDn = (e, lai) => { if (e.data?.canDangNhap) { hdDangNhap(lai); return true; } return false; };
 // Mở form chứng từ mua hàng điền sẵn (chưa lưu; kế toán kiểm tra rồi Cất)
-async function hdLap(x) {
+async function hdLap(x, kieu) {
   try {
-    const r = await api('/oms/api/kt/hddv/body', { cn: CN, id: x.id });
+    const r = await api('/oms/api/kt/hddv/body', { cn: CN, id: x.id, kieu });
     if (r.da) { x.ht = r.da; hdVe(); return toast(`Hóa đơn này đã có chứng từ ${r.da.so_ct}`, 1); }
     await hOpen({ from: r.hd, dong: r.dong });
+    if (kieu === 'gg') return toast('Chọn ô "Chứng từ mua hàng gốc" (nếu có) rồi Cất', 0);
     if (r.hd.chuaGhepSp) toast(`${r.hd.chuaGhepSp} dòng chưa ghép được mã hàng — lập "Mua hàng không qua kho"; muốn nhập kho thì chọn mã hàng và đổi loại chứng từ`, 1);
   } catch (e) { if (!hdCanDn(e, () => hdLap(x))) toast(e.message, 1); }
 }

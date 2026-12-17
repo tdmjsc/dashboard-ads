@@ -609,6 +609,10 @@ async function openCt(opt, view = false) {
       ct = { id: 0, loai_ct: opt.loai_ct, ngay_ht: INIT.homNay, ngay_ct: INIT.homNay, so_ct: '', ly_do: opt.ly_do || defLyDo(l), kem_theo: 0,
         tk_id: opt.tk_id || (l.tk && TKA().length === 1 ? TKA()[0].id : 0), tk_den_id: 0, tong_tien: opt.so_tien || 0 };
       dong = [{ dien_giai: ct.ly_do, so_tien: opt.so_tien || 0, cp_khl: 0, khoan_muc: '' }];
+      if (opt.from) { // điền sẵn (vd "Lập phiếu chi" từ hoá đơn đầu vào): ct + dòng hạch toán + dòng thuế
+        Object.assign(ct, opt.from.ct || {}); dong = (opt.from.dong || []).map(d => ({ ...d })); thue = (opt.from.thue || []).map(x => ({ ...x }));
+        ct.tong_tien = dong.reduce((a, d) => a + (Number(d.so_tien) || 0), 0) + thue.reduce((a, x) => a + (Number(x.tien_thue) || 0), 0);
+      }
       if (l.hd) {
         dong = [];
         if (opt.hd) { // từ danh sách Mua / Bán hàng: "Thu tiền" / "Trả tiền"
@@ -619,7 +623,7 @@ async function openCt(opt, view = false) {
       }
     }
   } catch (e) { return toast(e.message, 1); }
-  F = { ct, dong, thue, khongThue: !!ct.id && !opt.nhanBan && !thue.length, view, dirty: false, kiemKeId: opt.kiemKeId || 0, dgTheo: !opt.id, tab: 'ht' };
+  F = { ct, dong, thue, khongThue: !!ct.id && !opt.nhanBan && !thue.length, view, dirty: false, kiemKeId: opt.kiemKeId || 0, dgTheo: !opt.id && !opt.from, tab: 'ht' };
   if (!ct.id || opt.nhanBan) await layso();
   renderForm();
   $('frm').classList.remove('hidden');
