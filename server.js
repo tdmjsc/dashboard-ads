@@ -1243,8 +1243,13 @@ app.use((req, res, next) => {
       return res.redirect('/');
     }
   }
+  // AI Ads (ads-ai.js, ads-ai-tu-lai.js): đang thử nghiệm, chỉ admin (người dùng yêu cầu 18/12/2026)
+  if ((p === '/ads-ai.html' || p.startsWith('/api/ads-alert/ai')) && me.role !== 'admin') {
+    if (p.startsWith('/api/')) return res.status(403).json({ ok: false, error: 'AI Ads đang thử nghiệm: chỉ admin dùng được.' });
+    return res.redirect('/');
+  }
   // Cảnh báo camp qua Telegram (ads-alert.js): kế toán không dùng (người dùng chọn 3/11/2026)
-  if ((p === '/ads-alert.html' || p.startsWith('/api/ads-alert')) && me.role === 'admin' && me.khongBoGhim) {
+  if ((p === '/ads-alert.html' || p === '/ads-ai.html' || p.startsWith('/api/ads-alert')) && me.role === 'admin' && me.khongBoGhim) {
     if (p.startsWith('/api/')) return res.status(403).json({ ok: false, error: 'Kế toán không dùng mục Cảnh báo Telegram.' });
     return res.redirect('/');
   }
@@ -3444,28 +3449,32 @@ async function productSpend(since, until, sbNames) {
 // Ô "Tìm theo sản phẩm" trang Ads (người dùng yêu cầu 4/12/2026): SP OMS của từng chiến dịch trong khoảng ngày.
 // Mỗi nhóm đang chạy hoặc có chi tiêu (không có nhóm thì cả camp) ghép SP như productSpend, nhưng theo danh sách SP OMS.
 // Trả { products: [tên SP], camps: { [campaign_id]: [tên SP] } }. Dữ liệu Ads lấy từ cache (trang đã nạp trước đó).
+async function campProducts(since, until) {
+  const [camps, orders, links, omsProds] = await Promise.all([
+    cachedCampaigns(since, until) || getCampaigns(since, until),
+    _callG(global.__omsAdsetProductsRange, since, until),
+    _callG(global.__omsLinkProducts),
+    _callG(global.__omsProductList),
+  ]);
+  const names = omsProds.map(p => p.ten_sp).filter(Boolean);
+  const assign = productAssigner(names, orders, links, omsProds);
+  const out = {};
+  for (const c of camps || []) {
+    const sets = (c.adsets || []).filter(a => a.on || +a.spent > 0);
+    const units = sets.length ? sets : [null];
+    const sps = new Set();
+    for (const a of units) { const { sp } = assign(c, a, a && units.length > 1); if (sp) sps.add(sp); }
+    if (sps.size) out[String(c.id)] = [...sps];
+  }
+  return { products: [...new Set(names)], camps: out };
+}
+global.__campProducts = campProducts;   // AI tự lái (ads-ai-tu-lai.js): so sánh AI với người theo SP
 app.get('/api/ads/camp-products', async (req, res) => {
   try {
     const { since, until } = req.query;
     const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
     if (!isDay(since) || !isDay(until)) return res.status(400).json({ ok: false, error: 'Sai ngày' });
-    const [camps, orders, links, omsProds] = await Promise.all([
-      cachedCampaigns(since, until) || getCampaigns(since, until),
-      _callG(global.__omsAdsetProductsRange, since, until),
-      _callG(global.__omsLinkProducts),
-      _callG(global.__omsProductList),
-    ]);
-    const names = omsProds.map(p => p.ten_sp).filter(Boolean);
-    const assign = productAssigner(names, orders, links, omsProds);
-    const out = {};
-    for (const c of camps || []) {
-      const sets = (c.adsets || []).filter(a => a.on || +a.spent > 0);
-      const units = sets.length ? sets : [null];
-      const sps = new Set();
-      for (const a of units) { const { sp } = assign(c, a, a && units.length > 1); if (sp) sps.add(sp); }
-      if (sps.size) out[String(c.id)] = [...sps];
-    }
-    res.json({ ok: true, products: [...new Set(names)], camps: out });
+    res.json({ ok: true, ...(await campProducts(since, until)) });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 

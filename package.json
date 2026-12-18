@@ -2,8 +2,12 @@
   "name": "dashboard-meta-ads",
   "version": "1.0.0",
   "type": "module",
-  "scripts": { "start": "node server.js", "test": "node --test test/*.test.mjs" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.mjs"
+  },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "express-session": "^1.18.0",

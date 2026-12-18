@@ -1295,6 +1295,13 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
   // /start cv… (ads-alert.js chuyển sang). Trả câu trả lời.
   // Cho module khác (giao-viec.js) gửi thông báo tới username / '@admin' (đẩy OMS + Telegram)
   global.__cvThongBao = (to, msg) => thongBao(to, msg);
+  // Dùng chung AI (cài ở Công Việc → Cài đặt → AI) cho trang AI Ads (ads-ai.js). Cần bật AI + có key.
+  global.__aiGoi = async (messages, opts) => {
+    const c = await cfg();
+    if (c.ai_bat !== '1' || !c.ai_key) throw new Error('Chưa bật AI: Công Việc → Cài đặt → AI (bật + nhập API key)');
+    return goiAI(c, messages, opts);
+  };
+  global.__aiInfo = async () => { const c = await cfg(); return { bat: c.ai_bat === '1' && !!c.ai_key, model: c.ai_model, base: c.ai_base }; };
   global.__cvTgStart = async (ma, msg, bot = 'ads') => {
     await ensure();
     const [r] = await db('SELECT username, het FROM oms_cv_tg_ma WHERE ma=?', [ma]);

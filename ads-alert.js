@@ -31,6 +31,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { jsonStore } from './json-store.js';
+import { mountAdsAi } from './ads-ai.js';
 
 const TG_MAX = 4000;
 const LOG_MAX = 200;
@@ -686,6 +687,7 @@ export function mountAdsAlert(app, {
     if (String(cq.data || '').startsWith('cv|')) return global.__cvTgCallback ? global.__cvTgCallback(cq, global.__tgAds)
       : tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'Công Việc chưa sẵn sàng, thử lại sau.' });
     if (String(cq.data || '').startsWith('n|')) return onPad(cq);
+    if (String(cq.data || '').startsWith('ai|')) return adsAi.onCallback(cq, global.__tgAds.loginOfTg);
     const parts = String(cq.data || '').split('|');
     if (parts.length === 4) parts.splice(2, 0, 'c');   // nút của tin cũ (trước khi báo theo nhóm): a|việc|acc|camp
     const [, act, k, acc, id, val] = parts;
@@ -879,6 +881,10 @@ export function mountAdsAlert(app, {
       return { ok: false, error: metaMsg(e) };
     }
   }
+  // AI Ads (ads-ai.js): AI đề xuất ngân sách (người duyệt) + AI dựng camp để TẮT — dùng chung ctlInfo / ctlDo / quyền
+  const adsAi = mountAdsAi(app, { express, DATA_DIR, getCampaigns, fbGet, fbPost, tokenForAcc, employeesOfLogin, detectEmployee, accountName,
+    ctlInfo, ctlDo, omsToday, recipients: (u, cfg) => { reload(); return recipients(u, cfg); }, say, tg, addLog,
+    alertCfg: () => { reload(); return STORE.cfg; }, tax: TAX, publicUrl: PUBLIC_URL, token });
   app.get('/api/ads-alert/ctl', async (req, res) => res.json(await ctlInfo(user(req).user, req.query)));
   app.post('/api/ads-alert/ctl', express.json(), async (req, res) => res.json(await ctlDo(user(req).user, req.body || {}, 'web')));
 

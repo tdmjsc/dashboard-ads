@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="vi" data-ui="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>AI Ads</title>
+<style>
+  *{box-sizing:border-box;}
+  body{margin:0;background:#1A2332;color:#F1FAEE;font-family:Inter,system-ui,sans-serif;}
+  header{background:#141C28;border-bottom:1px solid rgba(255,255,255,.08);padding:14px 20px;position:sticky;top:0;z-index:20;}
+  .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  h1{font-size:17px;margin:0;font-weight:600;margin-right:auto;}
+  .link{color:#A8DADC;text-decoration:none;font-size:13px;padding:7px 11px;border:1px solid rgba(168,218,220,.25);border-radius:8px;white-space:nowrap;}
+  .tabs{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;}
+  .tab{background:none;border:1px solid rgba(255,255,255,.15);color:#D0E3E1;border-radius:8px;padding:7px 14px;font-size:13px;cursor:pointer;font-family:inherit;}
+  .tab.on{background:#2D8B8B;border-color:#2D8B8B;color:#fff;}
+  main{padding:20px;max-width:1080px;margin:0 auto;}
+  .card{background:#233142;border:1px solid rgba(255,255,255,.07);border-radius:13px;margin-bottom:18px;overflow:hidden;}
+  .card-h{padding:13px 18px;border-bottom:1px solid rgba(255,255,255,.07);font-weight:600;font-size:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .card-h .t{margin-right:auto;}
+  .body{padding:16px 18px;font-size:13.5px;line-height:1.55;color:#D0E3E1;}
+  .body p{margin:0 0 10px;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;}
+  label{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:#A3BFC0;font-weight:600;}
+  label.chk{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#D0E3E1;}
+  input,select,textarea{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#F1FAEE;border-radius:8px;padding:8px 10px;font-size:13.5px;font-family:inherit;color-scheme:dark;min-width:0;width:100%;}
+  input[type=checkbox]{width:auto;}
+  textarea{min-height:90px;resize:vertical;}
+  .btn{background:#2D8B8B;color:#fff;border:none;border-radius:8px;padding:9px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
+  .btn:disabled{opacity:.45;cursor:not-allowed;}
+  .btn.ghost{background:none;border:1px solid rgba(255,255,255,.18);color:#D0E3E1;}
+  .btn.red{background:#b9473a;} .btn.sm{padding:5px 10px;font-size:12px;}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;}
+  .msg{font-size:12.5px;} .err{color:#ff9b8a;} .ok{color:#7BE3B5;} .mute{color:#8EAAAB;}
+  .tbl-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left;vertical-align:top;}
+  th{font-size:11px;color:#A3BFC0;text-transform:uppercase;letter-spacing:.4px;font-weight:600;}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap;}
+  .up{color:#7BE3B5;} .dn{color:#ffb38a;}
+  .hidden{display:none !important;}
+  .warn{background:rgba(255,190,90,.1);border:1px solid rgba(255,190,90,.3);border-radius:10px;padding:10px 12px;font-size:13px;color:#ffd79a;margin-bottom:14px;}
+  .mau{font-size:12.5px;color:#A3BFC0;background:rgba(255,255,255,.04);border-radius:8px;padding:10px 12px;margin-top:10px;}
+  .plan td input,.plan td select{padding:6px 8px;font-size:13px;}
+  .plan input.ten{min-width:150px;} .plan select{min-width:92px;} .plan input.st{min-width:160px;}
+  @media (max-width:600px){header{padding:12px 14px;} main{padding:14px;} th,td{padding:7px 8px;}}
+</style>
+<link rel="stylesheet" href="/ui.css"><script src="/ver.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>🤖 AI Ads <span class="pill" style="background:rgba(255,190,90,.15);color:#ffd79a">thử nghiệm</span></h1>
+    <a class="link" href="/ads-alert.html">🔔 Cảnh báo Telegram</a>
+    <a class="link" href="/">← Trang Ads</a>
+  </div>
+  <div class="tabs">
+    <button class="tab on" data-tab="ns" onclick="tab('ns')">💰 AI đề xuất ngân sách</button>
+    <button class="tab" data-tab="camp" onclick="tab('camp')">🚀 Lên camp (nhiều camp)</button>
+    <button class="tab hidden" data-tab="tl" id="tabTl" onclick="tab('tl')">🧪 Nhân viên AI tự lái</button>
+  </div>
+</header>
+<main>
+  <div class="warn hidden" id="aiWarn"></div>
+
+  <!-- ===== Tab ngân sách ===== -->
+  <section id="t-ns">
+    <div class="card">
+      <div class="card-h"><span class="t">AI xét ngân sách các camp / nhóm đang chạy</span>
+        <button class="btn" id="btnRun" onclick="chay()">🤖 Chạy AI ngay</button></div>
+      <div class="body">
+        <p class="mute">AI đọc chi tiêu (sau thuế) + đơn OMS hôm nay và hôm qua của từng ngân sách (nhóm có ngân sách riêng; camp CBO tính cả camp),
+          so với ngưỡng ở trang Cảnh báo Telegram, rồi đề xuất tăng / giảm. <b>Chỉ khi bạn bấm Đồng ý mới đổi trên Meta</b> (đọc lại Meta, kiểm tra quyền, chặn vượt ngân sách tối đa).
+          Đề xuất hết hạn sau 3 giờ; ngân sách trên Meta đã bị đổi thì từ chối.</p>
+        <span class="msg" id="runMsg"></span>
+      </div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Lúc</th><th>Camp / nhóm</th><th class="num">Hôm nay</th><th class="num">Hôm qua</th><th class="num">Ngân sách</th><th>Lý do AI</th><th></th></tr></thead>
+        <tbody id="deList"><tr><td colspan="7" class="mute">Đang tải…</td></tr></tbody>
+      </table></div>
+    </div>
+
+    <div class="card hidden" id="cfgCard">
+      <div class="card-h"><span class="t">Tự chạy (admin)</span><span class="msg" id="cfgMsg"></span></div>
+      <div class="body">
+        <div class="grid">
+          <label class="chk"><input type="checkbox" id="cOn"> Tự chạy theo giờ + gửi Telegram (nút Đồng ý / Bỏ qua)</label>
+          <label>Giờ chạy (giờ VN, cách nhau dấu phẩy)<input id="cGio" placeholder="10:00, 14:00, 18:00"></label>
+          <label>Đổi tối đa ±% mỗi lần<input id="cMaxPct" inputmode="numeric"></label>
+          <label>Chỉ xét ngân sách đã chi hôm nay ≥ (đ)<input id="cMinSpend" inputmode="numeric"></label>
+          <label>Tối đa số ngân sách / lần<input id="cMaxUnits" inputmode="numeric"></label>
+        </div>
+        <div class="row"><button class="btn" onclick="luuCfg()">Lưu</button><span class="msg mute" id="mocInfo"></span></div>
+        <p class="mute" style="margin-top:10px">Tin Telegram gửi cho NV của camp + lead (+ admin nếu bật "Admin nhận cảnh báo mọi camp" ở trang Cảnh báo Telegram). Mỗi người phải kết nối Telegram ở trang đó.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Tab lên camp ===== -->
+  <section id="t-camp" class="hidden">
+    <div class="card">
+      <div class="card-h"><span class="t">1. Chọn camp mẫu</span></div>
+      <div class="body">
+        <p class="mute">Camp mới lấy <b>cài đặt của camp mẫu</b>: mục tiêu, pixel, tối ưu, đối tượng, bài viết. Mọi thứ được tạo ở trạng thái <b>TẮT</b>; anh xem lại trên Ads Manager rồi tự bật.
+          Không cần AI: gõ danh sách camp ở bước 2 là tạo được nhiều camp một lúc.</p>
+        <div class="grid">
+          <label>Tài khoản quảng cáo<select id="acc" onchange="taiMau()"></select></label>
+          <label>Camp mẫu<select id="mau" onchange="docMauCT()"><option value="">— chọn tài khoản trước —</option></select></label>
+        </div>
+        <div id="mauInfo" class="mau hidden"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><span class="t">2. Danh sách camp cần lên</span></div>
+      <div class="body">
+        <label>Nhập nhanh — mỗi dòng 1 camp: <span style="font-weight:400">tên (sau mã NV) | bài viết (trống = bài của mẫu) | ngân sách mỗi nhóm | số nhóm</span>
+          <textarea id="nhanh" placeholder="Hud ô tô 18/12 | 123456789_987654321 | 300k | 2&#10;Vòng tay test | | 200k&#10;Gel đuổi chuột | 120210000000000 | 500k | 3"></textarea></label>
+        <div class="row">
+          <button class="btn" onclick="themNhanh()">➕ Thêm vào danh sách</button>
+          <button class="btn ghost" onclick="themTrong()">➕ Thêm 1 camp trống</button>
+          <span class="mute" style="font-size:12px">hoặc dùng AI:</span>
+          <input id="moTa" style="flex:1;min-width:220px;width:auto" placeholder="Mô tả cho AI, vd: test Hud 3 nhóm nam 25-45 thích ô tô / tài xế / rộng, 300k">
+          <button class="btn ghost" id="btnPlan" onclick="lapKeHoach()">🤖 AI lập kế hoạch</button>
+        </div>
+        <span class="msg" id="planMsg"></span>
+      </div>
+      <div id="campBox"></div>
+      <div class="body">
+        <div class="row" style="margin-top:0">
+          <button class="btn" id="btnTao" onclick="taoTatCa()">🚀 Tạo tất cả trên Meta (để TẮT)</button>
+          <button class="btn ghost sm" onclick="xoaDaTao()">Bỏ camp đã tạo khỏi danh sách</button>
+          <span class="msg" id="taoMsg"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><span class="t">Camp đã tạo từ đây</span></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Lúc</th><th>Camp</th><th>NV</th><th>Camp mẫu</th><th class="num">Nhóm</th><th>Người tạo</th></tr></thead>
+        <tbody id="campList"><tr><td colspan="6" class="mute">Đang tải…</td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+  <!-- ===== Tab nhân viên AI tự lái (admin) ===== -->
+  <section id="t-tl" class="hidden">
+    <div class="warn hidden" id="tlWarn"></div>
+    <div class="card">
+      <div class="card-h"><span class="t">🧪 Nhân viên AI tự lái</span><span id="tlTrangThai" class="pill"></span>
+        <button class="btn sm" id="btnTlChay" onclick="tlChay()">▶ Chạy 1 lượt ngay</button>
+        <button class="btn red sm" onclick="tlTatHet()">🛑 Tắt hết camp AI</button></div>
+      <div class="body">
+        <p class="mute">AI tự lên camp, tự đổi ngân sách / tắt / bật nhóm, tự viết thêm quảng cáo và thêm nhóm mới — <b>không cần duyệt</b>. Máy chủ chặn cứng:
+          tổng ngân sách ngày các nhóm AI đang bật ≤ trần, mỗi lần đổi ±%, ngân sách tối thiểu; chi tiêu hôm nay vượt trần × hệ số cầu dao thì tắt hết nhóm AI tới hết ngày.
+          Mọi việc báo Telegram (nút ⏸ Dừng AI). Camp của AI = camp ở TK đã chọn có tên bắt đầu bằng mã bên dưới.</p>
+        <div id="tlInfo" class="mute" style="font-size:12.5px"></div>
+        <span class="msg" id="tlMsg"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><span class="t">Cài đặt</span><span class="msg" id="tlCfgMsg"></span></div>
+      <div class="body">
+        <div class="grid">
+          <label class="chk"><input type="checkbox" id="tOn"> Bật tự lái (chạy theo nhịp)</label>
+          <label>Tài khoản quảng cáo của AI<select id="tAcc" onchange="tlTaiMau()"></select></label>
+          <label>Mã đầu tên camp<input id="tMa" maxlength="10"></label>
+          <label>Trần tổng ngân sách ngày (đ)<input id="tTran" inputmode="numeric"></label>
+          <label>Cầu dao: chi hôm nay > trần ×<input id="tNgat" inputmode="decimal"></label>
+          <label>Đổi ngân sách tối đa ±%<input id="tPct" inputmode="numeric"></label>
+          <label>Ngân sách nhóm tối thiểu (đ)<input id="tMinNS" inputmode="numeric"></label>
+          <label>Nhịp tự lái (phút)<input id="tNhip" inputmode="numeric"></label>
+          <label>Tối đa việc / lượt<input id="tMaxViec" inputmode="numeric"></label>
+          <label>Khung giờ VN (từ – đến)<span style="display:flex;gap:6px"><input id="tGioTu" inputmode="numeric"><input id="tGioDen" inputmode="numeric"></span></label>
+        </div>
+        <div class="row"><button class="btn" onclick="tlLuu()">Lưu</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><span class="t">🚀 AI lên camp</span></div>
+      <div class="body">
+        <p class="mute">Lấy cài đặt + ảnh / video của <b>camp mẫu</b>; Claude chọn đối tượng cho từng nhóm và viết 2 nội dung quảng cáo / nhóm (bài ẩn, không đăng lên tường trang).
+          Nên dùng <b>trang đích riêng cho AI</b> (bản sao Ladipage, đăng ký link ở OMS với NV "AI") để đơn không bị tính cho NV khác.</p>
+        <div class="grid">
+          <label>Camp mẫu (ở TK của AI)<select id="tMau"><option value="">— chọn TK ở Cài đặt —</option></select></label>
+          <label>Tên sản phẩm<input id="tSp"></label>
+          <label>Link trang đích<input id="tLink" placeholder="https://…"></label>
+          <label>Số nhóm<input id="tSoNhom" inputmode="numeric" value="2"></label>
+          <label>Ngân sách mỗi nhóm (đ/ngày)<input id="tNsNhom" inputmode="numeric" value="150.000"></label>
+          <label class="chk"><input type="checkbox" id="tBat" checked> Bật chạy ngay</label>
+        </div>
+        <label style="margin-top:12px">Thông tin sản phẩm cho AI viết (công dụng, giá, ưu đãi, quà, bảo hành… — AI chỉ dùng thông tin này)
+          <textarea id="tThongTin"></textarea></label>
+        <div class="row"><button class="btn" id="btnLen" onclick="tlLenCamp()">🚀 AI lên camp</button><span class="msg" id="tlLenMsg"></span></div>
+        <div id="tlLenKq"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><span class="t">📊 So sánh AI với người</span>
+        <input type="date" id="sTu" style="width:auto"> <input type="date" id="sDen" style="width:auto">
+        <select id="sSp" style="width:auto;max-width:260px"><option value="">Mọi sản phẩm</option></select>
+        <button class="btn sm" onclick="tlSoSanh()">Xem</button></div>
+      <div class="body mute" style="font-size:12.5px;padding-bottom:0">Chi = chi tiêu sau thuế; Đơn = đơn về OMS ghép theo chiến dịch (UTM); Chốt / doanh thu = đơn Đã chốt, Đang ship, Ship thành công.
+        Lọc theo SP: camp có nhóm được ghép SP đó (cả chi tiêu của camp nhiều SP). <span id="sNote"></span></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Ai chạy</th><th class="num">Camp</th><th class="num">Chi</th><th class="num">Đơn</th><th class="num">CPA</th><th class="num">Chốt</th><th class="num">Tỷ lệ chốt</th><th class="num">CP / đơn chốt</th><th class="num">Doanh thu</th><th class="num">DT / chi</th></tr></thead>
+        <tbody id="sBody"><tr><td colspan="10" class="mute">Bấm Xem.</td></tr></tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><span class="t">📝 Nhật ký AI</span><button class="btn ghost sm" onclick="tlTai()">Tải lại</button></div>
+      <div id="tlLog"><div class="body mute">Đang tải…</div></div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(Number(n) || 0).toLocaleString('vi-VN');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const tg = iso => { const d = new Date(Date.parse(iso) + 7 * 3600e3).toISOString(); return d.slice(8, 10) + '/' + d.slice(5, 7) + ' ' + d.slice(11, 16); };
+async function api(url, body) {
+  const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (r.status === 401) { location.href = '/login?next=/ads-ai.html'; throw new Error('Hết phiên'); }
+  const j = await r.json().catch(() => ({ ok: false, error: 'Máy chủ trả dữ liệu lạ (HTTP ' + r.status + ')' }));
+  if (!j.ok) throw new Error(j.error || j.message || 'Lỗi');
+  return j;
+}
+function tab(t) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('t-ns').classList.toggle('hidden', t !== 'ns'); $('t-camp').classList.toggle('hidden', t !== 'camp'); $('t-tl').classList.toggle('hidden', t !== 'tl');
+  history.replaceState(null, '', '?tab=' + t);
+  if (t === 'camp' && !$('acc').options.length) { taiTk(); taiCamps(); veCamps(); }
+  if (t === 'tl') { if (!$('sTu').value) { const d = o => new Date(Date.now() + 7 * 3600e3 + o * 86400e3).toISOString().slice(0, 10); $('sTu').value = d(-6); $('sDen').value = d(0); } tlTai(); }
+}
+
+/* ---- Ngân sách ---- */
+const ST = { cho: ['Chờ duyệt', '#ffd79a'], ok: ['Đã đổi', '#7BE3B5'], bo: ['Bỏ qua', '#8EAAAB'], loi: ['Lỗi', '#ff9b8a'], het: ['Hết hạn', '#8EAAAB'], thay: ['Có đề xuất mới', '#8EAAAB'], dang: ['Đang đổi…', '#A8DADC'] };
+const cpa = (c, d) => d ? fmt(c / d) : '—';
+async function taiDe() {
+  try {
+    const { list } = await api('/api/ads-alert/ai/de-xuat');
+    $('deList').innerHTML = list.length ? list.map(d => {
+      const st = ST[d.st] || [d.st, '#ccc'];
+      return `<tr>
+        <td class="mute" style="white-space:nowrap">${tg(d.at)}<br><span style="font-size:11.5px">${esc(d.nguon === 'tự động' ? '⏰ tự động' : d.nguon)}</span></td>
+        <td><b>${esc(d.camp)}</b>${d.k === 's' ? `<br>↳ ${esc(d.ten)}` : ' <span class="mute">(CBO)</span>'}<br><span class="mute" style="font-size:12px">${esc(d.nv)} · ${esc(d.accName || d.acc)}</span></td>
+        <td class="num">${fmt(d.so.chi)} đ<br>${d.so.don} đơn · CPA ${cpa(d.so.chi, d.so.don)}</td>
+        <td class="num">${d.so.chiQua == null ? '—' : `${fmt(d.so.chiQua)} đ<br>${d.so.donQua} đơn · CPA ${cpa(d.so.chiQua, d.so.donQua)}`}</td>
+        <td class="num">${fmt(d.cu)} →<br><b class="${d.pct > 0 ? 'up' : 'dn'}">${fmt(d.moi)} (${d.pct > 0 ? '+' : ''}${d.pct}%)</b></td>
+        <td style="min-width:220px">${esc(d.lyDo)}${d.ketQua ? `<br><span class="mute" style="font-size:12px">${esc(d.ketQua)}</span>` : ''}</td>
+        <td style="white-space:nowrap">${d.st === 'cho'
+          ? `<button class="btn sm" onclick="xuLy('${d.pid}','ok',this)">✅ Đồng ý</button> <button class="btn ghost sm" onclick="xuLy('${d.pid}','bo',this)">Bỏ</button>`
+          : `<span class="pill" style="background:rgba(255,255,255,.06);color:${st[1]}">${st[0]}</span>${d.by ? `<br><span class="mute" style="font-size:11.5px">${esc(d.by)}</span>` : ''}`}</td></tr>`;
+    }).join('') : '<tr><td colspan="7" class="mute">Chưa có đề xuất. Bấm "Chạy AI ngay".</td></tr>';
+  } catch (e) { $('deList').innerHTML = `<tr><td colspan="7" class="err">${esc(e.message)}</td></tr>`; }
+}
+async function chay() {
+  $('btnRun').disabled = true; $('runMsg').className = 'msg mute'; $('runMsg').textContent = 'AI đang đọc số liệu và xét… (có thể mất 30–60 giây)';
+  try {
+    const r = await api('/api/ads-alert/ai/de-xuat/chay', {});
+    $('runMsg').className = 'msg ok';
+    $('runMsg').textContent = r.note || `AI đã xét ${r.xet} ngân sách, đề xuất ${r.list.length}.`;
+    taiDe();
+  } catch (e) { $('runMsg').className = 'msg err'; $('runMsg').textContent = e.message; }
+  $('btnRun').disabled = false;
+}
+async function xuLy(pid, act, btn) {
+  if (act === 'ok' && !confirm('Đổi ngân sách trên Meta theo đề xuất này?')) return;
+  btn.disabled = true;
+  try { const r = await api('/api/ads-alert/ai/de-xuat/xu-ly', { pid, act }); if (act === 'ok') alert(r.text); }
+  catch (e) { alert('❌ ' + e.message); }
+  taiDe();
+}
+async function luuCfg() {
+  try {
+    await api('/api/ads-alert/ai/cfg', { on: $('cOn').checked, gio: $('cGio').value.split(',').map(s => s.trim()).filter(Boolean),
+      maxPct: $('cMaxPct').value, minSpend: String($('cMinSpend').value).replace(/\D/g, ''), maxUnits: $('cMaxUnits').value });
+    $('cfgMsg').className = 'msg ok'; $('cfgMsg').textContent = 'Đã lưu'; init();
+  } catch (e) { $('cfgMsg').className = 'msg err'; $('cfgMsg').textContent = e.message; }
+}
+
+/* ---- Lên camp (nhiều camp một lúc) ---- */
+let MAU = null;      // { mau, tienTo, plan } của camp mẫu đang chọn
+let CAMPS = [];      // [{ ten_camp, bai, nhom: [...], st: ''|'dang'|'ok'|'loi', msg }]
+const parseTien = t => { const m = String(t || '').trim().toLowerCase().replace(/\s+/g, '').match(/^(\d+(?:[.,]\d+)*)(k|tr|m)?/); if (!m) return 0;
+  const v = m[2] ? Number(m[1].replace(',', '.')) * (m[2] === 'k' ? 1e3 : 1e6) : Number(m[1].replace(/[.,]/g, '')); return Math.round(v) || 0; };
+async function taiTk() {
+  try {
+    const { list } = await api('/api/ads-alert/ai/tk');
+    $('acc').innerHTML = '<option value="">— chọn —</option>' + list.map(a => `<option value="${a.acc}">${esc(a.ten)} (${a.acc})</option>`).join('');
+    const last = localStorage.getItem('adsAiAcc');
+    if (last && list.some(a => a.acc === last)) { $('acc').value = last; taiMau(); }
+  } catch (e) { $('planMsg').className = 'msg err'; $('planMsg').textContent = e.message; }
+}
+async function taiMau() {
+  const acc = $('acc').value; localStorage.setItem('adsAiAcc', acc);
+  MAU = null; $('mauInfo').classList.add('hidden');
+  $('mau').innerHTML = '<option value="">Đang tải…</option>';
+  if (!acc) { $('mau').innerHTML = '<option value="">— chọn tài khoản trước —</option>'; return; }
+  try {
+    const { list } = await api('/api/ads-alert/ai/mau?acc=' + acc);
+    $('mau').innerHTML = list.length ? '<option value="">— chọn camp mẫu —</option>' + list.map(c => `<option value="${c.id}">${c.on ? '🟢' : '⏸'} ${esc(c.ten)}</option>`).join('')
+      : '<option value="">Không có camp của bạn ở tài khoản này</option>';
+    const last = localStorage.getItem('adsAiMau');
+    if (last && list.some(c => c.id === last)) { $('mau').value = last; docMauCT(); }
+  } catch (e) { $('mau').innerHTML = `<option value="">Lỗi: ${esc(e.message)}</option>`; }
+}
+async function docMauCT() {
+  MAU = null; const mau = $('mau').value; localStorage.setItem('adsAiMau', mau);
+  $('mauInfo').classList.remove('hidden');
+  if (!mau) { $('mauInfo').classList.add('hidden'); return; }
+  $('mauInfo').textContent = 'Đang đọc camp mẫu…';
+  try {
+    MAU = await api(`/api/ads-alert/ai/camp/mau-chi-tiet?acc=${$('acc').value}&mau=${mau}`);
+    const m = MAU.mau;
+    $('mauInfo').innerHTML = `Mục tiêu <b>${esc(m.muc_tieu)}</b> · tối ưu ${esc(m.toi_uu)}${m.pixel ? ' · pixel ' + esc(m.pixel) : ''}<br>`
+      + `Đối tượng nhóm mẫu: tuổi ${esc(m.doi_tuong.tuoi)}, ${esc(m.doi_tuong.gioi_tinh)}${m.doi_tuong.so_thich.length ? ', sở thích ' + esc(m.doi_tuong.so_thich.join(', ')) : ''}; bài mẫu: ${esc(m.bai_viet || '—')}<br>`
+      + `Tên camp mới sẽ bắt đầu bằng "<b>${esc(MAU.tienTo || '(tên NV)')}</b>" để dashboard nhận ra NV.`;
+  } catch (e) { $('mauInfo').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+const canMau = () => { if (!MAU) { alert('Chọn tài khoản + camp mẫu trước.'); return false; } return true; };
+const nhomMau = (ns, i) => ({ ...JSON.parse(JSON.stringify(MAU.plan.nhom[0])), ten: 'Nhóm ' + (i + 1), ngan_sach: ns || MAU.plan.nhom[0].ngan_sach, giu: true, so_thich: [] });
+function themTrong() { if (!canMau()) return; CAMPS.push({ ten_camp: MAU.tienTo, bai: '', nhom: [nhomMau(0, 0)] }); veCamps(); }
+function themNhanh() {
+  if (!canMau()) return;
+  const dong = $('nhanh').value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!dong.length) return alert('Gõ mỗi dòng 1 camp.');
+  for (const d of dong) {
+    const [ten, bai = '', ns = '', so = ''] = d.split('|').map(s => s.trim());
+    const n = Math.min(5, Math.max(1, parseInt(so) || 1));
+    const tenDu = MAU.tienTo && !ten.startsWith(MAU.tienTo.trim().split(' ')[0]) ? MAU.tienTo + ten : ten;
+    CAMPS.push({ ten_camp: tenDu, bai, nhom: Array.from({ length: n }, (_, i) => nhomMau(parseTien(ns), i)) });
+  }
+  $('nhanh').value = ''; veCamps();
+}
+async function lapKeHoach() {
+  if (!canMau()) return;
+  $('btnPlan').disabled = true; $('planMsg').className = 'msg mute'; $('planMsg').textContent = 'AI đang lập kế hoạch…';
+  try {
+    const r = await api('/api/ads-alert/ai/camp/ke-hoach', { acc: $('acc').value, mau: $('mau').value, mo_ta: $('moTa').value });
+    CAMPS.push({ ten_camp: r.plan.ten_camp, bai: '', nhom: r.plan.nhom, ghi_chu: r.plan.ghi_chu }); veCamps();
+    $('planMsg').textContent = r.plan.ghi_chu ? '💬 ' + r.plan.ghi_chu : '';
+  } catch (e) { $('planMsg').className = 'msg err'; $('planMsg').textContent = e.message; }
+  $('btnPlan').disabled = false;
+}
+const ST_C = { dang: ['⏳ Đang tạo…', '#A8DADC'], ok: ['✅ Đã tạo (TẮT)', '#7BE3B5'], loi: ['❌ Lỗi', '#ff9b8a'] };
+function veCamps() {
+  if (!CAMPS.length) { $('campBox').innerHTML = '<div class="body mute" style="padding-top:0">Chưa có camp nào trong danh sách.</div>'; return; }
+  const tong = CAMPS.filter(c => c.st !== 'ok').reduce((t, c) => t + c.nhom.reduce((a, n) => a + (n.ngan_sach || 0), 0), 0);
+  $('campBox').innerHTML = CAMPS.map((c, ci) => {
+    const st = ST_C[c.st]; const khoa = c.st === 'ok' || c.st === 'dang' ? 'disabled' : '';
+    return `<div class="body" style="border-top:1px solid rgba(255,255,255,.07)">
+      <div class="row" style="margin-top:0">
+        <b style="min-width:22px">${ci + 1}.</b>
+        <input style="flex:2;min-width:220px;width:auto" value="${esc(c.ten_camp)}" ${khoa} onchange="CAMPS[${ci}].ten_camp=this.value" placeholder="Tên camp">
+        <input style="flex:1;min-width:180px;width:auto" value="${esc(c.bai)}" ${khoa} onchange="CAMPS[${ci}].bai=this.value" placeholder="Bài viết (trống = bài mẫu)">
+        <button class="btn ghost sm" ${khoa} onclick="CAMPS.splice(${ci + 1},0,JSON.parse(JSON.stringify({...CAMPS[${ci}],st:'',msg:''})));veCamps()">⧉ Nhân bản</button>
+        <button class="btn ghost sm" ${c.st === 'dang' ? 'disabled' : ''} onclick="CAMPS.splice(${ci},1);veCamps()">✕</button>
+      </div>
+      ${st ? `<div class="msg" style="color:${st[1]};margin-top:6px">${st[0]} ${c.msg || ''}</div>` : ''}
+      <div class="tbl-wrap" style="margin-top:8px"><table class="plan">
+        <thead><tr><th>Tên nhóm</th><th>Ngân sách/ngày</th><th>Đối tượng</th><th>Tuổi</th><th>Giới tính</th><th>Sở thích (phẩy)</th><th></th></tr></thead>
+        <tbody>${c.nhom.map((n, i) => {
+          const p = `CAMPS[${ci}].nhom[${i}]`, kh = khoa || (n.giu ? 'disabled' : '');
+          return `<tr>
+          <td><input class="ten" value="${esc(n.ten)}" ${khoa} onchange="${p}.ten=this.value"></td>
+          <td><input style="width:110px" inputmode="numeric" value="${fmt(n.ngan_sach)}" ${khoa} onchange="${p}.ngan_sach=parseTien(this.value);veCamps()"></td>
+          <td style="white-space:nowrap"><label class="chk" style="font-size:12px"><input type="checkbox" ${n.giu ? 'checked' : ''} ${khoa} onchange="${p}.giu=this.checked;veCamps()"> như mẫu</label></td>
+          <td style="white-space:nowrap"><input style="width:52px" value="${n.tuoi_min}" ${kh} onchange="${p}.tuoi_min=+this.value"> – <input style="width:52px" value="${n.tuoi_max}" ${kh} onchange="${p}.tuoi_max=+this.value"></td>
+          <td><select ${kh} onchange="${p}.gioi_tinh=this.value">${[['all', 'Tất cả'], ['nam', 'Nam'], ['nu', 'Nữ']].map(([v, t]) => `<option value="${v}"${n.gioi_tinh === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
+          <td><input class="st" value="${esc((n.so_thich || []).join(', '))}" ${kh} placeholder="trống = rộng" onchange="${p}.so_thich=this.value.split(',').map(s=>s.trim()).filter(Boolean)"></td>
+          <td><button class="btn ghost sm" ${khoa || (c.nhom.length < 2 ? 'disabled' : '')} onclick="CAMPS[${ci}].nhom.splice(${i},1);veCamps()">✕</button></td></tr>`; }).join('')}</tbody>
+      </table></div>
+      ${khoa ? '' : `<button class="btn ghost sm" style="margin-top:6px" onclick="if(CAMPS[${ci}].nhom.length>=5)return alert('Tối đa 5 nhóm');CAMPS[${ci}].nhom.push({...CAMPS[${ci}].nhom.at(-1),ten:'Nhóm '+(CAMPS[${ci}].nhom.length+1)});veCamps()">+ Thêm nhóm</button>`}
+    </div>`;
+  }).join('') + `<div class="body mute" style="border-top:1px solid rgba(255,255,255,.07)">Chưa tạo: ${CAMPS.filter(c => c.st !== 'ok').length} camp · tổng ${fmt(tong)} đ/ngày khi bật hết.</div>`;
+}
+async function taoTatCa() {
+  if (!canMau()) return;
+  const can = CAMPS.filter(c => c.st !== 'ok');
+  if (!can.length) return alert('Không còn camp nào cần tạo.');
+  const tong = can.reduce((t, c) => t + c.nhom.reduce((a, n) => a + n.ngan_sach, 0), 0);
+  if (!confirm(`Tạo ${can.length} camp (${can.reduce((t, c) => t + c.nhom.length, 0)} nhóm, tổng ${fmt(tong)} đ/ngày khi bật) trên Meta, tất cả ở trạng thái TẮT?`)) return;
+  $('btnTao').disabled = true;
+  let ok = 0, loi = 0;
+  for (const c of can) {
+    c.st = 'dang'; c.msg = ''; veCamps();
+    $('taoMsg').className = 'msg mute'; $('taoMsg').textContent = `Đang tạo ${ok + loi + 1}/${can.length}…`;
+    try {
+      const r = await api('/api/ads-alert/ai/camp/tao', { acc: $('acc').value, mau: $('mau').value, bai: c.bai,
+        plan: { ten_camp: c.ten_camp, nhom: c.nhom } });
+      const thieu = r.nhom.filter(n => n.khongTimThay.length).map(n => `${n.ten}: không tìm thấy sở thích ${n.khongTimThay.join(', ')}`);
+      c.st = 'ok'; c.ten_camp = r.ten; ok++;
+      c.msg = `<a href="${r.link}" target="_blank" style="color:#A8DADC">Mở trên Ads Manager ↗</a>` + (thieu.length ? ` <span class="err">${esc(thieu.join('; '))}</span>` : '');
+    } catch (e) { c.st = 'loi'; c.msg = esc(e.message); loi++; }
+    veCamps();
+  }
+  $('taoMsg').className = 'msg ' + (loi ? 'err' : 'ok');
+  $('taoMsg').textContent = `Xong: tạo được ${ok} camp${loi ? `, lỗi ${loi} (sửa rồi bấm Tạo tất cả lại — camp đã tạo không bị tạo lại)` : ''}.`;
+  $('btnTao').disabled = false; taiCamps();
+}
+function xoaDaTao() { CAMPS = CAMPS.filter(c => c.st !== 'ok'); veCamps(); }
+async function taiCamps() {
+  try {
+    const { list } = await api('/api/ads-alert/ai/camp/lich-su');
+    $('campList').innerHTML = list.length ? list.map(c => `<tr><td class="mute">${tg(c.at)}</td>
+      <td><a href="https://adsmanager.facebook.com/adsmanager/manage/adsets?act=${c.acc}&selected_campaign_ids=${c.campId}" target="_blank" style="color:#A8DADC">${esc(c.ten)}</a></td>
+      <td>${esc(c.nv)}</td><td class="mute">${esc(c.mau)}</td><td class="num">${c.nhom}</td><td>${esc(c.by)}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="mute">Chưa có.</td></tr>';
+  } catch (e) { $('campList').innerHTML = `<tr><td colspan="6" class="err">${esc(e.message)}</td></tr>`; }
+}
+
+/* ---- Nhân viên AI tự lái (admin) ---- */
+let TL = null;
+const nd2html = nd => (nd || []).map(x => `<details style="margin-top:4px"><summary class="mute" style="cursor:pointer;font-size:12px">📝 ${esc(x.tieuDe || 'Nội dung')}</summary>
+  <div style="white-space:pre-wrap;font-size:12.5px;background:rgba(255,255,255,.04);border-radius:8px;padding:8px 10px;margin-top:4px">${esc(x.chu)}${x.moTa ? `\n— ${esc(x.moTa)}` : ''}</div></details>`).join('');
+const TEN_VIEC = { ngan_sach: 'Ngân sách', tat: 'Tắt nhóm', bat: 'Bật nhóm', them_qc: 'Thêm quảng cáo', nhom_moi: 'Nhóm mới' };
+async function tlTai() {
+  try {
+    TL = await api('/api/ads-alert/ai/tl');
+    const c = TL.cfg, cl = TL.claude;
+    const w = [];
+    if (!cl.coKey) w.push('Chưa có <b>ANTHROPIC_API_KEY</b> trong .env máy chủ — tạo key ở console.anthropic.com rồi tự dán vào .env, khởi động lại.');
+    else if (!cl.thuVien) w.push('Máy chủ chưa cài thư viện <b>@anthropic-ai/sdk</b> — chạy <code>npm install</code> trong thư mục dashboard trên máy chủ rồi khởi động lại.');
+    if (TL.nvAi === 'Chưa xác định') w.push(`Trang Nhân viên chưa có NV mã "<b>${esc(c.ma)}</b>" — thêm để trang Ads / Marketing nhận ra camp của AI.`);
+    $('tlWarn').classList.toggle('hidden', !w.length); $('tlWarn').innerHTML = w.join('<br>');
+    $('tlTrangThai').textContent = c.on ? '🟢 Đang tự lái' : '⏸ Tắt tự lái';
+    $('tlTrangThai').style.cssText = `background:rgba(255,255,255,.06);color:${c.on ? '#7BE3B5' : '#8EAAAB'}`;
+    $('tlInfo').innerHTML = `Bộ não: ${esc(cl.model)}${cl.coKey && cl.thuVien ? ' ✅' : ' ❌'} · NV trên dashboard: ${esc(TL.nvAi)}`
+      + (TL.lastRun ? ` · lượt gần nhất ${tg(TL.lastRun.at)}${TL.lastRun.dang ? ' (đang chạy)' : ''}` : '')
+      + (TL.ngatHomNay ? ` · <span class="err">🛑 cầu dao đã ngắt hôm nay (chi ${fmt(TL.ngatHomNay.chi)} đ)</span>` : '');
+    $('tOn').checked = !!c.on; $('tMa').value = c.ma; $('tTran').value = fmt(c.tranNgay); $('tNgat').value = c.ngatHeSo;
+    $('tPct').value = c.maxPct; $('tMinNS').value = fmt(c.minNS); $('tNhip').value = c.nhipPhut; $('tMaxViec').value = c.maxViec;
+    $('tGioTu').value = c.gioTu; $('tGioDen').value = c.gioDen;
+    if (!$('tAcc').options.length) {
+      const { list } = await api('/api/ads-alert/ai/tk');
+      $('tAcc').innerHTML = '<option value="">— chọn —</option>' + list.map(a => `<option value="${a.acc}">${esc(a.ten)} (${a.acc})</option>`).join('');
+      $('tAcc').value = c.acc || ''; if (c.acc) tlTaiMau();
+    }
+    $('tlLog').innerHTML = TL.log.length ? TL.log.map(l => {
+      const viec = (l.viec || []).map(v => `<div style="margin-top:6px">${v.ok ? '✅' : '❌'} <b>${esc(TEN_VIEC[v.loai] || v.loai)}</b> ${esc(v.ten || '')}${v.cu != null && v.moi ? ` · ${fmt(v.cu)} → <b>${fmt(v.moi)}</b> đ` : v.moi ? ` · ${fmt(v.moi)} đ/ngày` : ''}
+        ${v.lyDo ? `<div class="mute" style="font-size:12.5px">↳ ${esc(v.lyDo)}</div>` : ''}${v.ok ? '' : `<div class="err" style="font-size:12.5px">${esc(v.loi || '')}</div>`}${v.ghiChu ? `<div class="mute" style="font-size:12px">${esc(v.ghiChu)}</div>` : ''}${nd2html(v.nd)}</div>`).join('');
+      const bo = (l.bo || []).map(v => `<div class="mute" style="font-size:12px">⛔ Máy chủ chặn ${esc(TEN_VIEC[v.loai] || v.loai)} (mã ${v.ma}): ${esc(v.lyDoBo)}${v.lyDo ? ' — AI muốn: ' + esc(v.lyDo) : ''}</div>`).join('');
+      return `<div class="body" style="border-top:1px solid rgba(255,255,255,.07)">
+        <div class="mute" style="font-size:12px">${tg(l.at)} · ${esc(l.by || '')} · ${esc({ luot: 'lượt tự lái', len_camp: 'lên camp', ngat: 'cầu dao', tat_het: 'tắt hết', dung: 'dừng', loi: 'lỗi' }[l.loai] || l.loai)}${l.chi != null ? ` · hôm nay chi ${fmt(l.chi)} đ, ${l.don ?? 0} đơn` : ''}${l.usage ? ` · ${fmt((l.usage.input_tokens || 0) + (l.usage.output_tokens || 0))} token` : ''}</div>
+        ${l.ten ? `<b>${esc(l.ten)}</b>` : ''}${l.nhanXet ? `<div>💬 ${esc(l.nhanXet)}</div>` : ''}${l.loi ? `<div class="err">${esc(l.loi)}</div>` : ''}${viec}${bo}</div>`;
+    }).join('') : '<div class="body mute">Chưa có.</div>';
+  } catch (e) { $('tlWarn').classList.remove('hidden'); $('tlWarn').textContent = e.message; }
+}
+async function tlTaiMau() {
+  const acc = $('tAcc').value;
+  if (!acc) { $('tMau').innerHTML = '<option value="">— chọn TK ở Cài đặt —</option>'; return; }
+  $('tMau').innerHTML = '<option value="">Đang tải…</option>';
+  try {
+    const { list } = await api('/api/ads-alert/ai/mau?acc=' + acc);
+    $('tMau').innerHTML = '<option value="">— chọn camp mẫu —</option>' + list.map(c => `<option value="${c.id}">${c.on ? '🟢' : '⏸'} ${esc(c.ten)}</option>`).join('');
+  } catch (e) { $('tMau').innerHTML = `<option value="">Lỗi: ${esc(e.message)}</option>`; }
+}
+const so = v => String(v || '').replace(/[^\d]/g, '');
+async function tlLuu() {
+  try {
+    await api('/api/ads-alert/ai/tl/cfg', { on: $('tOn').checked, acc: $('tAcc').value, ma: $('tMa').value.trim(), tranNgay: so($('tTran').value),
+      ngatHeSo: String($('tNgat').value).replace(',', '.'), maxPct: $('tPct').value, minNS: so($('tMinNS').value), nhipPhut: $('tNhip').value,
+      maxViec: $('tMaxViec').value, gioTu: $('tGioTu').value, gioDen: $('tGioDen').value });
+    $('tlCfgMsg').className = 'msg ok'; $('tlCfgMsg').textContent = 'Đã lưu'; tlTai();
+  } catch (e) { $('tlCfgMsg').className = 'msg err'; $('tlCfgMsg').textContent = e.message; }
+}
+async function tlChay() {
+  $('btnTlChay').disabled = true; $('tlMsg').className = 'msg mute'; $('tlMsg').textContent = 'AI đang đọc số và quyết… (1–3 phút)';
+  try {
+    const r = await api('/api/ads-alert/ai/tl/chay', {});
+    $('tlMsg').className = 'msg ok';
+    $('tlMsg').textContent = r.ngat ? '🛑 Cầu dao đã ngắt — xem nhật ký.' : r.bo ? 'Bỏ qua: ' + r.bo : `Xong: ${(r.viec || []).filter(v => v.ok).length} việc${(r.bo || []).length ? `, máy chủ chặn ${r.bo.length}` : ''}.`;
+  } catch (e) { $('tlMsg').className = 'msg err'; $('tlMsg').textContent = e.message; }
+  $('btnTlChay').disabled = false; tlTai();
+}
+async function tlTatHet() {
+  if (!confirm('Tắt MỌI nhóm quảng cáo của AI trên Meta và dừng tự lái?')) return;
+  try { const r = await api('/api/ads-alert/ai/tl/tat-het', {}); alert(`Đã tắt ${r.viec.filter(v => v.ok).length} nhóm, dừng tự lái.`); }
+  catch (e) { alert('❌ ' + e.message); }
+  tlTai();
+}
+async function tlLenCamp() {
+  const b = { acc: $('tAcc').value, mau: $('tMau').value, soNhom: $('tSoNhom').value, nsNhom: so($('tNsNhom').value), bat: $('tBat').checked,
+    sp: { ten: $('tSp').value.trim(), link: $('tLink').value.trim(), thongTin: $('tThongTin').value.trim() } };
+  if (!b.acc || !b.mau) return alert('Chọn TK quảng cáo (ở Cài đặt, nhớ bấm Lưu) và camp mẫu.');
+  if (!confirm(`AI tạo camp ${b.soNhom} nhóm × ${fmt(b.nsNhom)} đ/ngày cho "${b.sp.ten}"${b.bat ? ' và BẬT chạy ngay' : ' (để TẮT)'}?`)) return;
+  $('btnLen').disabled = true; $('tlLenMsg').className = 'msg mute'; $('tlLenMsg').textContent = 'Claude đang viết nội dung + tạo camp… (1–3 phút)'; $('tlLenKq').innerHTML = '';
+  try {
+    const r = await api('/api/ads-alert/ai/tl/len-camp', b);
+    $('tlLenMsg').className = 'msg ok'; $('tlLenMsg').innerHTML = `✅ Đã tạo <a href="${r.link}" target="_blank" style="color:#A8DADC">${esc(r.ten)} ↗</a>`;
+    $('tlLenKq').innerHTML = (r.ghiChu ? `<p>💬 ${esc(r.ghiChu)}</p>` : '') + r.nhom.map(n => `<div style="margin-top:8px"><b>${esc(n.ten)}</b>${n.khongTimThay.length ? ` <span class="err">không tìm thấy sở thích: ${esc(n.khongTimThay.join(', '))}</span>` : ''}${nd2html(n.qc)}</div>`).join('');
+  } catch (e) { $('tlLenMsg').className = 'msg err'; $('tlLenMsg').textContent = e.message; }
+  $('btnLen').disabled = false; tlTai();
+}
+async function tlSoSanh() {
+  $('sBody').innerHTML = '<tr><td colspan="10" class="mute">Đang tải…</td></tr>';
+  try {
+    const r = await api(`/api/ads-alert/ai/tl/so-sanh?since=${$('sTu').value}&until=${$('sDen').value}&sp=${encodeURIComponent($('sSp').value)}`);
+    if (r.sanPham && $('sSp').options.length < 2) { const cur = $('sSp').value; $('sSp').innerHTML = '<option value="">Mọi sản phẩm</option>' + r.sanPham.map(x => `<option>${esc(x)}</option>`).join(''); $('sSp').value = cur; }
+    const dong = (x, ten, dam) => `<tr${dam ? ' style="background:rgba(45,139,139,.12)"' : ''}><td>${dam ? '<b>' + esc(ten) + '</b>' : esc(ten)}</td><td class="num">${x.camp ?? ''}</td><td class="num">${fmt(x.chi)}</td><td class="num">${x.don}</td>
+      <td class="num">${x.cpa ? fmt(x.cpa) : '—'}</td><td class="num">${x.chot}</td><td class="num">${x.don ? Math.round(x.chot / x.don * 1000) / 10 + '%' : '—'}</td>
+      <td class="num">${x.cpChot ? fmt(x.cpChot) : '—'}</td><td class="num">${fmt(x.dt)}</td><td class="num">${x.roas ?? '—'}</td></tr>`;
+    $('sBody').innerHTML = (r.rows.length ? r.rows.map(x => dong(x, x.ten, x.ai)).join('') : '<tr><td colspan="10" class="mute">Không có camp nào chi tiêu.</td></tr>')
+      + (r.tongNguoi ? dong(r.tongNguoi, '👥 Tổng người', false).replace('<td>', '<td style="border-top:2px solid rgba(255,255,255,.15)">') : '');
+    $('sNote').textContent = r.docDuocOms ? '' : '⚠️ Không đọc được đơn OMS.';
+  } catch (e) { $('sBody').innerHTML = `<tr><td colspan="10" class="err">${esc(e.message)}</td></tr>`; }
+}
+
+async function init() {
+  try {
+    const m = await api('/api/ads-alert/ai/me');
+    if (!m.ai || !m.ai.bat) {
+      $('aiWarn').classList.remove('hidden');
+      $('aiWarn').innerHTML = m.ai && m.ai.loi ? esc(m.ai.loi) + ' — chạy <code>npm install</code> trên máy chủ rồi khởi động lại.'
+        : 'AI chưa bật. Cách 1 (đang dùng cho thử nghiệm): thêm <b>ANTHROPIC_API_KEY</b> (Claude) vào .env máy chủ. Cách 2: admin vào <a href="/cong-viec.html" style="color:#ffd79a">Công Việc</a> → Cài đặt → AI: bật + nhập API key'
+        + (m.ai ? ` (model ${esc(m.ai.model)})` : '') + '.';
+    } else $('aiWarn').classList.add('hidden');
+    $('tabTl').classList.toggle('hidden', !m.admin);
+    if (m.admin && m.cfg) {
+      $('cfgCard').classList.remove('hidden');
+      $('cOn').checked = !!m.cfg.on; $('cGio').value = (m.cfg.gio || []).join(', ');
+      $('cMaxPct').value = m.cfg.maxPct; $('cMinSpend').value = fmt(m.cfg.minSpend); $('cMaxUnits').value = m.cfg.maxUnits;
+      $('mocInfo').textContent = (m.moc || []).length ? 'Lượt gần nhất: ' + m.moc.slice(-1).map(x => `${x.k} — ${x.loi ? 'lỗi: ' + x.loi : `xét ${x.xet ?? '…'}, đề xuất ${x.deXuat ?? '…'}, gửi ${x.gui ?? 0} tin`}`)[0] : '';
+      if (!m.bot) $('mocInfo').textContent += ' (bot Telegram chưa bật trên máy chủ → không tự chạy)';
+    }
+  } catch (e) { $('aiWarn').classList.remove('hidden'); $('aiWarn').textContent = e.message; }
+}
+init(); taiDe();
+{ const t0 = new URLSearchParams(location.search).get('tab'); if (t0 === 'camp' || t0 === 'tl') tab(t0); }
+</script>
+</body>
+</html>
