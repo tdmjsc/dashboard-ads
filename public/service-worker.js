@@ -7,7 +7,7 @@
 //     → load nhanh + hỗ trợ offline nhẹ.
 
 // ⚠ Mỗi lần đổi chiến lược cache, TĂNG số version để xoá sạch cache cũ.
-const CACHE_NAME = 'tdmjsc-ads-v2';
+const CACHE_NAME = 'tdmjsc-ads-v3';
 const PRECACHE_URLS = [
   '/manifest.json',
   '/icons/icon-192.png',
@@ -35,15 +35,14 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return; // không can thiệp POST/PUT (login, lưu dữ liệu...)
 
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
   const isCode = url.pathname.endsWith('.js') || url.pathname.endsWith('.css');
-
-  // Network-first: API, trang HTML, và mã nguồn JS/CSS phải luôn mới nhất.
-  const networkFirst =
-    url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/thailand') ||
-    url.pathname.endsWith('.html') ||
-    url.pathname === '/' ||
-    isCode;
+  // Chỉ tài nguyên tĩnh thật sự mới cache-first. Mọi thứ khác (API dashboard, /oms/api/…, /tg-ads/…) đi mạng.
+  // 18/12/2026: trước đây chỉ '/api/' được lấy mới → /oms/api/cv/list (Công Việc) bị lưu đệm vĩnh viễn:
+  // PTSP F5 vẫn chỉ thấy danh sách Đặt SP test của lần tải đầu.
+  const isStatic = url.pathname.startsWith('/icons/') || url.pathname === '/manifest.json'
+    || /\.(png|jpe?g|gif|webp|svg|ico|woff2?|ttf)$/i.test(url.pathname);
+  const networkFirst = !isStatic;
 
   if (networkFirst) {
     event.respondWith(

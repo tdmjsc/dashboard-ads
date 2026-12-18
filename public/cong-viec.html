@@ -767,8 +767,10 @@ async function init() {
   tab(t0 || ((ME.admin || ME.lead || laPtsp()) ? 'dh' : 'tq'));
   const id = new URLSearchParams(location.search).get('id');
   if (id) moViec(Number(id));
-  setInterval(() => { if (!document.hidden) { taiDem(); if (['tq', 'dh'].includes(cur) && $('modal').classList.contains('hidden')) ({ tq: taiTq, dh: taiDh })[cur](); } }, 120e3);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) taiDem(); });
+  // Tab Đặt SP test cũng tự tải lại (18/12/2026: tab mở từ trước không thấy SP vừa gửi / vừa đặt)
+  const tuTai = { tq: () => taiTq(), dh: () => taiDh(), dat: () => taiDat() };
+  setInterval(() => { if (!document.hidden) { taiDem(); if (tuTai[cur] && $('modal').classList.contains('hidden')) tuTai[cur](); } }, 120e3);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; taiDem(); if (tuTai[cur] && $('modal').classList.contains('hidden')) tuTai[cur](); });
 }
 let cur = 'tq';
 function tab(t) {
@@ -1500,7 +1502,9 @@ async function guiAnh(id, ds) {
   for (const u of ds) { try { await api(`/oms/api/cv/viec/${id}/anh`, { anh: u }); } catch (e) { loi++; toast('❌ Ảnh: ' + e.message); } }
   return loi;
 }
+let DANG_GUI = false;
 async function luuDat(id, them = false) {
+  if (DANG_GUI) return toast('⏳ Đang gửi, chờ chút…');
   const b = { tieu_de: $('dTen').value.trim(), lien_ket: dong_('dLk'), uu_tien: Number($('dUt').value) };
   const gc = $('dGc').value;
   if (!b.tieu_de) return toast('Nhập tên sản phẩm');
@@ -1510,12 +1514,17 @@ async function luuDat(id, them = false) {
       toast('Đã lưu'); moViec(id); lamMoi(); return;
     }
     if (!gc.trim() && !b.lien_ket.length && !DAT_ANH.length) return toast('Nhập link 1688, ghi chú hoặc ảnh mẫu');
+    // Chặn bấm Gửi 2 lần trong lúc tải ảnh (gửi trùng SP, 18/12/2026)
+    DANG_GUI = true;
+    document.querySelectorAll('#modal .btn').forEach(x => x.disabled = true);
+    toast(DAT_ANH.length ? '⏳ Đang gửi + tải ảnh…' : '⏳ Đang gửi…', 20000);
     const r = await api('/oms/api/cv/tao', { ...b, loai: 'dat_hang', ket_qua: gc, nhom: 'Sản phẩm', co_anh: DAT_ANH.length > 0 });
     const loi = DAT_ANH.length ? await guiAnh(r.ids[0], DAT_ANH) : 0;
     toast(loi ? `🛒 Đã gửi, ${loi} ảnh lỗi — mở phiếu để thêm lại` : '🛒 Đã gửi Admin');
     if (them) moFormDat(); else dong();
     lamMoi();
   } catch (e) { toast('❌ ' + e.message); }
+  finally { DANG_GUI = false; document.querySelectorAll('#modal .btn').forEach(x => x.disabled = false); }
 }
 async function themAnhViec(id, files) {
   const ds = [];

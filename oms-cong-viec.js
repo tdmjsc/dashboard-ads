@@ -543,6 +543,15 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     const ten = u => (ctx.nguoi.find(p => p.username === u) || {}).ten || u;
     let ds, duyet, canDuyet, tt;
     if (loai === 'dat_hang' && !String(b.ket_qua || '').trim() && !lienKet.length && !b.co_anh) return { err: 'Nhập link 1688, ghi chú hoặc ảnh mẫu' };
+    if (loai === 'dat_hang') {
+      // Chặn gửi trùng (người dùng báo 18/12/2026: Kiên gửi thảm sưởi 2 lần cách 1 phút, admin bấm Đã đặt 1 bản, bản kia vẫn Chờ đặt):
+      // cùng người, còn Chờ đặt, gửi trong 30 phút, trùng tên (không phân biệt hoa thường / khoảng trắng) hoặc trùng link đầu
+      const k = v => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const cu = await db(`SELECT id, tieu_de, lien_ket, created_at FROM oms_cv WHERE loai='dat_hang' AND nguoi_lam=? AND trang_thai='cho_duyet' AND created_at>=?`,
+        [me.username, utcStr(Date.now() - 30 * 60e3)]);
+      const trung = cu.find(t => k(t.tieu_de) === k(tieuDe) || (lienKet[0] && k(parseJson(t.lien_ket, [])[0]) === k(lienKet[0])));
+      if (trung) return { err: `Bạn vừa gửi SP này lúc ${fmtVN(trung.created_at)} (#${trung.id}), đang chờ admin đặt — mở SP đó nếu cần thêm ảnh / ghi chú` };
+    }
     if (laDx(loai)) {
       // Đề xuất / xin duyệt: người làm = mình, người duyệt = admin hoặc lead của mình (đặt SP test: luôn admin)
       duyet = loai === 'dat_hang' || b.nguoi_duyet === ADMIN || !b.nguoi_duyet ? ADMIN : String(b.nguoi_duyet);
