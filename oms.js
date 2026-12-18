@@ -955,6 +955,9 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
   // Tự động đăng nhập OMS từ tài khoản dashboard chính
   // Admin → admin OMS, Marketing/Sale → tìm khớp trong oms_users
   async function autoSetOmsUser(req) {
+    // omsUser tự suy từ tài khoản dashboard (có `tu`) mà phiên giờ là tài khoản dashboard khác → suy lại
+    const tu = req.session?.omsUser?.tu;
+    if (tu && req.session?.user && req.session.user.user !== tu) delete req.session.omsUser;
     if (req.session?.omsUser) return;
     if (!req.session?.user) return;
     if (getPool()) await syncAdsUsersOnce();
@@ -964,7 +967,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
 
     // Admin dashboard chính → admin OMS
     if (mainUser.role === 'admin') {
-      req.session.omsUser = { id: 0, username: mainUsername, ho_ten: 'Admin', role: 'admin' };
+      req.session.omsUser = { id: 0, username: mainUsername, ho_ten: 'Admin', role: 'admin', tu: mainUsername };
       return;
     }
 
@@ -980,7 +983,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
         if (!name) continue;
         const rows = await db('SELECT * FROM oms_users WHERE (username=? OR ho_ten=?) AND active=1 LIMIT 1', [name, name]);
         if (rows.length) {
-          req.session.omsUser = { id: rows[0].id, username: rows[0].username, ho_ten: rows[0].ho_ten, role: rows[0].role };
+          req.session.omsUser = { id: rows[0].id, username: rows[0].username, ho_ten: rows[0].ho_ten, role: rows[0].role, tu: mainUsername };
           return;
         }
       }

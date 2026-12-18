@@ -836,10 +836,13 @@ app.post('/login', async (req, res) => {
     // Tài khoản OMS (sale / kho…) không nằm trong users.js → đăng nhập OMS rồi chuyển sang trang OMS
     try {
       const om = global.__omsCheckLogin && await global.__omsCheckLogin(user, pass);
-      if (om) { req.session.omsUser = om; return req.session.save(() => res.redirect(req.body.next === '/cong-viec.html' ? '/cong-viec.html' : '/oms-admin.html')); }
+      if (om) { delete req.session.user; req.session.omsUser = om; return req.session.save(() => res.redirect(req.body.next === '/cong-viec.html' ? '/cong-viec.html' : '/oms-admin.html')); }
     } catch (e) { console.error('[login] kiểm tra tài khoản OMS lỗi:', e.message); }
     return res.redirect('/login?error=1');
   }
+  // Bỏ tài khoản OMS của người đăng nhập trước trên cùng trình duyệt (phiên không bị huỷ khi đăng nhập lại tài khoản khác):
+  // còn giữ thì Công Việc / OMS vẫn coi là người cũ (thấy "Việc của tôi" của người kia, gặp 18/12/2026)
+  delete req.session.omsUser;
   req.session.user = { user: u.user, role: u.role, employees: u.employees || [], manager: u.manager || '', salaryName: u.salaryName || '', khongBoGhim: !!u.khongBoGhim, chiXem: !!u.chiXem };
   // Đăng nhập từ nút "Chat TMĐT" → quay lại đó (chỉ nhận đường dẫn trong danh sách cho phép)
   if (SSO_NEXT.includes(req.body.next)) return res.redirect(req.body.next);

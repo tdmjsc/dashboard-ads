@@ -52,8 +52,13 @@ const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86400e
 
 // ---- Quyền trên 1 việc ----
 // me = { username, role }, ctx.team = Set username thành viên team của me (lead)
+// Việc tự giao cho chính mình (không phải đề xuất / đặt SP / thưởng): chỉ người đó thấy, kể cả admin / lead không thấy
+// (người dùng yêu cầu 18/12/2026: admin thấy việc phamdung tự giao cho mình trên sơ đồ văn phòng)
+export const laRieng = t => (t.loai || 'giao') === 'giao' && !!t.nguoi_lam && t.nguoi_giao === t.nguoi_lam;
+const KHONG = { lam: false, duyet: false, quanLy: false, xem: false };
 export function quyen(t, me, ctx = {}) {
   const u = me.username, admin = me.role === 'admin';
+  if (laRieng(t) && t.nguoi_lam !== u) return KHONG;
   const lam = t.nguoi_lam === u;
   const duyet = admin || t.nguoi_duyet === u;
   const quanLy = admin || t.nguoi_giao === u || !!(ctx.team && ctx.team.has(t.nguoi_lam) && t.nguoi_lam !== u);
@@ -511,12 +516,15 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     return t || null;
   }
   // Điều kiện SQL các việc me xem được
+  // Loại việc tự giao (laRieng) của người khác u
+  const riengSql = u => ({ sql: "NOT (loai='giao' AND nguoi_giao=nguoi_lam AND nguoi_lam<>?)", params: [u] });
   function phamViSql(me, ctx) {
-    if (me.role === 'admin') return { sql: '1=1', params: [] };
+    const r = riengSql(me.username);
+    if (me.role === 'admin') return r;
     const team = [...ctx.team];
     return {
-      sql: `(nguoi_lam=? OR nguoi_giao=? OR nguoi_duyet=?${team.length ? ` OR nguoi_lam IN (${team.map(() => '?').join(',')})` : ''})`,
-      params: [me.username, me.username, me.username, ...team],
+      sql: `(nguoi_lam=? OR nguoi_giao=? OR nguoi_duyet=?${team.length ? ` OR nguoi_lam IN (${team.map(() => '?').join(',')})` : ''}) AND ${r.sql}`,
+      params: [me.username, me.username, me.username, ...team, ...r.params],
     };
   }
 
@@ -722,7 +730,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
     const c = await cfg();
     const treoGio = Number(c.treo_gio) || 48;
     const tu = vnDayStartUtc(addDays(day, -1));
-    const rows = await db(`SELECT * FROM oms_cv WHERE trang_thai IN (${MO.map(() => '?').join(',')}) OR (trang_thai='xong' AND xong_at >= ?)`, [...MO, tu]);
+    const rows = (await db(`SELECT * FROM oms_cv WHERE trang_thai IN (${MO.map(() => '?').join(',')}) OR (trang_thai='xong' AND xong_at >= ?)`, [...MO, tu]))
+      .filter(t => !laRieng(t));
     const d = duLieuBaoCao(rows, day, utcStr(), { treoGio });
     let vb = vanBanBaoCao(d), aiTxt = '', loi = '';
     if (ai && c.ai_bat === '1' && c.ai_key) {
@@ -891,8 +900,8 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
       if (!me) return res.status(404).json({ error: 'Không có người này' });
     }
     const ctx = await ctxOf(me), c = await cfg();
-    const pv = phamViSql(me, ctx);
-    const w = [pv.sql], p = [...pv.params];
+    const pv = phamViSql(me, ctx), rr = riengSql(req.cvMe.username); // xem_nhu: vẫn không lộ việc riêng của người kia
+    const w = [pv.sql, rr.sql], p = [...pv.params, ...rr.params];
     const q = req.query;
     const nowS = utcStr();
     if (q.pv === 'toi') { w.push('nguoi_lam=?'); p.push(me.username); }
@@ -1165,7 +1174,7 @@ export function mountCongViec(app, { db, getPool, jsonParser, jsonAnh = jsonPars
       // Lead: tính tại chỗ cho team
       const ds = new Set([...ctx.team, me.username]);
       const rows = (await db(`SELECT * FROM oms_cv WHERE trang_thai IN (${MO.map(() => '?').join(',')}) OR (trang_thai='xong' AND xong_at >= ?)`, [...MO, vnDayStartUtc(addDays(ngay, -1))]))
-        .filter(t => ds.has(t.nguoi_lam));
+        .filter(t => ds.has(t.nguoi_lam) && !laRieng(t));
       const d = duLieuBaoCao(rows, ngay);
       return res.json({ ngay, van_ban: vanBanBaoCao(d, 'Báo cáo công việc team'), ai: '', du_lieu: d });
     }

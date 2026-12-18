@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quyen, chuyen, nutCho, demViec, lapHomNay, hanCuaLap, vnToUtc, thongKe, duLieuBaoCao, vanBanBaoCao, layJson, khopNguoi, ADMIN } from '../oms-cong-viec.js';
+import { quyen, laRieng, chuyen, nutCho, demViec, lapHomNay, hanCuaLap, vnToUtc, thongKe, duLieuBaoCao, vanBanBaoCao, layJson, khopNguoi, ADMIN } from '../oms-cong-viec.js';
 
 const giao = (o = {}) => ({ id: 1, loai: 'giao', trang_thai: 'moi', nguoi_giao: 'sep', nguoi_lam: 'nv', nguoi_duyet: 'sep', can_duyet: 1, phuong_an: '[]',
   han: '', created_at: '2026-12-10 01:00:00', cap_nhat_at: '2026-12-10 01:00:00', ...o });
@@ -12,6 +12,21 @@ test('quyền: người làm / người giao / lead / người ngoài', () => {
   assert.equal(quyen(t, sep).duyet, true);
   assert.equal(quyen(t, lead, { team: new Set(['nv']) }).quanLy, true);
   assert.equal(quyen(t, la).xem, false);
+});
+
+test('việc tự giao cho mình: chỉ người đó thấy (kể cả admin / lead không thấy)', () => {
+  const t = giao({ nguoi_giao: 'nv', nguoi_lam: 'nv', nguoi_duyet: 'nv', trang_thai: 'dang_lam', can_duyet: 0 });
+  assert.equal(laRieng(t), true);
+  assert.equal(quyen(t, nv).xem, true);
+  assert.equal(quyen(t, nv).lam, true);
+  assert.deepEqual(quyen(t, sep), { lam: false, duyet: false, quanLy: false, xem: false });
+  assert.equal(quyen(t, lead, { team: new Set(['nv']) }).xem, false);
+  // admin tự giao cho mình: admin khác không thấy
+  assert.equal(quyen(giao({ nguoi_giao: 'sep', nguoi_lam: 'sep' }), { username: 'sep2', role: 'admin' }).xem, false);
+  // đề xuất / việc người khác giao: vẫn như cũ
+  assert.equal(laRieng(giao({ loai: 'de_xuat', nguoi_giao: 'nv', nguoi_lam: 'nv', nguoi_duyet: ADMIN })), false);
+  assert.equal(laRieng(giao()), false);
+  assert.equal(quyen(giao(), sep).xem, true);
 });
 
 test('vòng đời: nhận → gửi duyệt → trả lại → gửi lại → duyệt', () => {
