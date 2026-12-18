@@ -245,6 +245,9 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     // Kết quả gửi tin OA báo kích hoạt ('ok' / lỗi Zalo / '' = chưa gửi)
     try { await db("ALTER TABLE oms_zalo_bh ADD COLUMN tin_oa VARCHAR(300) NOT NULL DEFAULT ''"); } catch (e) {}
     try { await db("ALTER TABLE oms_zalo_bh ADD COLUMN sdt_xac_thuc TINYINT NOT NULL DEFAULT 0"); } catch (e) {}
+    // Mã máy (chuỗi ngẫu nhiên mini app tạo, lưu localStorage điện thoại khách): xem "Đơn của tôi" khi Zalo chặn /me
+    // với IP ngoài VN (người dùng báo 18/12/2026: đặt đơn xong mở Đơn của tôi báo "Chưa xem được đơn").
+    try { await db("ALTER TABLE oms_zalo_don ADD COLUMN may VARCHAR(64) NOT NULL DEFAULT '', ADD INDEX idx_may (may)"); } catch (e) {}
     // Mã giảm giá tặng khi kích hoạt bảo hành: 1 mã / lần kích hoạt mới, khách còn mã chưa dùng (theo Zalo ID hoặc SĐT) thì
     // trả lại mã đó. Dùng 1 lần (dung_at giành bằng UPDATE có điều kiện). het_han = ngày VN cuối cùng dùng được.
     await db(`CREATE TABLE IF NOT EXISTS oms_zalo_ma (
@@ -363,6 +366,8 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     if (oaUserCache.size > 5000) oaUserCache.delete(oaUserCache.keys().next().value);
     return u;
   }
+  // Mã máy hợp lệ: 24–64 ký tự ngẫu nhiên (không đoán được) → chỉ máy đã đặt đơn mới xem được đơn đó
+  const mayOf = req => { const m = String(req.get('X-Zalo-May') || '').trim(); return /^[A-Za-z0-9_-]{24,64}$/.test(m) ? m : ''; };
   const hdr = (req, k) => String(req.get(k) || req.body?.[k.toLowerCase().replace('x-zalo-', 'zalo_')] || '').trim().slice(0, 64);
   async function khachOf(req, token, { chiXacThuc = false } = {}) {
     const me = token ? await zaloMe(token) : null;
@@ -462,7 +467,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
   // ---------------- API công khai cho mini app ----------------
   app.use('/oms/zalo', (req, res, next) => {
     res.set('Access-Control-Allow-Origin', '*');
-    res.set('Access-Control-Allow-Headers', 'Content-Type, X-Zalo-Token, X-Zalo-Uid, X-Zalo-Oa');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, X-Zalo-Token, X-Zalo-Uid, X-Zalo-Oa, X-Zalo-May');
     res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
@@ -727,7 +732,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     const ck = await ckCfg();
     const tong = gia * v.so_luong - giam;
     if (ck.key && tong > 0) {
-      const du = { v, product_id: p.id, me_id: me?.id || '', me_ten: me?.name || '', nguon, ma_id: maDung?.id || null, giam };
+      const du = { v, product_id: p.id, me_id: me?.id || '', me_ten: me?.name || '', nguon, ma_id: maDung?.id || null, giam, may: mayOf(req) };
       let t;
       try {
         t = await db('INSERT INTO oms_zalo_tt (so_tien, du_lieu, tao_at) VALUES (?,?,?)', [tong, JSON.stringify(du), utcStr()]);
@@ -738,12 +743,12 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       const params = checkoutParams({ ref: t.insertId, tong, ten, so_luong: v.so_luong, product_id: p.id, method: ck.method }, ck.key);
       return res.status(201).json({ ok: true, checkout: params, ref: t.insertId, giam, tong_tien: tong });
     }
-    const id = await taoDonZalo({ v, p, me, nguon, maDung, giam });
+    const id = await taoDonZalo({ v, p, me, nguon, maDung, giam, may: mayOf(req) });
     res.status(201).json({ ok: true, id, giam, tong_tien: tong });
   }));
 
   // Tạo đơn OMS từ dữ liệu đặt hàng (đặt thẳng, hoặc sau khi Checkout SDK báo khách chọn COD). maDung đã được giành.
-  async function taoDonZalo({ v, p, me, nguon, maDung, giam, zmpOrderId }) {
+  async function taoDonZalo({ v, p, me, nguon, maDung, giam, zmpOrderId, may = '' }) {
     const ten = p.ten_hien || p.ten_sp, gia = giaOf(p), cn = Number(p.chi_nhanh_id) || 1;
     const now = utcStr(), addr = parseAddress(v.dia_chi);
     const ghiChu = [v.ghi_chu, Number(p.gia_km) > 0 && gia < Number(p.gia_ban) ? `Giá KM Zalo ${gia.toLocaleString('vi-VN')}đ (gốc ${Number(p.gia_ban).toLocaleString('vi-VN')}đ)` : '',
@@ -764,7 +769,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
     }
     const id = r.insertId;
     if (maDung) await db('UPDATE oms_zalo_ma SET order_id=? WHERE id=?', [id, maDung.id]);
-    await db('INSERT INTO oms_zalo_don (order_id, zalo_id, product_id, nguon, at) VALUES (?,?,?,?,?)', [id, me?.id || '', p.id, nguon, now]);
+    await db('INSERT INTO oms_zalo_don (order_id, zalo_id, product_id, nguon, at, may) VALUES (?,?,?,?,?,?)', [id, me?.id || '', p.id, nguon, now, may || '']);
     if (me?.id) await db('UPDATE oms_zalo_khach SET so_don=so_don+1, sdt=IF(sdt=\'\', ?, sdt) WHERE zalo_id=?', [v.sdt, me.id]);
     logOrder(id, 'Zalo Mini App', 'Đơn về', `Zalo Mini App${nguon ? ' (QR ' + nguon + ')' : ''}${zmpOrderId ? ' · Checkout Zalo COD #' + zmpOrderId : ''}`);
     try {
@@ -806,7 +811,7 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
       // Giá theo lúc đặt (so_tien đã ký với Zalo): gia_ban giữ theo dữ liệu đơn chờ
       const gia = Math.round((Number(t.so_tien) + (Number(du.giam) || 0)) / (Number(du.v?.so_luong) || 1));
       const pp = { ...p, gia_ban: gia, gia_km: 0 };
-      const id = await taoDonZalo({ v: du.v, p: pp, me, nguon: du.nguon || '', maDung, giam: Number(du.giam) || 0, zmpOrderId: t.zmp_order_id });
+      const id = await taoDonZalo({ v: du.v, p: pp, me, nguon: du.nguon || '', maDung, giam: Number(du.giam) || 0, zmpOrderId: t.zmp_order_id, may: du.may || '' });
       await db("UPDATE oms_zalo_tt SET trang_thai='xong', order_id=?, xong_at=? WHERE id=?", [id, utcStr(), ttId]);
       return id;
     } catch (e) {
@@ -938,10 +943,15 @@ export function mountZalo(app, { db, getPool, requireRole, jsonParser, wrap, ens
   // Đơn của khách (đã xác thực bằng access token)
   app.get('/oms/zalo/api/don-cua-toi', wrap(async (req, res) => {
     await ensure();
+    // Zalo ID đã xác thực (graph /me hoặc OA) và / hoặc mã máy đã đặt đơn (Zalo chặn /me với máy chủ ngoài VN)
     const me = await khachOf(req, req.get('X-Zalo-Token'), { chiXacThuc: true });
-    if (!me) return res.status(401).json({ error: 'Chưa xem được đơn trong mini app. Vui lòng gọi hotline hoặc nhắn tin Zalo OA để tra đơn.' });
+    const may = mayOf(req);
+    if (!me && !may) return res.status(401).json({ error: 'Chưa xem được đơn trong mini app. Vui lòng gọi hotline hoặc nhắn tin Zalo OA để tra đơn.' });
+    const dk = [], ts = [];
+    if (me) { dk.push('z.zalo_id=?'); ts.push(me.id); }
+    if (may) { dk.push('z.may=?'); ts.push(may); }
     const rows = await db(`SELECT o.id, o.ngay_ve, o.san_pham, o.so_luong, o.tong_tien, o.phi_ship, o.trang_thai, o.ma_van_don, o.don_vi_vc
-      FROM oms_zalo_don z JOIN oms_orders o ON o.id=z.order_id WHERE z.zalo_id=? ORDER BY o.id DESC LIMIT 30`, [me.id]);
+      FROM oms_zalo_don z JOIN oms_orders o ON o.id=z.order_id WHERE ${dk.join(' OR ')} ORDER BY o.id DESC LIMIT 30`, ts);
     // Trạng thái nội bộ (KNM, Không mua…) → chữ cho khách
     const tt = s => ({ 'Đơn mới': 'Chờ xác nhận', 'Đã chốt': 'Đã xác nhận', 'Đang ship': 'Đang giao', 'Ship thành công': 'Đã giao',
       'Hoàn thành công': 'Đã huỷ', 'Không mua': 'Đã huỷ', 'Huỷ': 'Đã huỷ' }[s] || (String(s).startsWith('KNM') ? 'Chờ xác nhận' : s));

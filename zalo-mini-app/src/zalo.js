@@ -11,11 +11,26 @@ export const API = (import.meta.env.VITE_API_BASE || 'https://ads.tdmjsc.com').r
 let ident = {};
 export const setIdent = u => { ident = { uid: u?.id || '', oa: u?.idByOA || '' }; };
 
+// Mã máy: chuỗi ngẫu nhiên lưu trên điện thoại, gửi kèm mọi lần gọi → máy chủ xem được "Đơn của tôi" của máy này
+// (Zalo chặn máy chủ ngoài VN xác thực khách, 18/12/2026).
+const MAY_KEY = 'tdm_may';
+const may = (() => {
+  try {
+    let m = localStorage.getItem(MAY_KEY);
+    if (!/^[A-Za-z0-9_-]{24,64}$/.test(m || '')) {
+      const b = new Uint8Array(24); crypto.getRandomValues(b);
+      m = Array.from(b, x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[x & 63]).join('');
+      localStorage.setItem(MAY_KEY, m);
+    }
+    return m;
+  } catch { return ''; }
+})();
+
 async function call(path, { body, token } = {}) {
   const r = await fetch(API + path, {
     method: body ? 'POST' : 'GET',
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'X-Zalo-Token': token } : {}),
-      ...(ident.uid ? { 'X-Zalo-Uid': ident.uid } : {}), ...(ident.oa ? { 'X-Zalo-Oa': ident.oa } : {}) },
+      ...(may ? { 'X-Zalo-May': may } : {}), ...(ident.uid ? { 'X-Zalo-Uid': ident.uid } : {}), ...(ident.oa ? { 'X-Zalo-Oa': ident.oa } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   let j = null; try { j = await r.json(); } catch {}

@@ -607,7 +607,6 @@ function DonCuaToi({ onBack, token }) {
   const [ds, setDs] = useState(null);
   const [msg, setMsg] = useState('');
   useEffect(() => {
-    if (!token) { setMsg('Hãy mở trong ứng dụng Zalo để xem đơn.'); setDs([]); return; }
     Z.donCuaToi(token).then(setDs).catch(e => { setMsg(e.message); setDs([]); });
   }, [token]);
   return (

@@ -359,6 +359,7 @@ test('Checkout SDK: đặt hàng → đơn chờ, Zalo notify COD (MAC) → tạ
   const base = fakeDb();
   const tt = new Map(), nt = new Map();
   let orders = 0;
+  const don = [], donQ = [];
   const db = async (sql, params = []) => {
     const q = sql.replace(/\s+/g, ' ').trim();
     if (/zalo_checkout_key/.test(q)) return [{ config_key: 'zalo_checkout_key', config_value: 'PK' }, { config_key: 'zalo_mini_app_id', config_value: '871' }];
@@ -373,10 +374,13 @@ test('Checkout SDK: đặt hàng → đơn chờ, Zalo notify COD (MAC) → tạ
     if (/FROM oms_zalo_tt_nt/.test(q)) return nt.has(params[0]) ? [nt.get(params[0])] : [];
     if (/FROM oms_products p LEFT JOIN oms_zalo_sp/.test(q)) return [{ id: 7, ten_sp: 'Máy đo', gia_ban: 300000, gia_km: 250000, ten_hien: '', chi_nhanh_id: 2 }];
     if (/^INSERT INTO oms_orders/.test(q)) { orders++; return { insertId: 600 + orders }; }
+    if (/^INSERT INTO oms_zalo_don/.test(q)) { don.push(params); return {}; }
+    if (/FROM oms_zalo_don z JOIN oms_orders o ON o.id=z.order_id WHERE/.test(q)) { donQ.push({ q, params }); return don.filter(d => params.includes(d[5])).map(d => ({ id: d[0], ngay_ve: d[4], san_pham: 'Máy đo', so_luong: 2, tong_tien: 500000, phi_ship: 0, trang_thai: 'Đơn mới' })); }
     return base.db(sql, params);
   };
   const s = await server(db);
-  const post = (p, b) => fetch(s.url + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+  const MAY = 'abcDEF123_-abcDEF123_-xyz';
+  const post = (p, b) => fetch(s.url + p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zalo-May': MAY }, body: JSON.stringify(b) }).then(r => r.json());
   try {
     const r = await post('/oms/zalo/api/dat-hang', { product_id: 7, ten: 'Bình', sdt: '0912345678', dia_chi: '1 Trần Phú, Hà Nội', so_luong: 2 });
     assert.equal(r.ref, 1); assert.equal(r.checkout.amount, 500000); assert.ok(r.checkout.mac);
@@ -395,5 +399,13 @@ test('Checkout SDK: đặt hàng → đơn chờ, Zalo notify COD (MAC) → tạ
     assert.equal(orders, 1);
     const ins = base.calls.find(c => /INSERT INTO oms_orders/.test(c.sql));
     assert.equal(ins, undefined); // đơn tạo qua db giả của test này
+    // Đơn ghi mã máy → "Đơn của tôi" xem được bằng mã máy (Zalo chặn xác thực khách với máy chủ ngoài VN)
+    assert.equal(don[0][0], 601); assert.equal(don[0][5], MAY);
+    const dct = await fetch(s.url + '/oms/zalo/api/don-cua-toi', { headers: { 'X-Zalo-May': MAY } });
+    assert.equal(dct.status, 200); const ds = await dct.json();
+    assert.equal(ds.length, 1); assert.equal(ds[0].id, 601); assert.equal(ds[0].trang_thai, 'Chờ xác nhận');
+    // mã máy khác → không thấy đơn; mã quá ngắn (đoán được) → không nhận
+    assert.deepEqual(await (await fetch(s.url + '/oms/zalo/api/don-cua-toi', { headers: { 'X-Zalo-May': 'khac'.repeat(8) } })).json(), []);
+    assert.equal((await fetch(s.url + '/oms/zalo/api/don-cua-toi', { headers: { 'X-Zalo-May': 'ngan' } })).status, 401);
   } finally { s.close(); }
 });
