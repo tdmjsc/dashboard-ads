@@ -813,6 +813,11 @@
       <div><label class="text-xs text-gray-500">Hạn gửi hàng sau khi chốt (giờ)</label><input type="number" min="1" id="cfg_han_gui_gio" class="w-full text-sm" placeholder="24">
         <p class="text-[11px] text-gray-400 mt-0.5">Đơn đã chốt quá số giờ này chưa đăng vận đơn → báo "Quá hạn gửi" ở tab Kho.</p></div>
     </div>
+    <div class="mt-3">
+      <div class="text-xs text-gray-500 font-medium">Ghi chú mặc định khi chốt đơn</div>
+      <p class="text-[11px] text-gray-400 mb-1">Điền sẵn ô Ghi chú ở hộp chốt đơn (gửi sang GHTK / ViettelPost làm ghi chú vận đơn). Mỗi chi nhánh 1 câu; sale vẫn sửa được từng đơn; để trống = không điền. Lưu bằng nút "💾 Lưu cấu hình" cuối trang.</p>
+      <div id="gcChotList" class="grid gap-2"></div>
+    </div>
   </div>
   <div class="bg-white rounded-xl p-5 shadow-sm mb-4">
     <h3 class="font-semibold text-purple-700 mb-3">📥 Ladipage Webhook</h3>
@@ -1407,15 +1412,30 @@ function renderBranchList(){
         <label class="flex items-center gap-2">Chữ ký số: <select id="br_kyso_${b.id}" class="text-sm"><option value="hsm" ${(b.misa_ky_so||'hsm')==='hsm'?'selected':''}>Ký số (HSM)</option><option value="khong" ${b.misa_ky_so==='khong'?'selected':''}>Không ký số (chỉ HĐ máy tính tiền)</option></select></label>
         <label class="flex items-center gap-2">sau <input type="number" id="br_delay_${b.id}" value="${b.misa_delay_phut ?? 5}" min="0" max="1440" class="w-16 text-sm"> phút <span class="text-xs text-gray-400">(0 = ngay)</span></label>
       </div>
-      <div class="mt-2"><label class="text-xs text-gray-500">Ghi chú mặc định khi chốt đơn <span class="text-gray-400">(điền sẵn ô Ghi chú ở hộp chốt đơn của chi nhánh này, gửi sang GHTK / ViettelPost; sale vẫn sửa được từng đơn; để trống = không điền)</span></label>
-        <textarea id="br_gcchot_${b.id}" rows="2" maxlength="500" class="w-full text-sm border rounded p-2">${esc(b.ghi_chu_chot ?? '')}</textarea></div>
       <div id="br_state_${b.id}" class="text-xs mt-2 ${du ? 'text-green-600' : 'text-gray-400'}">${du ? `✅ Đã cài MISA${b.misa_token_at ? ' · kết nối được lúc ' + fmtDate(b.misa_token_at) : ''}${b.misa_auto ? '' : ' · chưa bật tự xuất (vẫn bấm Xuất HĐ tay được)'}` : 'Chưa cài đủ MISA: cần MST, tài khoản, mật khẩu, ký hiệu'}</div>
       <div class="flex flex-wrap justify-end gap-2 mt-2">
         <button onclick="testMisa(${b.id}, this)" class="bg-gray-100 px-3 py-1 rounded text-sm">🔌 Kiểm tra &amp; tải ký hiệu</button>
         <button onclick="saveBranch(${b.id})" class="bg-blue-600 text-white px-3 py-1 rounded text-sm">💾 Lưu chi nhánh</button>
       </div>
     </div>`; }).join('') || '<div class="text-sm text-gray-400">Chưa đọc được danh sách chi nhánh</div>';
+  renderGcChot();
   loadMisaApp();
+}
+function renderGcChot(){
+  const el = document.getElementById('gcChotList'); if (!el) return;
+  el.innerHTML = BRANCHES.map(b => `<div><label class="text-xs text-gray-600">${esc(b.ten)}</label>
+    <textarea id="gcchot_${b.id}" data-cu="${escA(b.ghi_chu_chot ?? '')}" rows="2" maxlength="500" class="w-full text-sm border rounded p-2">${esc(b.ghi_chu_chot ?? '')}</textarea></div>`).join('');
+}
+async function saveGcChot(){
+  const loi = [];
+  for (const b of BRANCHES) {
+    const t = document.getElementById('gcchot_' + b.id); if (!t) continue;
+    const v = t.value.trim(); if (v === t.dataset.cu) continue;
+    const r = await fetch(API + '/branches/' + b.id, { method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ghi_chu_chot: v }) });
+    const d = await r.json().catch(() => ({}));
+    if (d.ok) { t.dataset.cu = v; b.ghi_chu_chot = v; } else loi.push(b.ten + ': ' + (d.error || 'Lỗi'));
+  }
+  return loi;
 }
 let MISA_TPL = {};
 async function loadMisaApp(){
@@ -1474,8 +1494,7 @@ async function saveBranch(id){
   const v = k => document.getElementById(`br_${k}_${id}`).value.trim();
   const body = { ten: v('ten'), ma_so_thue: v('mst'), misa_username: v('user'), misa_inv_series: v('series'), misa_vat: v('vat'),
     misa_summary: document.getElementById(`br_sum_${id}`).checked, misa_auto: document.getElementById(`br_auto_${id}`).checked,
-    misa_delay_phut: Number(document.getElementById(`br_delay_${id}`).value || 0), misa_ky_so: document.getElementById(`br_kyso_${id}`).value,
-    ghi_chu_chot: document.getElementById(`br_gcchot_${id}`).value.trim() };
+    misa_delay_phut: Number(document.getElementById(`br_delay_${id}`).value || 0), misa_ky_so: document.getElementById(`br_kyso_${id}`).value };
   const pass = document.getElementById(`br_pass_${id}`).value; if (pass) body.misa_password = pass;
   if (body.misa_auto && !confirm('Bật tự xuất HĐ cho chi nhánh này? Nếu chi nhánh đang xuất HĐ qua Sandbox sẽ bị xuất trùng.')) return;
   if (!body.ten) return alert('❌ Tên chi nhánh trống');
@@ -3803,7 +3822,10 @@ async function saveConfig(){
   ['ghtk_token','ghtk_shop_name','ghtk_pick_tel','ghtk_pick_address','ghtk_pick_province','ghtk_pick_district',
    'vtp_username','vtp_password','vtp_sender_name','vtp_sender_address','vtp_sender_phone','vtp_service','thu_hoi_phut','han_gui_gio'].forEach(f=>{const el=document.getElementById('cfg_'+f);if(el)body[f]=el.value;});
   const r=await fetch(API+'/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  if((await r.json()).ok) alert('✅ Đã lưu');
+  const ok=(await r.json()).ok;
+  const loi=await saveGcChot();
+  if(loi.length) alert('❌ Ghi chú mặc định chưa lưu được:\n'+loi.join('\n'));
+  else if(ok) alert('✅ Đã lưu');
 }
 
 // ========== IN PHIẾU GIAO ==========
