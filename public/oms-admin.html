@@ -611,6 +611,7 @@
     <button onclick="whVtpDuyet(getWhSelectedIds(),'phat_tiep')" class="bg-teal-100 text-teal-700 px-3 py-1.5 rounded text-sm font-medium" title="Đơn ViettelPost đang 505 Yêu cầu chuyển hoàn: yêu cầu bưu tá giao lại">🔁 Phát tiếp</button>
     <button onclick="whInNhanHang(getWhSelectedIds())" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium" title="In nhãn chính thức của GHTK / ViettelPost cho đơn đã đăng">🖨️ In nhãn vận chuyển</button>
     <button onclick="whBulkDoiSoat()" class="bg-emerald-600 text-white px-4 py-1.5 rounded text-sm font-medium">💰 Đối soát đã chọn</button>
+    <button onclick="dsfOpen()" class="bg-emerald-100 text-emerald-800 border border-emerald-300 px-4 py-1.5 rounded text-sm font-medium" title="Tải file bảng kê COD của ViettelPost / GHTK (.xlsx, .csv): tự ghép mã vận đơn và đối soát hàng loạt">📄 Đối soát từ file</button>
     <button onclick="whBulkXuatHd()" class="bg-sky-600 text-white px-4 py-1.5 rounded text-sm font-medium">🧾 Xuất HĐ đã chọn</button>
     <span id="whSelectedInfo" class="text-sm text-gray-500 leading-8 ml-2"></span>
   </div>
@@ -1272,6 +1273,31 @@
     <div class="flex justify-end gap-2 mt-2">
       <button onclick="closeModal('noteModal')" class="px-4 py-2 rounded bg-gray-100 text-sm">Đóng</button>
       <button id="noteSendBtn" onclick="noteSend()" class="px-4 py-2 rounded bg-blue-600 text-white text-sm font-medium">Gửi ghi chú</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Đối soát COD từ file bảng kê (oms-doi-soat.js) -->
+<div id="dsfModal" class="fixed inset-0 modal-bg flex items-center justify-center z-50 hidden">
+  <div class="bg-white rounded-xl shadow-2xl p-5 w-full max-w-6xl mx-2 max-h-[94vh] flex flex-col">
+    <div class="flex justify-between items-center mb-1">
+      <h2 class="text-lg font-bold">📄 Đối soát COD từ file bảng kê</h2>
+      <button onclick="closeModal('dsfModal')" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+    </div>
+    <p class="text-xs text-gray-500 mb-2">Tải file bảng kê của hãng (ViettelPost "Báo cáo chi tiết bảng kê", .xlsx hoặc .csv có cột Mã vận đơn, Tiền thu hộ, Tiền cước). OMS ghép theo mã vận đơn: đơn <b>khớp tiền</b> và đơn <b>hoàn</b> được chọn sẵn; đơn <b>lệch tiền</b> / còn <b>Đang ship</b> phải tự tick. Dòng mã <code>CH…</code> = phí chuyển hoàn. Đối soát xong: phí VC = tiền cước, phí hoàn = cước dòng CH.</p>
+    <div class="flex flex-wrap items-center gap-2 mb-2">
+      <input type="file" id="dsfFile" accept=".xlsx,.csv,.txt" onchange="dsfDoc(this.files[0])" class="text-sm">
+      <span id="dsfMsg" class="text-sm"></span>
+    </div>
+    <div id="dsfSum" class="flex flex-wrap gap-1 mb-2 text-xs"></div>
+    <div class="flex-1 overflow-auto border rounded min-h-[80px]"><table class="w-full text-xs"><thead class="bg-gray-50 sticky top-0"><tr>
+      <th class="p-1"><input type="checkbox" id="dsfAll" onchange="dsfTickAll(this.checked)"></th><th class="p-1 text-left">Mã vận đơn</th><th class="p-1 text-left">Đơn OMS</th>
+      <th class="p-1 text-right">Thu hộ (file)</th><th class="p-1 text-right">Phải thu OMS</th><th class="p-1 text-right">Cước</th><th class="p-1 text-right">Phí hoàn</th><th class="p-1 text-right">Thu về</th><th class="p-1 text-left">Kết quả ghép</th>
+    </tr></thead><tbody id="dsfBody"></tbody></table></div>
+    <div class="flex flex-wrap justify-end items-center gap-2 mt-3">
+      <span id="dsfChon" class="text-sm text-gray-600 mr-auto"></span>
+      <button onclick="closeModal('dsfModal')" class="px-4 py-2 rounded bg-gray-100 text-sm">Đóng</button>
+      <button id="dsfBtn" onclick="dsfApDung()" class="px-4 py-2 rounded bg-emerald-600 text-white text-sm font-medium disabled:opacity-50" disabled>💰 Đối soát các đơn đã chọn</button>
     </div>
   </div>
 </div>
@@ -2841,6 +2867,79 @@ function whBulkDoiSoat(){
   if(!ids.length) return alert('Chọn đơn đã giao / đã hoàn chưa đối soát');
   if(!confirm(`Đánh dấu đã đối soát COD ${ids.length} đơn?`)) return;
   whDoiSoat(ids);
+}
+// ---- Đối soát COD từ file bảng kê (POST /kho/doi-soat-file; trình duyệt đọc file bằng /vendor/xlsx-mini.js) ----
+let dsfRows=null, dsfTen='', dsfDs=[];
+const DSF_TT={khop:['Khớp','bg-green-100 text-green-800'],hoan:['Đơn hoàn','bg-purple-100 text-purple-800'],lech:['Lệch tiền','bg-red-100 text-red-700'],
+  dang_ship:['OMS còn Đang ship','bg-amber-100 text-amber-800'],da_ds:['Đã đối soát','bg-gray-100 text-gray-500'],chua_xong:['Chưa đối soát được','bg-orange-50 text-orange-700'],khong_co:['Không có trên OMS','bg-gray-100 text-gray-500']};
+function dsfLib(){ return window.XlsxMini ? Promise.resolve() : new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='/vendor/xlsx-mini.js'; s.onload=ok; s.onerror=()=>no(new Error('Không tải được bộ đọc file')); document.head.appendChild(s); }); }
+function dsfOpen(){
+  dsfRows=null; dsfDs=[]; document.getElementById('dsfFile').value=''; document.getElementById('dsfMsg').textContent='';
+  document.getElementById('dsfSum').innerHTML=''; document.getElementById('dsfBody').innerHTML=''; dsfDem();
+  document.getElementById('dsfModal').classList.remove('hidden');
+}
+async function dsfGoi(body){
+  const r=await fetch(API+'/kho/doi-soat-file',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||('Lỗi '+r.status)); return d;
+}
+async function dsfDoc(file){
+  if(!file) return;
+  const msg=document.getElementById('dsfMsg'); msg.innerHTML='<span class="text-gray-500">Đang đọc file…</span>';
+  try{
+    await dsfLib();
+    const rows=await XlsxMini.readFile(file);
+    // chỉ gửi ô chữ / số ngắn (bỏ ô quá dài như địa chỉ để body nhỏ)
+    dsfRows=rows.map(r=>r.map(c=>typeof c==='string'&&c.length>200?c.slice(0,200):c)); dsfTen=file.name;
+    await dsfXem();
+  }catch(e){ msg.innerHTML=`<span class="text-red-600 font-semibold">❌ ${esc(e.message)}</span>`; }
+}
+async function dsfXem(){
+  const msg=document.getElementById('dsfMsg');
+  const d=await dsfGoi({rows:dsfRows, ten_file:dsfTen});
+  dsfDs=d.ds.map(x=>({...x, chon:!!x.tick}));
+  const dem={}; for(const x of dsfDs) dem[x.tt]=(dem[x.tt]||0)+1;
+  msg.innerHTML=`<span class="text-gray-700">${esc(dsfTen)}: ${d.tong.dong} dòng, ${d.tong.ma} vận đơn · thu hộ <b>${fmt(d.tong.cod)}</b> · cước + phí hoàn <b>${fmt(d.tong.cuoc)}</b> · thu về <b>${fmt(d.tong.thuVe)}</b></span>`;
+  document.getElementById('dsfSum').innerHTML=Object.keys(DSF_TT).filter(k=>dem[k]).map(k=>`<span class="px-2 py-0.5 rounded ${DSF_TT[k][1]}">${DSF_TT[k][0]}: <b>${dem[k]}</b></span>`).join('');
+  dsfVe();
+}
+function dsfVe(){
+  const tt={khop:0,hoan:1,lech:2,dang_ship:3,chua_xong:4,da_ds:5,khong_co:6};
+  dsfDs.sort((a,b)=>(tt[a.tt]-tt[b.tt]));
+  document.getElementById('dsfBody').innerHTML=dsfDs.map((x,i)=>{
+    const [nhan,cls]=DSF_TT[x.tt]||[x.tt,''];
+    const lechCls = x.cod_oms!=null && x.cod!==x.cod_oms && x.tt!=='hoan' ? 'text-red-600 font-semibold' : '';
+    return `<tr class="border-t ${x.duoc?'':'text-gray-400'}">
+      <td class="p-1 text-center"><input type="checkbox" ${x.chon?'checked':''} ${x.duoc?'':'disabled'} onchange="dsfDs[${i}].chon=this.checked;dsfDem()"></td>
+      <td class="p-1 font-mono">${esc(x.ma)}${x.so_dong>1?` <span class="text-gray-400">(${x.so_dong} dòng)</span>`:''}${x.ngay_phat?`<div class="text-gray-400">phát ${esc(x.ngay_phat)}</div>`:''}</td>
+      <td class="p-1">${x.id?`<b>#${x.id}</b> ${esc(x.ten_kh)}<div class="text-gray-500">${esc(x.san_pham)} × ${x.so_luong||1} · ${esc(x.trang_thai)}</div>`:`<span class="text-gray-400">${esc(x.ten||'')}</span>`}</td>
+      <td class="p-1 text-right ${lechCls}">${fmt(x.cod)}</td>
+      <td class="p-1 text-right">${x.cod_oms!=null?fmt(x.cod_oms):''}</td>
+      <td class="p-1 text-right">${x.cuoc?fmt(x.cuoc):''}</td>
+      <td class="p-1 text-right">${x.phi_hoan?fmt(x.phi_hoan):''}</td>
+      <td class="p-1 text-right">${fmt(x.thu_ve)}</td>
+      <td class="p-1"><span class="px-1.5 py-0.5 rounded ${cls}">${nhan}</span>${x.ly_do?` <span class="text-gray-500">${esc(x.ly_do)}</span>`:''}</td></tr>`;
+  }).join('') || '<tr><td colspan="9" class="p-3 text-center text-gray-400">Không có dòng</td></tr>';
+  dsfDem();
+}
+function dsfTickAll(v){ for(const x of dsfDs) if(x.duoc) x.chon=v; dsfVe(); }
+function dsfDem(){
+  const c=dsfDs.filter(x=>x.chon&&x.id); const tien=c.reduce((s,x)=>s+x.thu_ve,0);
+  document.getElementById('dsfChon').innerHTML=c.length?`Đã chọn <b>${c.length}</b> đơn · thu về ${fmt(tien)}`:'';
+  document.getElementById('dsfBtn').disabled=!c.length;
+}
+async function dsfApDung(){
+  const c=dsfDs.filter(x=>x.chon&&x.id);
+  if(!c.length) return;
+  const lech=c.filter(x=>x.tt==='lech').length, ds=c.filter(x=>x.tt==='dang_ship').length;
+  if(!confirm(`Đối soát COD ${c.length} đơn theo file ${dsfTen}?`+(lech?`\n⚠ ${lech} đơn LỆCH TIỀN (ghi vào lịch sử đơn).`:'')+(ds?`\n⚠ ${ds} đơn còn Đang ship sẽ chuyển Ship thành công.`:''))) return;
+  const btn=document.getElementById('dsfBtn'); btn.disabled=true; btn.textContent='Đang đối soát…';
+  try{
+    const d=await dsfGoi({rows:dsfRows, ten_file:dsfTen, ap_dung:c.map(x=>x.id)});
+    const loi=d.results.filter(r=>!r.ok);
+    alert(`✅ Đã đối soát ${d.n} đơn.`+(loi.length?`\n❌ ${loi.length} đơn lỗi:\n`+loi.slice(0,20).map(r=>`#${r.id} (${r.ma}): ${r.error}`).join('\n'):''));
+    await dsfXem(); loadWhView();
+  }catch(e){ alert('❌ '+e.message); }
+  finally{ btn.textContent='💰 Đối soát các đơn đã chọn'; dsfDem(); }
 }
 // ---- Phương án vận chuyển chọn lúc chốt đơn ----
 const DVVC_TEN = { ghtk:'GHTK', vtp:'ViettelPost', ship_ngoai:'Ship ngoài', khach_lay:'Khách đến lấy' };

@@ -775,7 +775,7 @@ app.use(express.urlencoded({ extended: false }));
 // /api/salary/ghim gửi cả bảng lương (có thể > 100 KB), /oms/api/zalo/anh gửi ảnh base64 → tự đọc body ở route
 const jsonMacDinh = express.json();
 // Đường nhận ảnh base64 tự dùng express.json() giới hạn lớn hơn: ghim lương, ảnh Zalo, ảnh việc Công Việc (Đặt SP test)
-app.use((req, res, next) => req.path === '/api/salary/ghim' || req.path === '/oms/api/zalo/anh' || /^\/oms\/api\/cv\/viec\/\d+\/anh$/.test(req.path) ? next() : jsonMacDinh(req, res, next));
+app.use((req, res, next) => req.path === '/api/salary/ghim' || req.path === '/oms/api/zalo/anh' || req.path === '/oms/api/kho/doi-soat-file' || /^\/oms\/api\/cv\/viec\/\d+\/anh$/.test(req.path) ? next() : jsonMacDinh(req, res, next));
 
 function loginPage(error, next) {
   return `<!DOCTYPE html><html lang="vi" data-ui="dark"><head><meta charset="UTF-8">

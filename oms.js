@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { misaClient, buildInvoice, seriesInfo, isTokenError, isRetryError, MisaError } from './misa-invoice.js';
 import { omsDateBoundary } from './oms-date.js';
 import { mountKhoHang, khopSp } from './oms-kho-hang.js';
+import { docBangKe, gopTheoMa, phanLoai } from './oms-doi-soat.js';
 import { mountTonTuDong } from './oms-ton-tu-dong.js';
 import { mountKeToan } from './oms-ke-toan.js';
 import { mountZalo } from './oms-zalo.js';
@@ -280,6 +281,8 @@ async function ensureTablesNow(pool) {
     "doi_soat_at DATETIME NULL",
     "phi_vc_dv BIGINT DEFAULT 0",           // phí vận chuyển dịch vụ (shop trả hãng VC)
     "phi_hoan BIGINT DEFAULT 0",
+    "cod_doi_soat BIGINT NULL",             // tiền thu hộ theo bảng kê hãng VC lúc đối soát từ file (NULL = đối soát tay)
+    "doi_soat_ref VARCHAR(160) DEFAULT ''", // tên file bảng kê đã dùng để đối soát
     "da_nhan_hoan TINYINT DEFAULT 0",
     "nhan_hoan_at DATETIME NULL",
     "hoan_tu_tt VARCHAR(30) NULL",          // trạng thái đơn trước khi quét nhận hoàn (Huỷ nhận hoàn trả về trạng thái này)
@@ -3077,6 +3080,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
     let n = 0;
     for (const r of rows) {
       const sets = ['da_doi_soat=?', 'doi_soat_at=?']; const vals = [bo ? 0 : 1, bo ? null : utcStr()];
+      if (bo) sets.push('cod_doi_soat=NULL', "doi_soat_ref=''");
       if (phiVc !== null) { sets.push('phi_vc_dv=?'); vals.push(phiVc); }
       if (phiHoan !== null) { sets.push('phi_hoan=?'); vals.push(phiHoan); }
       await db(`UPDATE oms_orders SET ${sets.join(',')} WHERE id=?`, [...vals, r.id]);
@@ -3085,6 +3089,60 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       n++;
     }
     res.json({ ok: true, n, boQua: ids.length - n });
+  }));
+
+  // Đối soát COD hàng loạt từ file bảng kê của hãng (oms-doi-soat.js; người dùng yêu cầu 19/12/2026, file VTP "Báo cáo chi tiết bảng kê").
+  // Trình duyệt đọc xlsx / csv thành mảng dòng → gửi { rows, ten_file }. Không có ap_dung = xem trước (ghép theo mã vận đơn, phân loại).
+  // ap_dung = [id đơn] → đối soát các đơn đó (máy chủ ghép + kiểm lại, chỉ đơn được phép): da_doi_soat, phí VC = tiền cước,
+  // phí hoàn = cước dòng "CH<mã>", cod_doi_soat = thu hộ bảng kê; đơn còn Đang ship mà bảng kê đã phát thành công → Ship thành công trước.
+  const jsonLon = express.json({ limit: '10mb' });
+  app.post('/oms/api/kho/doi-soat-file', requireRole('admin', 'warehouse'), jsonLon, wrap(async (req, res) => {
+    const rows = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 20000) : [];
+    const tenFile = String(req.body?.ten_file || '').slice(0, 160);
+    const bk = docBangKe(rows);
+    if (bk.loi) return res.status(400).json({ error: bk.loi });
+    const nhom = gopTheoMa(bk.ds);
+    if (!nhom.length) return res.status(400).json({ error: 'File không có dòng vận đơn nào' });
+    const lk = lockSql(req);
+    const donTheoMa = new Map();
+    const mas = nhom.map(g => g.ma);
+    for (let i = 0; i < mas.length; i += 500) {
+      const part = mas.slice(i, i + 500), q = part.map(() => '?').join(',');
+      const ds = await db(`SELECT id, trang_thai, ma_van_don, ma_don_hang, don_vi_vc, ten_kh, sdt, san_pham, so_luong, tong_tien, phi_ship, dat_coc,
+        da_doi_soat, phi_vc_dv, phi_hoan, chi_nhanh_id FROM oms_orders WHERE (ma_van_don IN (${q}) OR ma_don_hang IN (${q}))${lk.sql} ORDER BY id`,
+        [...part, ...part, ...lk.params]);
+      for (const o of ds) { for (const k of [o.ma_van_don, o.ma_don_hang]) if (k && part.includes(k)) donTheoMa.set(k, o); }
+    }
+    const kq = nhom.map(g => { const o = donTheoMa.get(g.ma) || null; return { g, o, p: phanLoai(g, o) }; });
+    const apDung = Array.isArray(req.body?.ap_dung) ? new Set(req.body.ap_dung.map(Number).filter(Boolean)) : null;
+    if (!apDung) {
+      const tong = { dong: bk.ds.length, ma: nhom.length, cod: 0, cuoc: 0, thuVe: 0 };
+      for (const { g } of kq) { tong.cod += g.cod; tong.cuoc += g.cuoc + g.phiHoan; tong.thuVe += g.thuVe; }
+      return res.json({ ok: true, tong, cot: bk.cot, ds: kq.map(({ g, o, p }) => ({
+        ma: g.ma, cod: g.cod, cuoc: g.cuoc, phi_hoan: g.phiHoan, thu_ve: g.thuVe, ngay_phat: g.ngayPhat, ten: g.ten, so_dong: g.soDong,
+        id: o?.id || null, trang_thai: o?.trang_thai || '', ten_kh: o?.ten_kh || '', san_pham: o?.san_pham || '', so_luong: o?.so_luong || 0,
+        ...p, cod_oms: p.codOms ?? null })) });
+    }
+    const results = [];
+    for (const { g, o, p } of kq) {
+      if (!o || !apDung.has(o.id)) continue;
+      if (!p.duoc) { results.push({ id: o.id, ma: g.ma, ok: false, error: p.ly_do }); continue; }
+      try {
+        if (p.tt === 'dang_ship') {
+          const r = await applyOrderUpdate(req, o.id, { trang_thai: 'Ship thành công' });
+          if (!r.ok) { results.push({ id: o.id, ma: g.ma, ok: false, error: r.error }); continue; }
+        }
+        const sets = ['da_doi_soat=1', 'doi_soat_at=?', 'cod_doi_soat=?', 'doi_soat_ref=?'], vals = [utcStr(), g.cod, tenFile];
+        if (g.coDongChinh) { sets.push('phi_vc_dv=?'); vals.push(Math.max(0, g.cuoc)); }
+        if (g.coDongHoan) { sets.push('phi_hoan=?'); vals.push(Math.max(0, g.phiHoan)); }
+        const r = await db(`UPDATE oms_orders SET ${sets.join(',')} WHERE id=? AND da_doi_soat=0`, [...vals, o.id]);
+        if (!r.affectedRows) { results.push({ id: o.id, ma: g.ma, ok: false, error: 'Đơn đã đối soát' }); continue; }
+        await logOrder(o.id, req.session.omsUser, 'Đối soát COD (file)', [tenFile && `file ${tenFile}`, `mã ${g.ma}`, `thu hộ ${g.cod}`,
+          g.coDongChinh && `cước ${g.cuoc}`, g.coDongHoan && `phí hoàn ${g.phiHoan}`, p.tt === 'lech' && `LỆCH: ${p.ly_do}`].filter(Boolean).join(', '));
+        results.push({ id: o.id, ma: g.ma, ok: true });
+      } catch (e) { results.push({ id: o.id, ma: g.ma, ok: false, error: e.message }); }
+    }
+    res.json({ ok: true, n: results.filter(r => r.ok).length, loi: results.filter(r => !r.ok).length, results });
   }));
 
   // Đã nhận lại hàng hoàn (kiểm hàng) + lý do
