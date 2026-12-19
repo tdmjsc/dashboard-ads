@@ -148,6 +148,8 @@ export function normXemCn(v) {
 
 // Phải thu COD = tổng tiền (đã trừ giảm giá) + phí vận chuyển − đặt cọc (như "Phải thu" ở hộp chốt đơn).
 // Trước 27/11/2026 GHTK thu tong_tien − dat_coc (không cộng phí ship), VTP thu tong_tien.
+// Ghi chú điền sẵn ở hộp chốt đơn khi chi nhánh chưa đặt câu riêng (oms_branches.ghi_chu_chot, tab Cấu hình)
+export const GHI_CHU_CHOT_MAC_DINH = 'Cho xem hàng cho thử hàng, khách không nghe máy gọi điện cho shop không tự ý huỷ đơn';
 export const codOf = o => Math.max(0, (Number(o.tong_tien) || 0) + (Number(o.phi_ship) || 0) - (Number(o.dat_coc) || 0));
 
 // Số điện thoại chuẩn để so trùng: chỉ chữ số, 84xxxxxxxxx → 0xxxxxxxxx, 9 số thiếu 0 đầu → thêm 0
@@ -507,7 +509,9 @@ async function ensureTablesNow(pool) {
     "misa_auto TINYINT DEFAULT 0", "misa_token TEXT", "misa_token_at DATETIME NULL",
     "misa_delay_phut INT NOT NULL DEFAULT 5", // tự xuất HĐ sau khi đơn Ship thành công N phút (0 = ngay)
     "misa_auto_tu DATETIME NULL", // lượt quét bù chỉ xuất đơn về từ lúc này (bật tự xuất); NULL = 30 ngày gần nhất
-    "misa_ky_so VARCHAR(10) NOT NULL DEFAULT 'hsm'"]) { // 'hsm' = ký chữ ký số HSM, 'khong' = không ký (chỉ HĐ máy tính tiền)
+    "misa_ky_so VARCHAR(10) NOT NULL DEFAULT 'hsm'", // 'hsm' = ký chữ ký số HSM, 'khong' = không ký (chỉ HĐ máy tính tiền)
+    // Ghi chú điền sẵn ở hộp chốt đơn (gửi sang GHTK / VTP làm ghi chú vận đơn). NULL = câu mặc định GHI_CHU_CHOT_MAC_DINH, '' = không điền
+    "ghi_chu_chot VARCHAR(500) NULL"]) {
     try { await pool.query(`ALTER TABLE oms_branches ADD COLUMN ${col}`); } catch(e) {}
   }
   // Sale đang nhận đơn tự chia (0 = tạm ngừng: nghỉ, hết ca)
@@ -3501,7 +3505,8 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
           co_mat_khau: !!r.misa_password, misa_inv_series: r.misa_inv_series, misa_summary: r.misa_summary,
           misa_vat: r.misa_vat || 'KCT', misa_auto: r.misa_auto, misa_token_at: r.misa_token_at,
           misa_delay_phut: r.misa_delay_phut == null ? 5 : Number(r.misa_delay_phut), misa_ky_so: r.misa_ky_so || 'hsm' }
-      : { id: r.id, ten: r.ten, ma_so_thue: r.ma_so_thue, active: r.active }));
+      : { id: r.id, ten: r.ten, ma_so_thue: r.ma_so_thue, active: r.active }).map((x, i) => ({ ...x,
+        ghi_chu_chot: rows[i].ghi_chu_chot == null ? GHI_CHU_CHOT_MAC_DINH : rows[i].ghi_chu_chot })));
   }));
   app.post('/oms/api/branches', requireRole('admin'), jsonParser, wrap(async (req, res) => {
     const ten = String(req.body?.ten || '').trim();
@@ -3517,6 +3522,7 @@ export function mountOMS(app, { mysql, express, getTeamLead = () => ({}) }) {
       sets.push(`${f}=?`);
       vals.push(['active', 'misa_summary', 'misa_auto'].includes(f) ? (req.body[f] ? 1 : 0) : String(req.body[f]).trim());
     }
+    if (req.body?.ghi_chu_chot !== undefined) { sets.push('ghi_chu_chot=?'); vals.push(String(req.body.ghi_chu_chot ?? '').trim().slice(0, 500)); }
     if (req.body?.misa_ky_so !== undefined) { sets.push('misa_ky_so=?'); vals.push(req.body.misa_ky_so === 'khong' ? 'khong' : 'hsm'); }
     if (req.body?.misa_delay_phut !== undefined) {
       const ph = Math.round(Number(req.body.misa_delay_phut));

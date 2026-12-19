@@ -1407,6 +1407,8 @@ function renderBranchList(){
         <label class="flex items-center gap-2">Chữ ký số: <select id="br_kyso_${b.id}" class="text-sm"><option value="hsm" ${(b.misa_ky_so||'hsm')==='hsm'?'selected':''}>Ký số (HSM)</option><option value="khong" ${b.misa_ky_so==='khong'?'selected':''}>Không ký số (chỉ HĐ máy tính tiền)</option></select></label>
         <label class="flex items-center gap-2">sau <input type="number" id="br_delay_${b.id}" value="${b.misa_delay_phut ?? 5}" min="0" max="1440" class="w-16 text-sm"> phút <span class="text-xs text-gray-400">(0 = ngay)</span></label>
       </div>
+      <div class="mt-2"><label class="text-xs text-gray-500">Ghi chú mặc định khi chốt đơn <span class="text-gray-400">(điền sẵn ô Ghi chú ở hộp chốt đơn của chi nhánh này, gửi sang GHTK / ViettelPost; sale vẫn sửa được từng đơn; để trống = không điền)</span></label>
+        <textarea id="br_gcchot_${b.id}" rows="2" maxlength="500" class="w-full text-sm border rounded p-2">${esc(b.ghi_chu_chot ?? '')}</textarea></div>
       <div id="br_state_${b.id}" class="text-xs mt-2 ${du ? 'text-green-600' : 'text-gray-400'}">${du ? `✅ Đã cài MISA${b.misa_token_at ? ' · kết nối được lúc ' + fmtDate(b.misa_token_at) : ''}${b.misa_auto ? '' : ' · chưa bật tự xuất (vẫn bấm Xuất HĐ tay được)'}` : 'Chưa cài đủ MISA: cần MST, tài khoản, mật khẩu, ký hiệu'}</div>
       <div class="flex flex-wrap justify-end gap-2 mt-2">
         <button onclick="testMisa(${b.id}, this)" class="bg-gray-100 px-3 py-1 rounded text-sm">🔌 Kiểm tra &amp; tải ký hiệu</button>
@@ -1472,7 +1474,8 @@ async function saveBranch(id){
   const v = k => document.getElementById(`br_${k}_${id}`).value.trim();
   const body = { ten: v('ten'), ma_so_thue: v('mst'), misa_username: v('user'), misa_inv_series: v('series'), misa_vat: v('vat'),
     misa_summary: document.getElementById(`br_sum_${id}`).checked, misa_auto: document.getElementById(`br_auto_${id}`).checked,
-    misa_delay_phut: Number(document.getElementById(`br_delay_${id}`).value || 0), misa_ky_so: document.getElementById(`br_kyso_${id}`).value };
+    misa_delay_phut: Number(document.getElementById(`br_delay_${id}`).value || 0), misa_ky_so: document.getElementById(`br_kyso_${id}`).value,
+    ghi_chu_chot: document.getElementById(`br_gcchot_${id}`).value.trim() };
   const pass = document.getElementById(`br_pass_${id}`).value; if (pass) body.misa_password = pass;
   if (body.misa_auto && !confirm('Bật tự xuất HĐ cho chi nhánh này? Nếu chi nhánh đang xuất HĐ qua Sandbox sẽ bị xuất trùng.')) return;
   if (!body.ten) return alert('❌ Tên chi nhánh trống');
@@ -2224,7 +2227,9 @@ async function openChotDon(id){
   document.getElementById('cdPhiShip').value = o.phi_ship||0;
   document.getElementById('cdDatCoc').value = o.dat_coc||0;
   document.getElementById('cdGiamGia').value = o.giam_gia||0;
-  const defaultNote = 'Cho xem hàng cho thử hàng, khách không nghe máy gọi điện cho shop không tự ý huỷ đơn';
+  // Câu điền sẵn theo chi nhánh của đơn (tab Cấu hình → Chi nhánh → "Ghi chú mặc định khi chốt đơn")
+  const brO = BRANCHES.find(b => b.id === (Number(o.chi_nhanh_id)||1));
+  const defaultNote = brO && brO.ghi_chu_chot != null ? brO.ghi_chu_chot : 'Cho xem hàng cho thử hàng, khách không nghe máy gọi điện cho shop không tự ý huỷ đơn';
   const existingNote = (o.ghi_chu||'').startsWith('http') ? '' : (o.ghi_chu||'');
   document.getElementById('cdGhiChu').value = existingNote || defaultNote;
   // Load dropdown SP
